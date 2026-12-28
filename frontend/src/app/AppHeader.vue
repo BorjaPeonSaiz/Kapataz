@@ -45,7 +45,7 @@ const SECTIONS: readonly Section[] = [
   { name: "purchases", from: "wide" },
   { name: "catalog", from: "wide" },
   { name: "profile", from: "menu" },
-  { name: "settings", from: "menu" },
+  { name: "settings", from: "menu", also: ["security"] },
 ];
 
 const inSight = (s: Section) =>

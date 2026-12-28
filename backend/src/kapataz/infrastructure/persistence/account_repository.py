@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +13,7 @@ from kapataz.domain.accounts.errors import EmailAlreadyRegisteredError, TenantAl
 from kapataz.domain.accounts.model import (
     AccountSpace,
     EmailVerification,
+    PasswordReset,
     Session,
     SessionId,
     Tenant,
@@ -23,6 +24,7 @@ from kapataz.domain.accounts.model import (
 )
 from kapataz.infrastructure.persistence.tables import (
     EmailVerificationRow,
+    PasswordResetRow,
     SessionRow,
     TenantRow,
     UserRow,
@@ -93,6 +95,10 @@ class SqlAccountRepository:
         row = await self._session.scalar(select(UserRow).where(UserRow.email == email.value))
         return None if row is None else _to_user(row)
 
+    async def get_user(self, user_id: UserId) -> User | None:
+        row = await self._session.scalar(select(UserRow).where(UserRow.id == user_id))
+        return None if row is None else _to_user(row)
+
     async def get_user_for_update(self, user_id: UserId) -> User | None:
         row = await self._session.scalar(
             select(UserRow).where(UserRow.id == user_id).with_for_update()
@@ -124,14 +130,12 @@ class SqlAccountRepository:
             )
         )
 
-    async def add_email_verification(
-        self, verification: EmailVerification, token_hash: str
-    ) -> None:
+    async def add_email_verification(self, verification: EmailVerification) -> None:
         self._session.add(
             EmailVerificationRow(
                 id=verification.id,
-                user_id=verification.user_id,
-                token_hash=token_hash,
+                email=verification.email,
+                token_hash=None,
                 expires_at=verification.expires_at,
                 used_at=verification.used_at,
                 password_hash=verification.password_hash,
@@ -145,31 +149,95 @@ class SqlAccountRepository:
         )
         return None if row is None else _to_email_verification(row)
 
-    async def get_email_verification_for_update(self, token_hash: str) -> EmailVerification | None:
+    async def get_email_verification_for_update(self, request_id: UUID) -> EmailVerification | None:
         row = await self._session.scalar(
             select(EmailVerificationRow)
-            .where(EmailVerificationRow.token_hash == token_hash)
+            .where(EmailVerificationRow.id == request_id)
             .with_for_update()
         )
         return None if row is None else _to_email_verification(row)
 
-    async def mark_email_verification_used(self, verification_id: UUID, at: datetime) -> None:
+    async def issue_email_verification(
+        self, request_id: UUID, token_hash: str, expires_at: datetime
+    ) -> None:
         await self._session.execute(
             update(EmailVerificationRow)
-            .where(EmailVerificationRow.id == verification_id)
-            .values(used_at=at, password_hash=None)
+            .where(EmailVerificationRow.id == request_id)
+            .values(token_hash=token_hash, expires_at=expires_at)
         )
 
-    async def discard_pending_email_verifications(self, user_id: UserId, at: datetime) -> None:
-        # ix_email_verifications_user_id.
+    async def lock_pending_email_verifications(self, email: EmailAddress) -> frozenset[UUID]:
+        # ix_email_verifications_pending_email.
+        rows = await self._session.scalars(
+            select(EmailVerificationRow.id)
+            .where(
+                EmailVerificationRow.email == email.value, EmailVerificationRow.used_at.is_(None)
+            )
+            .order_by(EmailVerificationRow.id)
+            .with_for_update()
+        )
+        return frozenset(rows)
+
+    async def close_email_verifications(self, email: EmailAddress, at: datetime) -> None:
+        # Cerrada, caduca en ese momento: la limpieza solo mira ``expires_at``.
         await self._session.execute(
             update(EmailVerificationRow)
             .where(
-                EmailVerificationRow.user_id == user_id,
-                EmailVerificationRow.used_at.is_(None),
+                EmailVerificationRow.email == email.value, EmailVerificationRow.used_at.is_(None)
             )
-            .values(used_at=at, password_hash=None)
+            .values(used_at=at, expires_at=at, password_hash=None)
         )
+
+    async def add_password_reset(self, reset: PasswordReset) -> None:
+        self._session.add(
+            PasswordResetRow(
+                id=reset.id,
+                user_id=reset.user_id,
+                token_hash=None,
+                expires_at=reset.expires_at,
+                used_at=reset.used_at,
+            )
+        )
+        await self._session.flush()
+
+    async def get_password_reset(self, token_hash: str) -> PasswordReset | None:
+        row = await self._session.scalar(
+            select(PasswordResetRow).where(PasswordResetRow.token_hash == token_hash)
+        )
+        return None if row is None else _to_password_reset(row)
+
+    async def get_password_reset_for_update(self, request_id: UUID) -> PasswordReset | None:
+        row = await self._session.scalar(
+            select(PasswordResetRow).where(PasswordResetRow.id == request_id).with_for_update()
+        )
+        return None if row is None else _to_password_reset(row)
+
+    async def issue_password_reset(
+        self, request_id: UUID, token_hash: str, expires_at: datetime
+    ) -> None:
+        await self._session.execute(
+            update(PasswordResetRow)
+            .where(PasswordResetRow.id == request_id)
+            .values(token_hash=token_hash, expires_at=expires_at)
+        )
+
+    async def close_password_resets(self, user_id: UserId, at: datetime) -> None:
+        # ix_password_resets_user_id. Cerrada, caduca en ese momento, como las de registro.
+        await self._session.execute(
+            update(PasswordResetRow)
+            .where(PasswordResetRow.user_id == user_id, PasswordResetRow.used_at.is_(None))
+            .values(used_at=at, expires_at=at)
+        )
+
+    async def purge_access_requests(self, before: datetime) -> int:
+        # ix_email_verifications_expires_at e ix_password_resets_expires_at.
+        purged = 0
+        for table in (EmailVerificationRow, PasswordResetRow):
+            deleted = await self._session.scalars(
+                delete(table).where(table.expires_at < before).returning(table.id)
+            )
+            purged += len(deleted.all())
+        return purged
 
     async def add_session(self, session: Session, token_hash: str) -> None:
         self._session.add(
@@ -246,10 +314,19 @@ class SqlAccountRepository:
 def _to_email_verification(row: EmailVerificationRow) -> EmailVerification:
     return EmailVerification(
         id=row.id,
-        user_id=UserId(row.user_id),
+        email=row.email,
         expires_at=row.expires_at,
         used_at=row.used_at,
         password_hash=row.password_hash,
+    )
+
+
+def _to_password_reset(row: PasswordResetRow) -> PasswordReset:
+    return PasswordReset(
+        id=row.id,
+        user_id=None if row.user_id is None else UserId(row.user_id),
+        expires_at=row.expires_at,
+        used_at=row.used_at,
     )
 
 

@@ -150,7 +150,7 @@ No abras el 8443 en el router: no se reenvía ningún puerto a internet.
 - **Nada en internet.** El proxy solo escucha en `127.0.0.1` y en la IP local, y el router no reenvía ningún puerto. No se usan túneles.
 - **Mientras lo usas:** solo datos sintéticos, con el registro cerrado, el `FakeLlm` y sin clave de la API de Claude.
 - **Al terminar:** vuelve al modo HTTP o para el entorno, y quita la regla del cortafuegos si ya no la necesitas.
-- **IP del cliente.** En local no se puede comprobar con la IP real. Docker Desktop traduce las conexiones entrantes, y nginx ve siempre la puerta de enlace de `kronoqr-app` (`172.28.0.1`), que está dentro de la subred de confianza. Por eso, en local, uvicorn acepta un `X-Forwarded-For` que envíe el propio cliente. La IP real se comprueba en producción con `tests/e2e_api/test_transporte.py` (Bloque 12).
+- **IP del cliente.** En local no se puede comprobar con la IP real. Docker Desktop traduce las conexiones entrantes, y nginx ve siempre la puerta de enlace de `kronoqr-app` (`172.28.0.1`), que está dentro de la subred de confianza. Por eso, en local, todos los clientes comparten los límites por IP. Un `X-Forwarded-For` que envíe el cliente no sirve de nada: nginx lo sustituye. La IP real se comprueba en producción con `tests/e2e_api/test_transporte.py` (Bloque 12).
 
 ## 9. Problemas frecuentes
 

@@ -1,87 +1,69 @@
 # HANDOFF
 
-Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan maestro, §6.3). Si Engram y este archivo se contradicen, vale este archivo.
+Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan maestro, §6.3). Si Engram y este archivo se contradicen, vale este archivo. Máximo, 12 KB: una fase integrada se queda en una línea. El detalle de los Bloques 5 a 10 que había aquí está en `git show af9db65:HANDOFF.md`.
 
 ## Estado y objetivo actual
 
-- **Bloques 0 a 9 y PR de limpieza:** cerrados e integrados en `main`.
-  - Bloque 5: PR #10 (`e9aae77`, 04/12/2026). Búsqueda híbrida; recall@5 de 0,793 con la búsqueda sola (ADR-007).
-  - Bloque 6: PR #12 (`0bd455c`, 10/12/2026). Agente con consultas de lectura, seudonimización del chat y límites de uso.
-  - Bloque 7: PR #15 (`a59c0ae`, 16/12/2026). Presupuestos, catálogo, propuesta de precios, PDF y compartir, propuesta del agente con el primer ejecutor de `PendingAction`, `audit_events` e indexado de los presupuestos enviados. ADR-023, 034 y 035 «Aceptado»; ADR-018, cerrado en su parte. Al cerrar: 4671 pruebas con PostgreSQL, 631 del frontend y cobertura de `domain/` del 99 %.
-  - Bloque 8: PR #18 (`bba2918`, 22/12/2026). «Mis datos», emisión con registro encadenado, facturación por fases (ADR-033 «Aceptado»), saldo común, cobros y rectificativas (ADR-037 nuevo), PDF y libro de facturas, `proponer_factura`, `proponer_rectificativa` y `proponer_cobro`, y `kapataz-admin verify-billing-chain`. Un presupuesto ya no se envía sin «Mis datos». Migraciones 0021 a 0025 y dependencia `XlsxWriter`. Al cerrar: 5200 pruebas con PostgreSQL, 787 del frontend y cobertura de `domain/` del 99 %. En el PR, pip-audit pasó a ignorar CVE-2026-137940 de Pillow, sin corrección (`docs/pendientes.md`).
-  - Bloque 9: PR #20 (`69aeff4`, 23/12/2026). Dictado en el chat: transcripción con faster-whisper en el contenedor `kapataz-voz` (solo red interna, sin el `.env`, con el rol `kapataz_voice`), audio en tmpfs, cola «transcripcion», límite diario de audio por cuenta con su demostración y SPA del micrófono. Migraciones 0026 y 0027 y dependencia `faster-whisper`. `base` es el modelo provisional. Al cerrar: 5471 pruebas con PostgreSQL (17 saltadas), 846 del frontend y cobertura de `domain/` del 99 %. Las decisiones que Borja no ha confirmado están en `docs/pendientes.md`, «Bloque 9: decisiones de la voz por confirmar».
-  - El detalle está en git, en los ADR, en `docs/07-diseno-presupuestos.md`, `docs/08-diseno-facturas.md` y `docs/09-diseno-voz.md`, y en Engram (`bloque-6/*` a `bloque-9/*`, `entorno/ci-seguridad`).
-- **Excepciones aprobadas, abiertas** (en `docs/pendientes.md`):
-  - Prueba del Bloque 1 con un móvil real, antes de la 1.0.0. Con ella, el menú de compartir del PDF del presupuesto, que solo se ha probado sustituido por uno de prueba.
-  - Evaluaciones de pago: la fase 6 del Bloque 4 y la fase 3 del Bloque 6 (recall@5 ≥ 0,85 de extremo a extremo, coste medio por consulta, latencia, inyección con el modelo real), juntas en una campaña, antes de la 1.0.0 y con el presupuesto aprobado por Borja. Al prepararla, decidir el tope común y R6-03 a R6-05, e incluir `proponer_presupuesto`, `proponer_factura`, `proponer_rectificativa` y `proponer_cobro`, que no se han probado con Claude real.
-  - Medida de la voz (fase 2.2b del Bloque 9: WER, RNF-14, elección del modelo y tiempo máximo de la transcripción) y voz en un móvil real (fase 2.5), antes de la 1.0.0. Hasta entonces, `base` y 120 s son provisionales.
-  - Medida con unas 20 fotos reales (D8) y prueba en un móvil real del Bloque 9b, antes de la 1.0.0 (Borja, 27/12/2026). Hasta entonces, el umbral de 79 y el acierto mínimo del 90 % son provisionales.
-  - Reindexado < 2 min en el servidor de referencia: Bloque 12.
-- **Al desplegar el Bloque 7:** las cuentas con presupuestos enviados antes de la migración 0020 necesitan un `kapataz-admin reindex`.
-- **`main`:** protegida desde el 17/11/2026: check `ci` obligatorio, rama al día, conversaciones resueltas, también para administradores y sin force push.
-- **Demo de portafolio sin despliegue hasta el Bloque 12** (Borja, 17/11/2026; plan maestro §1.5, ADR-014): todo se construye y se prueba en local. La 1.0.0 es la demo que supera la Parte II, y publicarla no abre el registro mientras quede algún pendiente legal (RN-13).
-- **README para reclutadores:** su tabla de estado se actualiza al cerrar cada bloque, en un PR de documentación aparte desde `main`.
-- **Forma de trabajo (Borja, 15/12/2026; `CLAUDE.md` y plan maestro §6.3):** desarrolla el hilo principal; agentes solo para la revisión de seguridad y la de cierre, o para dos tareas grandes que no compartan ficheros; una fase por sesión, con `/clear` al cerrarla, y commit local al cerrar cada fase (`CLAUDE.md`). Desde el 26/12/2026, `revisor-codigo` y `qa-testing` usan Sonnet, y los demás siguen como estaban (plan maestro, §6.2). Medición: Engram `proceso/agentes-y-sesiones`.
-- **Cierre documental:** el del Bloque 7, PR #16 (`6ce74f8`, 16/12/2026); el del Bloque 8, PR #19 (`22a9352`, 22/12/2026), y el del Bloque 9, en la PR de README y HANDOFF que sigue a la #20.
-- **Bloque 9b, cerrado por Borja el 27/12/2026 con dos excepciones:** fotos de documentos y compras a proveedores (propuesta `docs/propuestas/01-fotos-y-compras.md`, D1 a D8 aprobadas por Borja el 16/12/2026). Fases cerradas el 23/12/2026; el detalle está en los documentos que se citan y en git:
-  - 1, especificación y diseño: ADR-036 y `docs/10-diseno-compras.md`;
-  - 2, dominio `purchases`, RN-14 y base de datos (migración 0028);
-  - 3a, subida de fotos y conversión a PDF (migración 0029; ADR-010, «Lectura de fotos: lo que fijó la fase 3»);
-  - 3b, fotos simuladas y primera medida del OCR (`docs/04` §4.8 y §7.9). La confianza no detecta el giro ni la sombra, y por eso Borja pidió la fase 3c.
-  - 3c (26/12/2026, integrada con el PR #23, `b37d7b2`): enderezado con Pillow, Sauvola solo en las fotos y segunda medida (`docs/04` §7.10). Los campos leídos pasan del 59,3 % al 77,9 %, y las fotos completas, de 79 a 116 de 200. Confirmado por Borja el 26/12/2026: umbral de «Repite la foto» en 79 (como mucho, el 5 % de las fotos completas por debajo), acierto mínimo del 90 % de los campos críticos en las que pasan (hoy, 93,5 % con las simuladas) y hojas en blanco sin saltar (R9b-12). Memoria de la api y del worker con fotos, en `despliegue.md` §12.5 (S9b-05). Revisiones sin críticos ni altos; corregidos S9b-14 a 16 (un OCR agotado no se repite con fotos, Tesseract con 512 MiB, fotos diminutas) y R9b-13 a 18. Verificación del hilo principal: estáticas en verde, 5739 pruebas con PostgreSQL (22 saltadas por Windows o Tesseract; las de OCR pasan aparte en la imagen de Linux) y cobertura de `domain/` del 99 %. El frontend no cambia.
-  - 4 (26/12/2026, integrada con el PR #24, `1250977`): clases de proveedor, emisor dudoso, compras y proveedores con su API, posible duplicado, confirmación rápida, dataset de compras (esquema 1.3.0) y compras en la demo. Migraciones 0030 y 0031. ADR-036, «Lo que fijó la fase 4», y medidas en `docs/04` §7.11 a §7.13. Borja, 26/12/2026: un documento propio dirigido a su propio NIF es dudoso (S9b-18), la demo enseña compras (R9b-25), el umbral de fotos sigue en 79 hasta sus fotos reales y la gestión de proveedores va al Bloque 10 (S9b-21). Revisiones sin críticos y un alto, corregido (S9b-17); el último commit (`dd53f90`) no pasó por ellas. Lo que queda, en `docs/pendientes.md`. Verificación: 5979 pruebas con PostgreSQL (22 saltadas), 849 del frontend y cobertura de `domain/` del 99 %.
-  - Fases 1 a 3b integradas: PR #22 (`619ea00`, 26/12/2026), tras las revisiones de código (R9b-01 a 12) y de seguridad (S9b-01 a 13), sin hallazgos críticos ni altos. Lo que quedó abierto está en «Pendiente» y en `docs/pendientes.md`. Al integrar: 5716 pruebas con PostgreSQL (18 saltadas), 846 del frontend y cobertura de `domain/` del 99 %.
-  - Base común de la SPA (26/12/2026, integrada con el PR #25, `fe4a47b`): `components/editor` y `components/list`, que ya usan presupuestos y facturas, y la emisión común de factura y rectificativa. Sin cambio de comportamiento, comprobado con pruebas escritas contra el código antiguo y comparando 78 estados de las pantallas. Qué hay y dónde, en `docs/08` §15; lo que queda, en `docs/pendientes.md`. Revisiones sin críticos ni altos ni bloqueantes; corregidos S9b-28 (el mismo que R9b-26: el aviso de «no se puede emitir» no seguía a la acción de la fase), S9b-29 (`?campo=` sin escapar, anterior a esta fase), R9b-27 y R9b-28. Verificación: 873 pruebas del frontend, tipos, ESLint, Prettier, build, trazabilidad y job de seguridad en verde. El backend no cambia; su suite pasó en el CI del PR.
-  - 5, pantallas de compras (26/12/2026, integrada con el PR #26, `70b01e7`): hoja de fotos y aviso del papel, confirmación rápida desde el listado (ligada a lo enseñado, S9b-23), clase y proveedor en la revisión y al rescatar un descartado, pantalla `/compras` y «Adjuntar» en el chat, con `ChatView` dividido (R9-F-14). Sin migración: el aviso del papel sale mientras la cuenta no tenga ningún documento de fotos. Lo que se fijó, en `docs/10`. Revisiones sin críticos, altos ni bloqueantes; corregidos S9b-30, 31, 33 y 34 y R9b-29 a 43. Ese último commit de arreglos no ha pasado por las revisiones. Verificación: 5983 pruebas con PostgreSQL (22 saltadas), 964 del frontend, cobertura de `domain/` del 99 %, build, trazabilidad y job de seguridad en verde.
-  - 6, consultas de compras del agente (27/12/2026, integrada con el PR #27, `5d94c94`): S9b-32 (un documento propio sin el NIF del cliente no admite la confirmación rápida) y las herramientas `buscar_proveedores`, `total_comprado` y `precio_de_coste`, con sus fuentes en el chat y 12 preguntas de evaluación (a085 a a096, sin medir con Claude real). Migración 0032. Lo que se fijó, en ADR-036, «Lo que fijó la fase 6». Revisiones sin críticos, altos ni bloqueantes, con una media (S9b-36: un precio de coste podía llegar al cliente en los textos de una propuesta); corregidos S9b-36 a 40 y R9b-44 a 52. Esos arreglos no han vuelto a pasar por las revisiones. Lo que queda, en `docs/pendientes.md`. Verificación: 6067 pruebas con PostgreSQL (22 saltadas), 969 del frontend, cobertura de `domain/` del 99 %, build, trazabilidad y job de seguridad en verde.
-  - 7, QA, revisión de seguridad y cierre (27/12/2026, integrada con el PR #28, `07b384c`): prueba del criterio de terminado de punta a punta por la API y con PostgreSQL (`test_de_la_foto_al_chat.py`). Revisiones del bloque y de los arreglos sin revisar de las fases 4 a 6, sin críticos, altos, medios ni bloqueantes; corregidos S9b-41 a 43 y R9b-53 a 58. Lo que se fijó, en ADR-036, «Lo que fijó la fase 7». De S9b-37 a 40 no quedó escrita la descripción: la revisión leyó el código de la fase 6 entero, sin confirmarlos uno a uno. Los arreglos de esta fase no han vuelto a pasar por las revisiones. Verificación: 6093 pruebas con PostgreSQL (22 saltadas), 971 del frontend, cobertura de `domain/` del 99 %, build, trazabilidad y job de seguridad en verde.
-- **Bloque 10, en curso** (propuesta 04, D1 a D12 aprobadas por Borja el 27/12/2026; 20 fases, un PR por fase):
-  - 1, especificación y diseño (27/12/2026, integrada con el PR #32): `docs/11-diseno-cuenta-y-plataforma.md`, ADR-038 y ADR-039 nuevos, «Precisiones del Bloque 10» en los ADR 016, 025, 027, 028, 031 y 035, requisitos y glosario en el plan y la especificación, y amenazas T-74 a T-83. Sin código. Revisiones: código, sin bloqueantes (R10-01 a 13), y seguridad sobre el diseño, sin críticos y con 6 altos en dos pasadas (S10-01 a 21), corregidos en los textos salvo lo que espera al asesor (S10-04 y S10-14, K26 y K27). Borja aceptó K1 a K28 el 27/12/2026, y por eso cambian además ADR-024, RN-F-02 y el escenario «Zona de superadministración». Los arreglos de la segunda pasada (S10-18 a 21) no se han vuelto a revisar. Verificación: trazabilidad, pruebas que leen `docs/`, enlaces, tablas, plan igual a especificación y gitleaks, en verde.
-  - 2, menú completo y Ajustes (27/12/2026, rama `bloque-10-fase-2-menu-y-ajustes`, commit local): menú de `docs/11` §3 con «Cerrar sesión» en un solo sitio, `/ajustes` (uso de la IA, apariencia, aviso de IA y versión), `GET /api/usage` y aviso de IA por usuario, que exige el servidor en las seis rutas que usan la IA (403 `aviso-de-ia-pendiente`). Migración 0033, con dos columnas en `users`. Prueba de contrastes que lee la tabla de `docs/02`. Revisiones sin críticos ni altos, con un bloqueante (R10-14, cambiar de pantalla con el aviso abierto) y cuatro medios (S10-22 a 25: cierre de sesión que el servidor no confirma, «atrás» mientras se cierra, preguntas de salir encadenadas y texto del aviso), corregidos junto con R10-15 a 24 y S10-26 a 29, salvo el registro histórico de aceptaciones (`docs/pendientes.md`). Los arreglos no han vuelto a pasar por las revisiones. Verificación: 6123 pruebas con PostgreSQL (22 saltadas), 1048 del frontend, cobertura de `domain/` del 99 %, build, trazabilidad, job de seguridad y medida en Edge de 320 a 1280 px (ninguna cabecera desplaza la página), en verde.
-- **Al desplegar la fase 2 del Bloque 10:** con la cola de documentos vacía (`docs/operacion/despliegue.md` §5).
-- **Análisis general del 25/12/2026** (pedido por Borja): sin cambios de código. Corregidos los documentos desfasados (casillas del plan, `docs/02`, `docs/03`, plan de verificación). Los hallazgos están en `docs/pendientes.md`. Semgrep, gitleaks y pip-audit, limpios.
-- **Decisiones de Borja del 25/12/2026:** un PR por fase, con sus revisiones (plan maestro, §7); el hilo principal integra un PR solo si Borja lo pide para ese PR; hook `Stop` con ruff, mypy y type-check (`.claude/hooks/stop-checks.sh`); dos métricas de éxito (§1.6; umbrales propuestos por el hilo principal); la base común de la SPA se extrae antes de la fase 5 del Bloque 9b. No se adelantan ni el despliegue (Bloque 12) ni el piloto con Claude real.
-- **Al desplegar el Bloque 8:** `REAL_INVOICING_ENABLED` se queda en `false`; con `true`, la aplicación no arranca. Variables nuevas: `SYSTEM_PRODUCER_NAME`, `SYSTEM_PRODUCER_TAX_ID` (vacía, se usa un NIF ficticio) e `INSTALLATION_NUMBER`. Tras la migración 0024, un `kapataz-admin reindex` por cuenta para indexar las facturas ya emitidas.
-- **Al desplegar el Bloque 9:** variable nueva `KAPATAZ_VOICE_DB_PASSWORD` (en `kapataz-db` y en `kapataz-voz`, vacía en la app); sin ella Compose no arranca. `deploy.sh` y `local-up.sh` crean el rol `kapataz_voice` con `10-roles.sh` antes de migrar. El `.env.local` del portátil aún no la tiene (`despliegue.md` §2).
+**Bloque 10 en curso, fase 3 de 20 terminada, con el PR abierto y sin integrar.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+
+**Meta: el cierre de portafolio**, en local y sin servidor. Orden: 3, 3b (Playwright), 4, 5, 8 reducida, 9, 14, 15, 19 reducida y 20; lo último, de pago, el piloto y la demo en local con Claude real.
+
+| Bloque | PR y commit en `main` | Dónde está el detalle |
+|---|---|---|
+| 0 a 4 y limpieza | Integrados | Plan maestro, §7 |
+| 5, búsqueda | #10 (`e9aae77`) | ADR-007 |
+| 6, agente | #12 (`0bd455c`) | `docs/06` |
+| 7, presupuestos | #15 (`a59c0ae`) | `docs/07`; ADR-023, 034 y 035 |
+| 8, facturas | #18 (`bba2918`) | `docs/08`; ADR-033 y 037 |
+| 9, voz | #20 (`69aeff4`) | `docs/09`; ADR-011 |
+| 9b, fotos y compras | #22 a #28 (`07b384c`) | `docs/10`; ADR-036 |
+| 10, fase 1, especificación | #32 (`53df611`) | `docs/11`; ADR-038 y 039 |
+| 10, fase 2, menú y Ajustes | #33 (`34428a5`) | `docs/11` §3 |
+| 10, fase 3, acceso | PR abierto, rama `bloque-10-fase-3-acceso` | `docs/11` §5; ADR-025 y 026 |
+
+Última verificación completa (fase 3, 28/12/2026): 6313 pruebas con PostgreSQL (22 saltadas), 1076 del frontend, cobertura de `domain/` del 99 % y job de seguridad en verde.
+
+- **`main`:** protegida. Check `ci` obligatorio, rama al día, conversaciones resueltas y sin force push.
+- **Nada que cueste dinero hasta el final** (Borja, 28/12/2026): ni servidor, ni demo en producción, ni API de Claude. Lista y orden, en `docs/pendientes.md`, «Lo que cuesta dinero».
+- **Excepciones aprobadas, abiertas hasta la 1.0.0** (`docs/pendientes.md`): móvil real de los Bloques 1, 9 y 9b; medida de la voz y de las 20 fotos reales, con `base`, 120 s, umbral 79 y 90 % como valores provisionales; evaluaciones de pago de los Bloques 4 y 6. El reindexado en menos de 2 min se mide en el Bloque 12.
+- **Forma de trabajo desde el 28/12/2026:** cierre de fase de `CLAUDE.md`, solo dos agentes activos y los otros ocho en `.claude/agentes-archivados/`.
 
 ## Siguiente acción
 
-1. **Fase 2 del Bloque 10:** push y PR, con el permiso de Borja.
-2. **Bloque 10, fase 3** (acceso: límite de intentos, emails por la cola, cambio y recuperación de la contraseña, y prueba que recorre todas las rutas), en sesión nueva y en la rama `bloque-10-fase-3-acceso`, desde `main` con la fase 2 integrada. Alcance en la propuesta 04, §4 y §5; pantallas en `docs/11` §5.
-3. **Espera a Borja:** el texto del aviso de IA (`docs/02`, «Microcopias clave»), que cambió con la revisión de seguridad y también tiene que ver el abogado; antes de la fase 10, una cuenta de Stripe en modo de pruebas con PayPal activado (comprobar en su panel que admite cobros recurrentes en una cuenta española); antes de la fase 20, un Android y un iPhone.
+1. **Integrar la fase 3 (acceso).** PR abierto el 28/12/2026 con permiso de Borja (`gh pr list`). La integración espera el CI en verde y su permiso expreso.
+   - **Decidido al construirla:** la cuenta nace al verificar el email; el fallo se apunta antes de calcular Argon2 y se quita si la contraseña era buena; IPv6 se cuenta por /64; cambiar la contraseña anula los enlaces de recuperación; el correo escrito no va en la dirección. La casilla de las condiciones queda para la fase 11.
+   - **Revisiones:** `/code-review` (5 hallazgos), `seguridad-ia` (S10-30 a S10-33) y `revisor-codigo` (R10-25 a R10-33), corregidos. Borja aprobó el 28/12/2026 pasar las pruebas del límite de intentos a RF-AC-01 (R10-28, hecho) y la mejora de S10-32, para la fase 4.
+   - **Prueba manual:** sin hacer por Borja. El hilo principal recorrió la API real con el worker y un buzón simulado; las pantallas solo las cubren las pruebas automáticas.
+2. **Después de la fase 3, la 3b:** `@playwright/test` con cuatro recorridos (entrar, chat, presupuesto y factura) e IA simulada. Propuesta 05, G6, y ADR-027.
+3. **En la fase 4, además:** el límite de intentos por email no cuenta en un dispositivo que ya entró bien, con una cookie firmada (S10-32; ADR-025, «Precisiones de la fase 3»).
+
+## Espera a Borja
+
+- El texto del aviso de IA (`docs/02`, «Microcopias clave»), que cambió con la revisión de seguridad y también tiene que ver el abogado.
+- Ya después del cierre de portafolio, antes de la fase 10, una cuenta de Stripe en modo de pruebas con PayPal activado (comprobar en su panel que admite cobros recurrentes en una cuenta española). Antes de la fase 20, un Android y un iPhone.
 
 ## Pendiente
 
-Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros está en `docs/pendientes.md` (Borja, 24/11/2026). Lo nuevo que no sea de este bloque se apunta allí.
-
-Del Bloque 9b no queda nada en curso. Sus dos excepciones, los detalles conocidos y los índices GIN que no se usan con RLS están en `docs/pendientes.md`.
+Solo lo del bloque en curso. Lo demás está en `docs/pendientes.md`, y lo nuevo que no sea de este bloque se apunta allí.
 
 - La propuesta 04 (fila de la fase 2) cita RF-CF-03 como «navegación», pero RF-CF-03 es la exportación de datos. Las pruebas del menú llevan RNF-10 y las del cierre de sesión, RF-AC-02.
-- La campaña de pago hay que volver a estimarla: 152 extracciones en vez de 148, y el lote de compras.
-
-Además:
-
-- CI, job `imagen`: el paso «Logs de Compose si algo falla» ya no falla si el job cae antes del arranque (en `main` desde `0bd455c`). Aún no se ha visto en una ejecución fallida con el arreglo; el fallo del 09/12/2026 fue en `deps-vue-i18n`, que no lo tenía.
-- En la base local queda la cuenta de prueba `voz-prueba-2-3@example.test` de la fase 2.3 del Bloque 9 (contraseña aleatoria no guardada), y la última pila local corrió con la imagen `kapataz:medir-voz-base`.
+- Los arreglos de las revisiones de las fases 1 (S10-18 a 21), 2 y 3 no han vuelto a pasar por ellas.
 
 ## Trampas del entorno
 
-Las de la verificación (vitest, Prettier, mypy, puertos, PostgreSQL de pruebas, gitleaks y Trivy) están solo en la skill `kapataz-verificar`, y la del reloj parado, en `.claude/rules/pruebas.md`.
+Las de la verificación (vitest, Prettier, mypy, puertos, PostgreSQL de pruebas, gitleaks y Trivy) están en la skill `kapataz-verificar`, y la del reloj parado, en `.claude/rules/pruebas.md`.
 
-- **Python en Windows:** `python` puede ser el del `.venv` del backend (si el terminal lo activa) y `python3`, un 3.14 de uv; no te fíes de ninguno. En `backend/`, todo va con `uv run …`; fuera, con `uv run --no-project --python 3.12 python …`.
-- **OCR en local:** Tesseract no está en el portátil. Las medidas y pruebas con OCR corren en la imagen `ocr-test` (`docker build --target ocr-test`, tarda unos minutos), con el repositorio montado de solo lectura y `PYTHONPATH=/repo/backend/tools:/repo/backend`; la orden está en `docs/04` §7.9. La imagen lleva el `src/` de cuando se construyó: tras cambiar la app, hay que reconstruirla.
+- **Python en Windows:** no te fíes de `python` ni de `python3`. En `backend/`, `uv run …`; fuera, `uv run --no-project --python 3.12 python …`.
 - **Docker Desktop:** hay que arrancarlo a mano antes de las pruebas de integración o de `deploy/local-up.sh`.
-- **Pruebas de concurrencia en Windows:** con el equipo muy cargado, un proceso hijo de `test_emision_concurrente.py` puede fallar con `WinError 6` al devolver el resultado por la cola de `multiprocessing`, con la factura ya emitida. Visto una vez (26/12/2026), con la suite en ocho partes y medidas de OCR a la vez. No lances nada pesado junto a la suite.
-- **HTTPS local:** entrar por `https://localhost:8443` deja HSTS fijado para `localhost` y rompe `http://localhost:8000`; se entra por la IP o por `127.0.0.1`. Mezclar órdenes de Compose a mano con `local-up.sh` recrea `kapataz-db` sin perder datos (la ruta del proyecto llega escrita de dos formas).
-- **psycopg y el worker en Windows:** psycopg no funciona con el bucle de eventos por defecto de Windows. Las pruebas de la cola usan `SelectorEventLoop`; el worker solo corre en el contenedor Linux.
-- **Logs de procrastinate:** escribe los argumentos de cada tarea. Hoy solo son identificadores y así debe seguir (nada de datos personales en logs).
-- **Red `kronoqr-app` en el portátil:** existe y es la del entorno de desarrollo de KronoQR (`kronoqr-nginx`, `kronoqr-postgres`). Kapataz se une a ella en local igual que en el servidor. No hay que borrarla nunca.
-- **Migración nueva con una restricción:** las pruebas bajan la base hasta `base` antes de cada una de migraciones, y `tests/integration/conftest.py` limpia antes lo que la versión anterior no admite. Una migración que añade datos con un CHECK necesita allí su limpieza (`_DROP_BILLING_OF_0025`), o fallan todas las pruebas de migraciones.
-- **Finales de línea:** `.gitattributes` fuerza LF en `*.sh`, `Dockerfile` y `*.yml`. Con CRLF fallan el init de PostgreSQL y los scripts de despliegue.
-- **Escapes Unicode con Write y Edit:** las herramientas convierten `\u00a0`, `\u2028` y otros escapes del contenido en el carácter literal (también en Markdown). En ficheros con expresiones regulares, usa `\N{NO-BREAK SPACE}` o escribe esas partes con un script de Python, y comprueba después que no han entrado caracteres invisibles.
-- **ShellCheck en PowerShell:** no expande `deploy/*.sh`; hay que lanzarlo desde Bash.
-- **`git show rama:ruta` en Git Bash:** convierte la ruta a formato Windows y falla; hay que exportar `MSYS_NO_PATHCONV=1`.
-- `docs/consultas/` está en `.gitignore`: las consultas a profesionales son privadas y solo existen en local.
-- `docs/01-especificacion.md` se genera desde §1 y §3 del plan: si cambia un RF, RN o RNF, se cambia en el plan y se regenera, o se editan los dos a la vez.
-- Los diagramas Mermaid de `docs/02` y `docs/03` no se han renderizado; solo se ha revisado la sintaxis a mano.
-- markdownlint avisa de MD060 en todas las tablas (estilo compacto `|---|`, el mismo del plan). No es un error.
+- **OCR en local:** Tesseract no está en el portátil. Las pruebas y medidas con OCR corren en la imagen `ocr-test`; la orden, en `docs/04` §7.9. Lleva el `src/` de cuando se construyó: tras cambiar la app, reconstrúyela.
+- **`.env.local` del portátil:** aún no tiene `KAPATAZ_VOICE_DB_PASSWORD`, y sin ella Compose no arranca (`despliegue.md` §2).
+- **Concurrencia en Windows:** con el equipo muy cargado, `test_emision_concurrente.py` puede fallar con `WinError 6`, con la factura ya emitida. No lances nada pesado junto a la suite.
+- **psycopg en Windows:** no funciona con el bucle de eventos por defecto. Las pruebas de la cola usan `SelectorEventLoop`; el worker solo corre en Linux.
+- **HTTPS local:** `https://localhost:8443` deja HSTS fijado y rompe `http://localhost:8000`; entra por la IP o por `127.0.0.1`. No mezcles órdenes de Compose a mano con `local-up.sh`: recrea `kapataz-db`, sin perder datos.
+- **Logs de procrastinate:** escribe los argumentos de cada tarea. Solo pueden ser identificadores.
+- **Red `kronoqr-app`:** es la de desarrollo de KronoQR y Kapataz se une a ella. No se borra nunca.
+- **Migración nueva con un CHECK:** necesita su limpieza en `tests/integration/conftest.py` (como `_DROP_BILLING_OF_0025`), o fallan todas las pruebas de migraciones.
+- **Finales de línea:** `.gitattributes` fuerza LF en `*.sh`, `Dockerfile` y `*.yml`. Con CRLF fallan el init de PostgreSQL y el despliegue.
+- **Escapes Unicode con Write y Edit:** convierten `\u00a0` y similares en el carácter literal. Usa `\N{NO-BREAK SPACE}` o un script de Python, y comprueba después que no han entrado caracteres invisibles.
+- **Bash y PowerShell:** ShellCheck sobre `deploy/*.sh` se lanza desde Bash; `git show rama:ruta` en Git Bash necesita `MSYS_NO_PATHCONV=1`.
+- **Documentos:** `docs/01` repite §1 y §3 del plan, así que se editan los dos a la vez. `docs/consultas/` es privado y no se versiona. Los diagramas Mermaid de `docs/02` y `docs/03` no se han renderizado. El aviso MD060 de markdownlint no es un error.

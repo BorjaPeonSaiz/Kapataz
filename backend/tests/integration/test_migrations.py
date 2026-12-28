@@ -426,7 +426,8 @@ def test_la_0012_borra_los_enlaces_pendientes_sin_contrasena_y_se_deshace(create
         )
     )
 
-    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    # Hasta la 0012 y no más: la 0034 cambia esta tabla.
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0012_contrasena_verificacion")))
     assert asyncio.run(_owner_sql(db, (_LINKS, {}))) == [(used, True)]
 
     # Pendiente si y solo si lleva contraseña.
@@ -1437,3 +1438,52 @@ def test_la_0033_guarda_la_version_y_la_fecha_juntas_y_se_deshace(create_databas
     )
     assert asyncio.run(_owner_sql(db, (columns, {}))) == [(0,)]
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+
+
+# --------------------------------------------------------------- acceso (Bloque 10, migración 0034)
+
+
+@pytest.mark.req("RF-AC-01", "RF-AC-03")
+def test_la_0034_conserva_los_enlaces_pendientes_y_se_deshace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0033_aviso_de_ia")))
+    tenant, user, pending, used = uuid4(), uuid4(), uuid4(), uuid4()
+    link = {"user": user, "token": "a" * 64}
+    asyncio.run(
+        _owner_sql(
+            db,
+            _insert_tenant(tenant, "standard", None),
+            (_INSERT_USER, {"id": user, "tenant": tenant, "email": "f03@example.com"}),
+            (_INSERT_LINK_0012, {**link, "id": pending, "used": None, "hash": "hash"}),
+            (
+                _INSERT_LINK_0012,
+                {"id": used, "user": user, "token": "b" * 64, "used": START, "hash": None},
+            ),
+        )
+    )
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0034_acceso")))
+    links = "SELECT id, email FROM email_verifications ORDER BY used_at NULLS FIRST"
+    both = [(pending, "f03@example.com"), (used, "f03@example.com")]
+    assert asyncio.run(_owner_sql(db, (links, {}))) == both
+    # Una petición de alguien sin cuenta, y una sin nada que enviar.
+    asyncio.run(
+        _owner_sql(
+            db,
+            (
+                (
+                    "INSERT INTO email_verifications (id, email, expires_at, password_hash) VALUES "
+                    "(gen_random_uuid(), 'nueva@example.com', now(), 'hash'), "
+                    "(gen_random_uuid(), NULL, now(), NULL)"
+                ),
+                {},
+            ),
+        )
+    )
+
+    # Al deshacerla solo quedan las que tenían usuario y enlace.
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0033_aviso_de_ia")))
+    owners = "SELECT id, user_id FROM email_verifications ORDER BY used_at NULLS FIRST"
+    assert asyncio.run(_owner_sql(db, (owners, {}))) == [(pending, user), (used, user)]
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (links, {}))) == both

@@ -153,7 +153,7 @@ def fake_db(monkeypatch) -> FakeDatabase:
 
     async def create() -> None:
         async with factory() as uow:
-            await add_account(uow, EmailAddress.parse(EMAIL), "hash", now=NOW, verified=True)
+            await add_account(uow, EmailAddress.parse(EMAIL), "hash", now=NOW)
             await uow.commit()
 
     asyncio.run(create())

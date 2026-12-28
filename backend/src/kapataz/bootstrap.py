@@ -35,6 +35,7 @@ from kapataz.application.ai_usage.metering import (
     MeteredInterpreter,
 )
 from kapataz.application.ai_usage.monthly_usage import MonthlyUsageReader
+from kapataz.application.auth_throttle import AuthThrottle
 from kapataz.application.interpretation.account_dictionary import UnitOfWorkAccountDictionary
 from kapataz.application.interpretation.interpreter import LlmDocumentInterpreter
 from kapataz.application.paying_account import PayingAccountSubscriptions
@@ -58,6 +59,7 @@ from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.application.ports.suspicious_sources import SuspiciousSourcesPort
 from kapataz.application.services import AppServices
 from kapataz.application.use_cases.accept_ai_notice import AcceptAiNotice
+from kapataz.application.use_cases.account_links import AccountLinkBuilder
 from kapataz.application.use_cases.account_space import GetSpaceStatus, SwitchAccountSpace
 from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
@@ -73,6 +75,7 @@ from kapataz.application.use_cases.catalog.suggestions import (
     ListCatalogSuggestions,
 )
 from kapataz.application.use_cases.catalog.update_catalog_item import UpdateCatalogItem
+from kapataz.application.use_cases.change_password import ChangePassword
 from kapataz.application.use_cases.check_health import CheckHealth
 from kapataz.application.use_cases.customers.create_customer import CreateCustomer
 from kapataz.application.use_cases.customers.get_customer import GetCustomer
@@ -125,6 +128,7 @@ from kapataz.application.use_cases.invoices.update_invoice_draft import UpdateIn
 from kapataz.application.use_cases.issue_invoice import IssueInvoice
 from kapataz.application.use_cases.log_in import LogIn
 from kapataz.application.use_cases.log_out import LogOut
+from kapataz.application.use_cases.password_recovery import RequestPasswordReset, ResetPassword
 from kapataz.application.use_cases.pending_actions.confirm_pending_action import (
     ConfirmPendingAction,
 )
@@ -145,6 +149,7 @@ from kapataz.application.use_cases.professional.get_professional import GetProfe
 from kapataz.application.use_cases.professional.save_professional import SaveProfessional
 from kapataz.application.use_cases.purchases.list_purchases import ListPurchases
 from kapataz.application.use_cases.purchases.search_suppliers import SearchSuppliers
+from kapataz.application.use_cases.purge_access_data import PurgeAccessData
 from kapataz.application.use_cases.purge_expired_conversations import PurgeExpiredConversations
 from kapataz.application.use_cases.queries.usual_price import GetUsualPrice
 from kapataz.application.use_cases.quotes.accept_quote import AcceptQuote
@@ -165,6 +170,7 @@ from kapataz.application.use_cases.register_account import RegisterAccount
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
 from kapataz.application.use_cases.search.index_invoice import IndexInvoice
 from kapataz.application.use_cases.search.index_quote import IndexQuote
+from kapataz.application.use_cases.send_account_email import SendAccountEmail
 from kapataz.application.use_cases.speech.cancel_transcription import CancelTranscription
 from kapataz.application.use_cases.speech.get_transcription import GetTranscription
 from kapataz.application.use_cases.speech.purge_transcriptions import (
@@ -174,8 +180,8 @@ from kapataz.application.use_cases.speech.purge_transcriptions import (
 from kapataz.application.use_cases.speech.run_transcription import RunTranscription
 from kapataz.application.use_cases.speech.start_transcription import StartTranscription
 from kapataz.application.use_cases.stream_chat_reply import StreamChatReply
-from kapataz.application.use_cases.verification_links import VerificationLinkBuilder
 from kapataz.application.use_cases.verify_email import VerifyEmail
+from kapataz.domain.accounts.throttling import AuthLimits
 from kapataz.domain.aeat_limits import MAX_SYSTEM_VERSION_LENGTH
 from kapataz.domain.ai_usage.model import MonthlyTokenLimit
 from kapataz.domain.assistant.pending_action import PendingActionSigner
@@ -226,6 +232,7 @@ from kapataz.infrastructure.security.pending_action_signer import (
     MIN_SECRET_BYTES,
     HmacPendingActionSigner,
 )
+from kapataz.infrastructure.security.throttle_keys import HmacThrottleKeys
 from kapataz.infrastructure.settings import Settings, VoiceWorkerSettings
 from kapataz.infrastructure.speech.audio_store import TmpfsAudioStore
 from kapataz.infrastructure.speech.fake_transcription import FakeTranscription
@@ -262,7 +269,6 @@ def build_services(
     database_probe: DatabaseProbe,
     clock: Clock,
     llm: LlmPort,
-    email: EmailPort,
     subscriptions: SubscriptionPort,
     billing_submission: BillingRecordSubmissionPort,
     hasher: PasswordHasher,
@@ -277,6 +283,7 @@ def build_services(
     chat_admission: ChatAdmission | None = None,
     pdf_render: PdfRenderPort | None = None,
     audio_store: AudioStore | None = None,
+    auth_limits: AuthLimits | None = None,
 ) -> AppServices:
     # En la demostración, la suscripción es la de la cuenta que paga (RN-12).
     subscriptions = PayingAccountSubscriptions(subscriptions, uow_factory)
@@ -300,18 +307,20 @@ def build_services(
     # El mismo tmpfs para subir y para borrar al cancelar (S9-02).
     voice_audio = audio_store or build_audio_store(settings)
     monthly_usage = MonthlyUsageReader(uow_factory, clock, build_ai_usage_policy(settings))
+    # Uno solo para entrar, verificar, registrarse y recuperar: cuentan juntos.
+    throttle = AuthThrottle(
+        uow_factory, HmacThrottleKeys(settings.secret_key.get_secret_value()), clock, auth_limits
+    )
     return AppServices(
         clock=clock,
         register_account=RegisterAccount(
-            uow_factory,
-            hasher,
-            email,
-            clock,
-            settings.registration_policy,
-            VerificationLinkBuilder(settings.public_base_url),
+            uow_factory, hasher, throttle, clock, settings.registration_policy
         ),
-        verify_email=VerifyEmail(uow_factory, clock),
-        log_in=LogIn(uow_factory, hasher, clock),
+        verify_email=VerifyEmail(uow_factory, hasher, throttle, clock),
+        request_password_reset=RequestPasswordReset(uow_factory, throttle, clock),
+        reset_password=ResetPassword(uow_factory, hasher, throttle, clock),
+        change_password=ChangePassword(uow_factory, hasher, throttle, clock),
+        log_in=LogIn(uow_factory, hasher, throttle, clock),
         log_out=LogOut(uow_factory, clock),
         authenticate_session=AuthenticateSession(uow_factory, clock),
         switch_account_space=SwitchAccountSpace(uow_factory),
@@ -587,6 +596,18 @@ def build_email(settings: Settings) -> EmailPort:
             )
 
 
+def build_send_account_email(
+    settings: Settings, uow_factory: UnitOfWorkFactory
+) -> SendAccountEmail:
+    """El envío de los emails de la cuenta, que solo hace el worker (F-03)."""
+    return SendAccountEmail(
+        uow_factory,
+        build_email(settings),
+        SystemClock(),
+        AccountLinkBuilder(settings.public_base_url),
+    )
+
+
 def build_billing_submission(settings: Settings) -> BillingRecordSubmissionPort:
     """Envío de los registros de facturación. Hasta el Bloque 12 no envía nada (ADR-012).
 
@@ -662,7 +683,6 @@ def build_container(settings: Settings) -> Container:
         database_probe=SqlDatabaseProbe(engine),
         clock=clock,
         llm=build_llm(settings, ai_settings),
-        email=build_email(settings),
         # Hasta el Bloque 10 (Stripe) toda cuenta tiene la suscripción activa.
         subscriptions=FakeSubscriptions(),
         billing_submission=billing_submission,
@@ -801,6 +821,8 @@ async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEART
                 SqlAlchemyUnitOfWorkFactory(engine), SystemClock()
             ),
             sweep_photos=SweepOrphanPhotos(storage, SystemClock()),
+            send_email=build_send_account_email(settings, SqlAlchemyUnitOfWorkFactory(engine)),
+            purge_access=PurgeAccessData(SqlAlchemyUnitOfWorkFactory(engine), SystemClock()),
         )
     finally:
         await engine.dispose()

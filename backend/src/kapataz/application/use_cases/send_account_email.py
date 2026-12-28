@@ -1,0 +1,82 @@
+"""Envío de los emails de la cuenta, en el worker (F-03, P-13, ADR-025, ADR-026)."""
+
+from uuid import UUID
+
+from kapataz.application.ports.email import AccountEmailKind, EmailPort
+from kapataz.application.ports.persistence import UnitOfWorkFactory
+from kapataz.application.use_cases.account_links import AccountLinkBuilder
+from kapataz.domain.accounts.email_address import EmailAddress
+from kapataz.domain.accounts.model import EMAIL_VERIFICATION_TTL, PASSWORD_RESET_TTL, UserId
+from kapataz.domain.accounts.tokens import hash_token, new_secret_token
+from kapataz.domain.clock import Clock
+
+
+class SendAccountEmail:
+    """Genera el token al enviar y guarda su resumen antes de que salga el enlace.
+
+    Si el envío se repite, cada vez lleva un token nuevo: vale el último enlace
+    de esa petición. El plazo cuenta desde el envío.
+    """
+
+    def __init__(
+        self,
+        uow_factory: UnitOfWorkFactory,
+        email: EmailPort,
+        clock: Clock,
+        links: AccountLinkBuilder,
+    ) -> None:
+        self._uow_factory = uow_factory
+        self._email = email
+        self._clock = clock
+        self._links = links
+
+    async def execute(self, kind: AccountEmailKind, reference: UUID) -> bool:
+        """Si ha enviado algo. Lanza ``EmailDeliveryError`` si el SMTP lo rechaza."""
+        match kind:
+            case AccountEmailKind.VERIFICATION:
+                return await self._verification(reference)
+            case AccountEmailKind.PASSWORD_RESET:
+                return await self._password_reset(reference)
+            case AccountEmailKind.PASSWORD_CHANGED:
+                return await self._password_changed(UserId(reference))
+
+    async def _verification(self, request_id: UUID) -> bool:
+        token, now = new_secret_token(), self._clock.now()
+        async with self._uow_factory() as uow:
+            request = await uow.accounts.get_email_verification_for_update(request_id)
+            if request is None or request.email is None or not request.is_usable(now):
+                return False
+            await uow.accounts.issue_email_verification(
+                request_id, hash_token(token), now + EMAIL_VERIFICATION_TTL
+            )
+            await uow.commit()
+        await self._email.send_email_verification(
+            EmailAddress(request.email), self._links.email_verification(token)
+        )
+        return True
+
+    async def _password_reset(self, request_id: UUID) -> bool:
+        token, now = new_secret_token(), self._clock.now()
+        async with self._uow_factory() as uow:
+            request = await uow.accounts.get_password_reset_for_update(request_id)
+            if request is None or request.user_id is None or not request.is_usable(now):
+                return False
+            user = await uow.accounts.get_user(request.user_id)
+            if user is None:
+                return False
+            await uow.accounts.issue_password_reset(
+                request_id, hash_token(token), now + PASSWORD_RESET_TTL
+            )
+            await uow.commit()
+        await self._email.send_password_reset(
+            EmailAddress(user.email), self._links.password_reset(token)
+        )
+        return True
+
+    async def _password_changed(self, user_id: UserId) -> bool:
+        async with self._uow_factory() as uow:
+            user = await uow.accounts.get_user(user_id)
+        if user is None:
+            return False
+        await self._email.send_password_changed(EmailAddress(user.email), self._links.recovery())
+        return True

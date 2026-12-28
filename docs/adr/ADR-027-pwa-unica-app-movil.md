@@ -2,7 +2,7 @@
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
-- **Modificado:** 2026-12-27. Cómo se construye y con qué se prueba (D10 y D11 de la propuesta 04, aprobadas por Borja). La decisión no cambia.
+- **Modificado:** 2026-12-27. Cómo se construye y con qué se prueba (D10 y D11 de la propuesta 04, aprobadas por Borja). 2026-12-28: Playwright se adelanta (G6 de la propuesta 05, aprobada por Borja). La decisión no cambia.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-MO-01, RF-MO-02, RF-MO-03, RF-MO-04, RNF-02, RNF-09, RF-VO-01, RF-PR-08, RF-FA-13
 
@@ -47,7 +47,7 @@ Se programan en la fase 14.
 - **`vite-plugin-pwa` vuelve** como dependencia de desarrollo, en modo de aviso (`prompt`): la versión nueva espera a que el usuario pulse «Actualizar» (RF-MO-04).
 - El service worker solo guarda los ficheros del build. **Ninguna regla para `/api`**, y las rutas `/api` y `/plataforma` quedan fuera de la página que devuelve sin conexión.
 - Una versión nueva con cambios sin guardar pregunta antes de recargar, con la misma guarda que ya usan los editores.
-- **`@playwright/test` entra en la fase 14**, solo para la PWA: sin conexión, versión nueva y que no se guarde nada de la API. jsdom no ejecuta un service worker. El Bloque 11 lo amplía a los escenarios.
+- **`@playwright/test` entra en la fase 3b del Bloque 10**, con cuatro recorridos: entrar, chat, presupuesto y factura. La fase 14 añade los de la PWA: sin conexión, versión nueva y que no se guarde nada de la API. jsdom no ejecuta un service worker. El Bloque 11 lo amplía a los escenarios.
 - En iPhone no se puede ofrecer la instalación: Ajustes explica el camino por el menú Compartir.
 - La prueba en un Android y un iPhone reales va en una sola sesión, al final del bloque, con las que quedaron abiertas de los Bloques 1, 9 y 9b (D12).
 

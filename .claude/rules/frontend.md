@@ -5,7 +5,7 @@ paths:
 
 # Frontend
 
-Origen: `.claude/agents/arquitecto-vue.md`, que solo se carga si se lanza el agente.
+Origen: `.claude/agentes-archivados/arquitecto-vue.md`, que no se carga.
 
 - Los importes vienen de la API ya calculados: el frontend no recalcula totales.
 - Ningún literal de texto en los componentes: todo va por vue-i18n.

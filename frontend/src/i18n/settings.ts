@@ -24,6 +24,19 @@ export default {
       dark: "Oscuro",
       hint: "Solo cambia en este dispositivo.",
     },
+    security: {
+      title: "Seguridad",
+      hint: "Cambia tu contraseña.",
+      password: {
+        title: "Cambiar la contraseña",
+        current: "Contraseña actual",
+        closesOthers: "Se cerrará tu sesión en los demás dispositivos. En este sigues dentro.",
+        submit: "Cambiar la contraseña",
+        submitting: "Cambiando…",
+        done: "Contraseña cambiada",
+        doneBody: "Hemos cerrado tu sesión en los demás dispositivos.",
+      },
+    },
     ai: {
       title: "Inteligencia artificial",
       read: "Cómo usa Kapataz la IA",

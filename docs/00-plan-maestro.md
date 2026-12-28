@@ -83,6 +83,7 @@ Un asistente disponible en el portátil y en el móvil, al que se le habla como 
 Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un producto con clientes (Borja, 17/11/2026):
 
 - **Todo se construye y se prueba en local** hasta cerrar el Bloque 12, con el mismo Compose que en el servidor. El primer despliegue en `https://kapataz.kodigolab.es` se hace entonces, para ejecutar la Parte II (ADR-014). Borja lo confirmó el 25/12/2026, frente a la propuesta de adelantar un despliegue de prueba.
+- **Antes de la 1.0.0 hay un cierre de portafolio** (Borja, 28/12/2026; [propuesta 05](propuestas/05-cierre-sin-coste.md)): la aplicación terminada y probada en local, con datos sintéticos, sin servidor. No cuesta dinero hasta su último paso, que es probar y grabar la demo en local con Claude real. No es una versión publicada (ADR-032).
 - **La 1.0.0 es la demo que supera la Parte II.** Publicarla no abre el registro ni hace reales las facturas (RN-13).
 - **Pendientes legales:** lo que depende de un asesor, un abogado o un tercero queda marcado como pendiente legal. No bloquea ningún bloque ni la 1.0.0. Mientras quede alguno abierto, el registro sigue cerrado, solo hay cuentas de demostración y solo se usan datos sintéticos.
 
@@ -800,7 +801,7 @@ api/  ──►  application/  ──►  domain/
 | `BillingRecordSubmissionPort` | `NullBillingRecordSubmission` hasta el Bloque 12; después `VerifactuProviderSubmission` | `VerifactuAeatSubmission` (envío directo como colaborador social) |
 | `SubscriptionPort` | `StripeSubscriptions`, `FakeSubscriptions` | Otra pasarela |
 | `FileStoragePort` | `LocalFileStorage` | Almacenamiento S3 compatible en la UE |
-| `EmailPort` | `SmtpEmail`, `FakeEmail` | |
+| `EmailPort`, que solo usa el worker | `SmtpEmail`, `FakeEmail` | |
 | `Clock` | `SystemClock`, `FrozenClock` | |
 
 ### 4.4 Estructura del repositorio
@@ -988,7 +989,7 @@ kapataz/
 | `revisor-codigo` | Revisión contra la Definición de Terminado | **Sonnet 5.6** | Solo lectura |
 | 👤 **Tú** | Criterio de negocio, prueba en móviles reales, validación fiscal | — | — |
 
-> **Desde el 15/12/2026 (Borja), el desarrollo lo hace el hilo principal** (§6.3, regla 1). En las casillas que quedan, el 🤖 indica la especialidad que manda, y su definición en `.claude/agents/` sirve de guía de criterios; no obliga a lanzar el agente. Solo se lanzan siempre `seguridad-ia` y `revisor-codigo`.
+> **Desde el 15/12/2026 (Borja), el desarrollo lo hace el hilo principal** (§6.3, regla 1). En las casillas que quedan, el 🤖 indica la especialidad que manda, y su definición sirve de guía de criterios. Desde el 28/12/2026 (Borja) solo quedan activos `seguridad-ia` y `revisor-codigo`; los otros ocho están en `.claude/agentes-archivados/` y no se lanzan.
 
 ### 6.2 Criterio de modelos
 
@@ -1002,17 +1003,17 @@ kapataz/
 
 ### 6.3 Reglas de flujo
 
-1. El hilo principal hace el desarrollo y marca casillas (Borja, 15/12/2026; antes delegaba cada tarea). Lanza agentes solo en dos casos: la revisión de seguridad y la de cierre, que necesitan una mirada independiente, y dos tareas grandes e independientes que no compartan ficheros. Motivo, medido del 17/11 al 15/12/2026: los agentes que escriben gastaban el 19 % de sus tokens en ponerse al día y, el 63 % del tiempo, solo trabajaba uno.
+1. El hilo principal hace el desarrollo y marca casillas (Borja, 15/12/2026; antes delegaba cada tarea). Solo lanza agentes para la revisión de seguridad y la de cierre, que necesitan una mirada independiente; ninguno escribe código (Borja, 28/12/2026). Motivo, medido del 17/11 al 15/12/2026: los agentes que escriben gastaban el 19 % de sus tokens en ponerse al día y, el 63 % del tiempo, solo trabajaba uno.
 2. Los agentes de solo lectura **no corrigen**: cada hallazgo va al registro del plan de verificación, lo corrige el hilo principal y el detector vuelve a revisar.
 3. Nadie cambia una RN, un RF o un ADR aceptado sin una propuesta explícita y tu aprobación.
-4. Frontend y backend pueden avanzar **en paralelo**, con un agente, una vez fijado el contrato OpenAPI del bloque y solo si los dos trabajos son grandes.
+4. Dentro de una fase, primero el backend y su contrato OpenAPI, y después la SPA. No avanzan en paralelo con agentes (Borja, 28/12/2026).
 5. Todo cambio lleva su prueba con marcador de requisito.
 6. Solo el hilo principal actualiza `HANDOFF.md`. Los agentes le devuelven lo que hay que anotar.
 7. Lo repetitivo va en skills (`.claude/skills/`, como `kapataz-verificar`). Una skill no sustituye a la revisión independiente, y no se crea ninguna sin tu visto bueno.
 
 ### 6.4 Definiciones de agentes
 
-Las definiciones de los 10 agentes están en `.claude/agents/`, que es la única fuente. El Bloque 0 las creó a partir de una copia que había aquí; se quitó el 22/12/2026 porque ya no coincidía con los ficheros.
+Las definiciones de los dos agentes activos están en `.claude/agents/`, y las de los ocho archivados, en `.claude/agentes-archivados/`. Son la única fuente. El Bloque 0 las creó a partir de una copia que había aquí; se quitó el 22/12/2026 porque ya no coincidía con los ficheros.
 
 ---
 
@@ -1034,6 +1035,11 @@ Las definiciones de los 10 agentes están en `.claude/agents/`, que es la única
   - y, después, el resultado de corregirlo.
 
   Si las correcciones tocan seguridad (migraciones, permisos, triggers, RLS, autenticación, entradas no confiables o el agente), hay una segunda pasada solo sobre ellas antes del PR. Lo automatizado de la fase 7 ya lo cubre el CI. Los hallazgos que no entran en el PR van a `docs/pendientes.md`, en la sección del bloque en el que se resuelven. Lo aplican los bloques desde el 3.
+- **Lo que hace Borja en cada fase** (28/12/2026):
+  - prueba en local lo que cambia a la vista, unos 10 minutos y con una guía. El resultado se anota en el PR; si no se ha hecho, el PR lo dice;
+  - lee en el PR la sección «Para leer tú»: permisos, migraciones, dinero y dependencias nuevas.
+- Antes de las revisiones de los agentes se pasa `/code-review` sobre el diff de la rama. El orden completo del cierre está en `CLAUDE.md`, «Cierre de fase».
+- **Lo que cuesta dinero va al final** (Borja, 28/12/2026): servidor, API de Claude y terceros. La lista está en `docs/pendientes.md`, «Lo que cuesta dinero».
 - Estas comprobaciones por PR no sustituyen a la Parte II, que repite la auditoría completa antes de la release.
 
 ### Mapa de dependencias
@@ -1394,12 +1400,15 @@ Excepción aprobada por Borja el 27/12/2026: el bloque se cierra sin la medida c
 
 > Alcance, decisiones D1 a D12 y reparto, en la [propuesta 04](propuestas/04-bloque-10-cuenta-pwa-y-produccion.md), aprobada por Borja el 27/12/2026. Una fase por sesión, cada una en su rama (`bloque-10-fase-N-nombre`) y con su PR. La desarrolla el hilo principal (§6.3).
 
+> **Orden desde el 28/12/2026** ([propuesta 05](propuestas/05-cierre-sin-coste.md), G2, aprobada por Borja). Para el cierre de portafolio, en este orden: 3, 3b, 4, 5, 8 reducida, 9, 14, 15, 19 reducida y 20, y al final, de pago, el piloto y la demo en local con Claude real. Después de ese cierre y antes de la 1.0.0: 6, 7, el resto de la 8, 10 a 13, 16 a 18 y el resto de la 19. El Bloque 10 sigue abierto hasta entonces, con el mismo criterio de terminado.
+
 **A · Cuenta**
 
 - [x] **Fase 1. Especificación, ADR, modelo de amenazas y diseño** de pantallas (`docs/11-diseno-cuenta-y-plataforma.md`). ADR-038 y ADR-039 nuevos.
 - [x] **Fase 2. Menú completo y Ajustes:** apariencia, consumo de IA, aviso de IA y prueba automática de contrastes (RF-UC-01, RNF-01, RNF-10).
-- [ ] **Fase 3. Acceso:** límite de intentos por cuenta y por IP, emails por la cola, cambio y recuperación de la contraseña, y prueba que recorre todas las rutas (RF-AC-03).
-- [ ] **Fase 4. Sesiones abiertas y segundo factor**, con códigos de recuperación (RF-AC-02, RF-AC-04).
+- [x] **Fase 3. Acceso:** límite de intentos por cuenta y por IP, emails por la cola, cambio y recuperación de la contraseña, y prueba que recorre todas las rutas (RF-AC-03).
+- [ ] **Fase 3b. Playwright:** cuatro recorridos en el navegador, con la IA simulada: entrar, chat, presupuesto y factura (propuesta 05, G6).
+- [ ] **Fase 4. Sesiones abiertas y segundo factor**, con códigos de recuperación (RF-AC-02, RF-AC-04). Además, el límite de intentos por email no cuenta en un dispositivo que ya entró bien (S10-32, ADR-025).
 
 **B · Plataforma y datos**
 
@@ -1437,19 +1446,21 @@ Excepción aprobada por Borja el 27/12/2026: el bloque se cierra sin la medida c
 
 - [ ] **Escenarios Gherkin de §3.5** automatizados (pytest-bdd o Playwright) y en verde.
   - 🤖 `qa-testing` · Sonnet 5.6
-- [ ] **README** con GIF, enlace a la demo, diagrama y decisiones.
+- [ ] **README** (arranque local con la demo cargada y capturas, en el cierre de portafolio; propuesta 05, G5) con GIF, enlace a la demo, diagrama y decisiones.
   - 🤖 `documentacion-portafolio` · Sonnet 5.6
 - [ ] **Docs de usuario** y «qué hacer si…».
   - 🤖 `documentacion-portafolio` · Sonnet 5.6
 - [ ] **Caso de estudio** y **guion de demo** de 3 minutos.
   - 🤖 `documentacion-portafolio` · Sonnet 5.6
-- [ ] 👤 **Grabación de la demo** siguiendo el guion.
+- [ ] 👤 **Grabación de la demo** siguiendo el guion, en local y con Claude real, como último paso del cierre de portafolio (propuesta 05, G4).
 
 **Criterio de terminado:** pasa al Bloque 12.
 
 ---
 
 ### Bloque 12 — Módulo Verifactu y primer despliegue
+
+> Va después del cierre de portafolio (Borja, 28/12/2026; propuesta 05, G3).
 
 **Objetivo:** que el sistema de facturación cumpla el reglamento en modalidad VERI*FACTU, y el primer despliegue en producción. Puede dejarse para el final porque el Bloque 2 ya aporta la base: inmutabilidad, numeración sin huecos y cadena de registros.
 

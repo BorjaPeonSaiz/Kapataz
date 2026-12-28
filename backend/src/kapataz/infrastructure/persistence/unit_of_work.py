@@ -14,9 +14,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from kapataz.application.ports.ai_usage import AiUsageRepository
 from kapataz.application.ports.audit import AuditEventRepository
+from kapataz.application.ports.auth_throttle import AuthThrottleRepository
 from kapataz.application.ports.billing_queries import BillingQueries
 from kapataz.application.ports.conversation_retention import ConversationRetention
 from kapataz.application.ports.documents import HistoricalRepository, SourceDocumentRepository
+from kapataz.application.ports.email import AccountEmailQueue
 from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.invoice_book import InvoiceBookReader
 from kapataz.application.ports.pending_actions import PendingActionRepository
@@ -44,6 +46,9 @@ from kapataz.domain.accounts.model import TenantId
 from kapataz.infrastructure.persistence.account_repository import SqlAccountRepository
 from kapataz.infrastructure.persistence.ai_usage_repository import SqlAiUsageRepository
 from kapataz.infrastructure.persistence.audit_repository import SqlAuditEventRepository
+from kapataz.infrastructure.persistence.auth_throttle_repository import (
+    SqlAuthThrottleRepository,
+)
 from kapataz.infrastructure.persistence.billing_chain_repository import (
     SqlBillingChainRepository,
     SqlSeriesCounterRepository,
@@ -80,6 +85,7 @@ from kapataz.infrastructure.persistence.transcription_repository import (
     SqlTranscriptionRepository,
 )
 from kapataz.infrastructure.queue.sql_queue import (
+    SqlAccountEmailQueue,
     SqlIndexingQueue,
     SqlIngestionQueue,
     SqlTranscriptionQueue,
@@ -93,6 +99,8 @@ class SqlAlchemyUnitOfWork:
         self._session = session
         self._scope = TenantScope()
         self._accounts = SqlAccountRepository(session)
+        self._auth_throttles = SqlAuthThrottleRepository(session)
+        self._account_emails = SqlAccountEmailQueue(session)
         self._professional = SqlProfessionalRepository(session, self._scope)
         self._customers = SqlCustomerRepository(session, self._scope)
         self._catalog = SqlCatalogRepository(session, self._scope)
@@ -122,6 +130,14 @@ class SqlAlchemyUnitOfWork:
     @property
     def accounts(self) -> AccountRepository:
         return self._accounts
+
+    @property
+    def auth_throttles(self) -> AuthThrottleRepository:
+        return self._auth_throttles
+
+    @property
+    def account_emails(self) -> AccountEmailQueue:
+        return self._account_emails
 
     @property
     def professional(self) -> ProfessionalRepository:

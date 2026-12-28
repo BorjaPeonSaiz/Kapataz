@@ -19,6 +19,7 @@ from kapataz.application.errors import ApplicationError, BillingRuleError
 from kapataz.application.ports.security import PasswordHasherBusyError
 from kapataz.application.ports.speech import AudioStorageFullError
 from kapataz.application.use_cases.speech.start_transcription import AssistantUnavailableError
+from kapataz.domain.accounts.errors import TooManyAttemptsError
 from kapataz.domain.accounts.password_policy import MIN_PASSWORD_LENGTH
 from kapataz.domain.billing.errors import QuoteNotReadyToSendError
 from kapataz.domain.documents.errors import ApprovalBlockedError, DuplicateDocumentError
@@ -77,9 +78,11 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
         422,
         f"La contraseña debe tener al menos {MIN_PASSWORD_LENGTH} caracteres.",
     ),
-    "registro-cerrado": (403, "El registro está cerrado."),
     "credenciales-incorrectas": (401, "Email o contraseña incorrectos."),
     "enlace-no-valido": (400, "El enlace no es válido o ha caducado."),
+    "contrasena-del-registro-incorrecta": (422, "No es la contraseña de ese registro."),
+    "contrasena-actual-incorrecta": (422, "La contraseña actual no es correcta."),
+    "demasiados-intentos": (429, "Demasiados intentos. Espera un poco y vuelve a probar."),
     "no-autenticado": (401, "Tienes que iniciar sesión."),
     # Espacio de demostración y emisión (Bloque 8, docs/08 §2 y §6).
     "espacio-cambiado": (409, "Has cambiado de espacio en otra pestaña. Recarga la página."),
@@ -437,6 +440,17 @@ async def _password_hasher_busy(_request: Request, exc: Exception) -> JSONRespon
     )
 
 
+async def _too_many_attempts(_request: Request, exc: Exception) -> JSONResponse:
+    """ADR-025: sin decir por qué contador, ni si el email tiene cuenta."""
+    if not isinstance(exc, TooManyAttemptsError):
+        raise exc
+    _log.warning("demasiados_intentos")
+    status, slug, title = domain_problem(exc)
+    return problem_response(
+        status, slug, title, headers={"Retry-After": str(exc.retry_after_seconds)}
+    )
+
+
 async def _http_error(_request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, StarletteHTTPException):
         raise exc
@@ -476,6 +490,7 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AssistantUnavailableError, _assistant_unavailable)
     app.add_exception_handler(AudioStorageFullError, _voice_busy)
     app.add_exception_handler(PasswordHasherBusyError, _password_hasher_busy)
+    app.add_exception_handler(TooManyAttemptsError, _too_many_attempts)
     app.add_exception_handler(StarletteHTTPException, _http_error)
     app.add_exception_handler(RequestValidationError, _validation_error)
 
@@ -494,8 +509,7 @@ def problem_openapi_responses(
     descriptions = {
         400: "Petición no válida",
         401: "Sin sesión o credenciales incorrectas",
-        403: "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o "
-        "aviso-de-ia-pendiente)",
+        403: "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
         404: "No existe",
         409: "Conflicto con el estado actual",
         413: "Demasiado grande",

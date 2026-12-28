@@ -108,6 +108,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         meta: { requiresAuth: true },
       },
       {
+        path: "/ajustes/seguridad",
+        name: "security",
+        component: () => import("@/features/settings/SecurityView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
         path: "/catalogo",
         name: "catalog",
         component: () => import("@/features/catalog/CatalogView.vue"),
@@ -131,6 +137,16 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
             path: "verificar-email",
             name: "verify-email",
             component: () => import("@/features/account/VerifyEmailView.vue"),
+          },
+          {
+            path: "recuperar",
+            name: "recover",
+            component: () => import("@/features/account/RecoverView.vue"),
+          },
+          {
+            path: "restablecer",
+            name: "reset-password",
+            component: () => import("@/features/account/ResetPasswordView.vue"),
           },
         ],
       },

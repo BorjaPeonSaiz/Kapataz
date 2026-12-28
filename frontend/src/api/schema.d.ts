@@ -41,6 +41,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Si el registro está abierto
+         * @description Lo que dice la página de registro. Es igual para todos.
+         */
+        get: operations["registration_api_auth_registration_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/register": {
         parameters: {
             query?: never;
@@ -52,7 +72,7 @@ export interface paths {
         put?: never;
         /**
          * Registro con verificación de email
-         * @description Responde 202 tanto si el email es nuevo como si ya existe, para no revelar qué emails tienen cuenta. Con el registro cerrado (RN-13) solo admite los emails habilitados.
+         * @description Responde 202 tanto si el email es nuevo como si ya tiene cuenta y, con el registro cerrado (RN-13), tanto si está habilitado como si no: no revela ninguna de las dos cosas. La cuenta se crea al verificar el email. 429 `/problemas/demasiados-intentos` si llegan muchas peticiones de la misma IP.
          */
         post: operations["register_api_auth_register_post"];
         delete?: never;
@@ -70,8 +90,51 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Verifica el email con el token del enlace */
+        /**
+         * Verifica el email con el token del enlace y la contraseña del registro
+         * @description Crea la cuenta. Pide la contraseña de ese registro (422 `/problemas/contrasena-del-registro-incorrecta`): abrir por error el enlace de otro no activa nada.
+         */
         post: operations["verify_email_api_auth_verify_email_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/request-password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pide un enlace para elegir otra contraseña
+         * @description Responde 202 tenga o no cuenta ese email. El enlace dura una hora y sirve una vez; pedir otro no anula el anterior.
+         */
+        post: operations["request_password_reset_api_auth_request_password_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cambia la contraseña con el token del enlace
+         * @description Cierra todas las sesiones y no abre ninguna. Anula los demás enlaces.
+         */
+        post: operations["reset_password_api_auth_reset_password_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -92,6 +155,26 @@ export interface paths {
          * @description Fija la cookie de sesión `HttpOnly` (`__Host-kapataz_session`, o `kapataz_session` con `COOKIE_SECURE=false`) y otra cookie CSRF ligada a ella.
          */
         post: operations["login_api_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Cambia la contraseña con la sesión abierta
+         * @description Pide la actual (422 `/problemas/contrasena-actual-incorrecta`). Cierra las demás sesiones y renueva la de este dispositivo: entrega otra cookie de sesión y otra CSRF.
+         */
+        put: operations["change_password_api_auth_password_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1775,6 +1858,13 @@ export interface components {
              */
             excluded_count: number;
         };
+        /** ChangePasswordRequest */
+        ChangePasswordRequest: {
+            /** Current Password */
+            current_password: string;
+            /** New Password */
+            new_password: string;
+        };
         /** ChatRequest */
         ChatRequest: {
             /** Message */
@@ -3341,6 +3431,14 @@ export interface components {
             /** Address */
             address?: string | null;
         };
+        /** PasswordResetRequest */
+        PasswordResetRequest: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+        };
         /**
          * PendingActionOut
          * @description Una propuesta del agente, con lo que enseña su tarjeta.
@@ -4610,6 +4708,14 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** RegistrationOut */
+        RegistrationOut: {
+            /**
+             * Open
+             * @description Cerrado (RN-13), solo reciben el enlace los emails habilitados.
+             */
+            open: boolean;
+        };
         /** RejectedOut */
         RejectedOut: {
             /**
@@ -4679,6 +4785,13 @@ export interface components {
             /** Unit Price */
             unit_price: string;
             price_source: components["schemas"]["PriceSourceOut"];
+        };
+        /** ResetPasswordRequest */
+        ResetPasswordRequest: {
+            /** Token */
+            token: string;
+            /** New Password */
+            new_password: string;
         };
         /**
          * ReviewReasonOut
@@ -4962,6 +5075,11 @@ export interface components {
         VerifyEmailRequest: {
             /** Token */
             token: string;
+            /**
+             * Password
+             * @description La que se puso al registrarse.
+             */
+            password: string;
         };
         /** FieldError */
         FieldError: {
@@ -5618,6 +5736,26 @@ export interface operations {
             };
         };
     };
+    registration_api_auth_registration_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationOut"];
+                };
+            };
+        };
+    };
     register_api_auth_register_post: {
         parameters: {
             query?: never;
@@ -5647,7 +5785,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5705,7 +5843,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5716,6 +5854,131 @@ export interface operations {
             };
             /** @description Datos no válidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Demasiadas peticiones; vuelve a intentarlo tras Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    request_password_reset_api_auth_request_password_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Demasiadas peticiones; vuelve a intentarlo tras Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reset_password_api_auth_reset_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Demasiadas peticiones; vuelve a intentarlo tras Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5763,8 +6026,84 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Demasiadas peticiones; vuelve a intentarlo tras Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    change_password_api_auth_password_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5808,7 +6147,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5888,7 +6227,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5957,7 +6296,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6100,7 +6439,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6233,7 +6572,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6320,7 +6659,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6687,7 +7026,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6767,7 +7106,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6834,7 +7173,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6901,7 +7240,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6968,7 +7307,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7048,7 +7387,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7164,7 +7503,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7249,7 +7588,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7379,7 +7718,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7658,7 +7997,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7747,7 +8086,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7827,7 +8166,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7907,7 +8246,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7987,7 +8326,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8067,7 +8406,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8147,7 +8486,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8266,7 +8605,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8373,7 +8712,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8449,7 +8788,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8520,7 +8859,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8587,7 +8926,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8654,7 +8993,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8772,7 +9111,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8892,7 +9231,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9188,7 +9527,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9300,7 +9639,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9371,7 +9710,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9500,7 +9839,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9734,7 +10073,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9863,7 +10202,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10001,7 +10340,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10081,7 +10420,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10149,7 +10488,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10394,7 +10733,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10474,7 +10813,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10554,7 +10893,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10632,7 +10971,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10773,7 +11112,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
             403: {
                 headers: {
                     [name: string]: unknown;

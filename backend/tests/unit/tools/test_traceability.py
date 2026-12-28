@@ -664,7 +664,7 @@ def test_la_cobertura_parcial_de_un_id_inexistente_es_un_error(
 def test_la_cobertura_parcial_real_cita_requisitos_de_la_especificacion() -> None:
     spec = tr.parse_spec(tr.DEFAULT_SPEC.read_text(encoding="utf-8"))
 
-    assert set(REAL_PARTIAL) == {"RF-CO-01", "RF-CF-04", "RNF-10"}
+    assert set(REAL_PARTIAL) == {"RF-AC-02", "RF-CO-01", "RF-CF-04", "RNF-10"}
     assert set(REAL_PARTIAL) <= set(spec.requirements)
     assert all(reason.strip() for reason in REAL_PARTIAL.values())
 

@@ -8,6 +8,7 @@
 - **Modificado:** 2026-12-22. Borja aprueba que la transcripción vaya en su propia cola, `transcripcion`, atendida por un worker aparte, `kapataz-voz` (D1 de la propuesta 03, ADR-011). Ver «Precisiones del Bloque 9». Sigue aceptado.
 - **Modificado:** 2026-12-23. Cierre del Bloque 9: `kapataz-voz` con su propio rol y su propia app de procrastinate (S9-01), y el tiempo máximo de la transcripción, 120 s, provisional hasta la medida con grabaciones (excepción aprobada por Borja, `docs/pendientes.md`). Sigue aceptado.
 - **Modificado:** 2026-12-25. Tarea periódica nueva en «mantenimiento»: `kapataz.sweep_photos`, cada hora, borra las fotos sin convertir de más de 24 h (ADR-010). Sigue aceptado.
+- **Modificado:** 2026-12-28. Cola nueva, «correo», para los emails de la cuenta (F-03, ADR-025), y su limpieza cada hora. Ver «Precisiones del Bloque 10». Sigue aceptado.
 
 ## Contexto
 
@@ -73,3 +74,11 @@ Propuesta 03 del Bloque 9, D1 ([`docs/propuestas/03-bloque-9-voz.md`](../propues
 - **Sin reintentos automáticos.** Un fallo deja la transcripción como fallida, con su código, y el usuario vuelve a dictar: el audio se borra en el `finally`, así que no queda nada que reintentar. Tiempo máximo por tarea: 120 s (`DEFAULT_TIMEOUT_SECONDS`), muy por encima de los 15 s de RNF-14 para 30 s de audio, así que solo salta si algo se cuelga. Es provisional: se fija con el modelo medido, antes de la 1.0.0 (excepción del Bloque 9).
 - **Mantenimiento.** Una tarea periódica de la propia cola `transcripcion`, que la encola el worker general y la corre `kapataz-voz`, porque es el único worker que ve el tmpfs, barre el audio que deje un contenedor muerto a mitad. El texto no recogido lo borra una tarea periódica de la cola «mantenimiento», cada pocos minutos y cuenta por cuenta; además, la api no entrega un texto de más de 15 minutos (RF-VO-03).
 - **Latido.** `kapataz-voz` tiene su propio latido, como el worker general.
+
+## Precisiones del Bloque 10 (fase 3, 28/12/2026)
+
+- **Cola «correo» en el mismo proceso, con su propio worker.** `kapataz-worker` lanza dos workers de procrastinate: el de siempre, y otro que solo atiende «correo». Un enlace no espera a que acabe un PDF con OCR, y no hace falta otro contenedor. Si uno de los dos se para, se para el otro y termina el proceso: Compose lo reinicia.
+- **Sin cuenta ni cerrojo.** El email se pide antes de saber qué cuenta es, o cuando no la hay. La tarea lleva solo el tipo y el identificador de la petición, y no toca datos de negocio. Es la única excepción a «toda tarea lleva su `tenant_id`», junto con las periódicas.
+- **Se encola siempre**, haya o no algo que enviar, para que la respuesta tarde lo mismo (F-03).
+- **Reintentos:** 4 después del primero, a los 5, 25, 125 y 625 s. Si se agotan, el usuario pide otro enlace.
+- **Limpieza:** `kapataz.purge_access_data`, cada hora, en «mantenimiento» (ADR-025).

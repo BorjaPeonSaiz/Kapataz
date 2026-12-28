@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 
+from kapataz.application.auth_throttle import AuthThrottle
 from kapataz.application.use_cases.password_change import replace_password
 from kapataz.application.use_cases.verify_email import VerifyEmail
 from kapataz.domain.accounts.errors import InvalidVerificationLinkError
@@ -23,10 +24,13 @@ from kapataz.domain.accounts.model import (
 )
 from kapataz.domain.accounts.tokens import hash_token
 from kapataz.infrastructure.clock import FrozenClock
+from kapataz.infrastructure.security.throttle_keys import HmacThrottleKeys
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
+from tests.support import fast_hasher
 
 pytestmark = [pytest.mark.req("RF-AC-01"), pytest.mark.owasp("A07")]
 
+HASHER = fast_hasher()
 NOW = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
 
 
@@ -55,15 +59,24 @@ def _add_session(factory: MemoryUnitOfWorkFactory, user_id: UserId) -> SessionId
     return session_id
 
 
-def _add_link(factory: MemoryUnitOfWorkFactory, user_id: UserId, token: str, password_hash: str):
+def _add_link(factory: MemoryUnitOfWorkFactory, user_id: UserId, token: str, password: str) -> str:
+    password_hash = asyncio.run(HASHER.hash(password))
     verification = EmailVerification(
         id=uuid4(),
-        user_id=user_id,
+        email=factory.state.users[user_id].email,
         expires_at=NOW + EMAIL_VERIFICATION_TTL,
         used_at=None,
         password_hash=password_hash,
     )
     factory.state.verifications[verification.id] = (verification, hash_token(token))
+    return password_hash
+
+
+def _verify(factory: MemoryUnitOfWorkFactory, token: str, password: str) -> None:
+    clock = FrozenClock(NOW)
+    throttle = AuthThrottle(factory, HmacThrottleKeys("secreto-de-pruebas"), clock)
+    use_case = VerifyEmail(factory, HASHER, throttle, clock)
+    asyncio.run(use_case.execute(token, password, ip="203.0.113.7"))
 
 
 def test_cambiar_la_contrasena_revoca_todas_las_sesiones_del_usuario_y_solo_las_suyas():
@@ -89,35 +102,34 @@ def test_cambiar_la_contrasena_revoca_todas_las_sesiones_del_usuario_y_solo_las_
 
 
 def test_verificar_aplica_la_contrasena_del_enlace_y_descarta_los_demas():
-    """F-02: el primer registro (del atacante) no decide la contraseña."""
+    """F-02, con un usuario sin verificar de antes de la migración 0034."""
     factory = MemoryUnitOfWorkFactory()
     user = _add_user(factory, verified=False)
-    _add_link(factory, user, "enlace-del-atacante", "hash-del-atacante")
-    _add_link(factory, user, "enlace-de-la-duena", "hash-de-la-duena")
+    _add_link(factory, user, "enlace-del-atacante", "contrasena-del-atacante")
+    own_hash = _add_link(factory, user, "enlace-de-la-duena", "contrasena-de-la-duena")
     stray = _add_session(factory, user)
-    verify = VerifyEmail(factory, FrozenClock(NOW))
 
-    asyncio.run(verify.execute("enlace-de-la-duena"))
+    _verify(factory, "enlace-de-la-duena", "contrasena-de-la-duena")
 
     state = factory.state
-    assert state.users[user].password_hash == "hash-de-la-duena"
+    assert state.users[user].password_hash == own_hash
     assert state.users[user].email_verified_at == NOW
     assert state.sessions[stray][0].revoked_at == NOW
     # Ningún enlace guarda ya una contraseña, y el otro ya no sirve.
     links = [v for v, _ in state.verifications.values()]
     assert all(v.password_hash is None and v.used_at == NOW for v in links)
     with pytest.raises(InvalidVerificationLinkError):
-        asyncio.run(verify.execute("enlace-del-atacante"))
-    assert state.users[user].password_hash == "hash-de-la-duena"
+        _verify(factory, "enlace-del-atacante", "contrasena-del-atacante")
+    assert state.users[user].password_hash == own_hash
 
 
 def test_un_enlace_pendiente_de_una_cuenta_ya_verificada_no_cambia_la_contrasena():
     """Un registro que se cruza con la verificación deja un enlace que ya no vale."""
     factory = MemoryUnitOfWorkFactory()
     user = _add_user(factory, verified=True)
-    _add_link(factory, user, "enlace-tardio", "hash-tardio")
+    _add_link(factory, user, "enlace-tardio", "contrasena-tardia")
 
     with pytest.raises(InvalidVerificationLinkError):
-        asyncio.run(VerifyEmail(factory, FrozenClock(NOW)).execute("enlace-tardio"))
+        _verify(factory, "enlace-tardio", "contrasena-tardia")
 
     assert factory.state.users[user].password_hash == "hash-antiguo"

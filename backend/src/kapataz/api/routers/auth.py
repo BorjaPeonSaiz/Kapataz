@@ -1,9 +1,12 @@
-"""Cuentas: CSRF, registro, verificación, inicio y cierre de sesión (RF-AC-01, ADR-025)."""
+"""Cuentas: CSRF, registro, verificación, contraseña y sesión (RF-AC-01, RF-AC-03, ADR-025)."""
 
 from fastapi import APIRouter, Request, Response, status
 
+from kapataz.api.cookies import AuthCookies
+from kapataz.api.csrf import CsrfTokens
 from kapataz.api.dependencies import (
     SPACE_HEADER,
+    ClientIp,
     Cookies,
     Csrf,
     CurrentUser,
@@ -15,13 +18,18 @@ from kapataz.api.errors import problem_openapi_responses
 from kapataz.api.schemas.auth import (
     AiNoticeOut,
     AiNoticeRequest,
+    ChangePasswordRequest,
     LoginRequest,
     MeResponse,
+    PasswordResetRequest,
     RegisterRequest,
+    RegistrationOut,
+    ResetPasswordRequest,
     SpaceRequest,
     VerifyEmailRequest,
 )
 from kapataz.application.services import AppServices
+from kapataz.application.use_cases.session_opening import IssuedSession
 from kapataz.domain.accounts.ai_notice import AI_NOTICE_VERSION
 from kapataz.domain.accounts.model import AccountSpace, AuthenticatedUser
 
@@ -53,31 +61,77 @@ async def csrf(request: Request, tokens: Csrf, cookies: Cookies) -> Response:
     return response
 
 
+@router.get(
+    "/registration",
+    response_model=RegistrationOut,
+    summary="Si el registro está abierto",
+    description="Lo que dice la página de registro. Es igual para todos.",
+)
+async def registration(services: Services) -> RegistrationOut:
+    return RegistrationOut(open=services.register_account.is_open)
+
+
 @router.post(
     "/register",
     status_code=status.HTTP_202_ACCEPTED,
     response_class=Response,
     summary="Registro con verificación de email",
     description=(
-        "Responde 202 tanto si el email es nuevo como si ya existe, para no revelar "
-        "qué emails tienen cuenta. Con el registro cerrado (RN-13) solo admite los "
-        "emails habilitados."
+        "Responde 202 tanto si el email es nuevo como si ya tiene cuenta y, con el registro "
+        "cerrado (RN-13), tanto si está habilitado como si no: no revela ninguna de las dos "
+        "cosas. La cuenta se crea al verificar el email. 429 `/problemas/demasiados-intentos` "
+        "si llegan muchas peticiones de la misma IP."
     ),
     responses=problem_openapi_responses(403, 422, 429),
 )
-async def register(body: RegisterRequest, services: Services) -> Response:
-    await services.register_account.execute(body.email, body.password)
+async def register(body: RegisterRequest, ip: ClientIp, services: Services) -> Response:
+    await services.register_account.execute(body.email, body.password, ip=ip)
     return Response(status_code=status.HTTP_202_ACCEPTED)
 
 
 @router.post(
     "/verify-email",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Verifica el email con el token del enlace",
-    responses=problem_openapi_responses(400, 403, 422),
+    summary="Verifica el email con el token del enlace y la contraseña del registro",
+    description=(
+        "Crea la cuenta. Pide la contraseña de ese registro (422 "
+        "`/problemas/contrasena-del-registro-incorrecta`): abrir por error el enlace de otro "
+        "no activa nada."
+    ),
+    responses=problem_openapi_responses(400, 403, 422, 429),
 )
-async def verify_email(body: VerifyEmailRequest, services: Services) -> Response:
-    await services.verify_email.execute(body.token)
+async def verify_email(body: VerifyEmailRequest, ip: ClientIp, services: Services) -> Response:
+    await services.verify_email.execute(body.token, body.password, ip=ip)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/request-password-reset",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_class=Response,
+    summary="Pide un enlace para elegir otra contraseña",
+    description=(
+        "Responde 202 tenga o no cuenta ese email. El enlace dura una hora y sirve una vez; "
+        "pedir otro no anula el anterior."
+    ),
+    responses=problem_openapi_responses(403, 422, 429),
+)
+async def request_password_reset(
+    body: PasswordResetRequest, ip: ClientIp, services: Services
+) -> Response:
+    await services.request_password_reset.execute(body.email, ip=ip)
+    return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.post(
+    "/reset-password",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Cambia la contraseña con el token del enlace",
+    description="Cierra todas las sesiones y no abre ninguna. Anula los demás enlaces.",
+    responses=problem_openapi_responses(400, 403, 422, 429),
+)
+async def reset_password(body: ResetPasswordRequest, services: Services) -> Response:
+    await services.reset_password.execute(body.token, body.new_password)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -92,13 +146,49 @@ async def verify_email(body: VerifyEmailRequest, services: Services) -> Response
     responses=problem_openapi_responses(401, 403, 422, 429),
 )
 async def login(
-    body: LoginRequest, request: Request, services: Services, tokens: Csrf, cookies: Cookies
+    body: LoginRequest,
+    request: Request,
+    ip: ClientIp,
+    services: Services,
+    tokens: Csrf,
+    cookies: Cookies,
 ) -> Response:
     issued = await services.log_in.execute(
         body.email,
         body.password,
+        ip=ip,
         previous_session_token=cookies.session_token(request.cookies),
     )
+    return _with_session(issued, services, tokens, cookies)
+
+
+@router.put(
+    "/password",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Cambia la contraseña con la sesión abierta",
+    description=(
+        "Pide la actual (422 `/problemas/contrasena-actual-incorrecta`). Cierra las demás "
+        "sesiones y renueva la de este dispositivo: entrega otra cookie de sesión y otra CSRF."
+    ),
+    responses=problem_openapi_responses(401, 403, 409, 422, 429),
+)
+async def change_password(
+    body: ChangePasswordRequest,
+    ip: ClientIp,
+    user: CurrentUser,
+    services: Services,
+    tokens: Csrf,
+    cookies: Cookies,
+) -> Response:
+    issued = await services.change_password.execute(
+        user, body.current_password, body.new_password, ip=ip
+    )
+    return _with_session(issued, services, tokens, cookies)
+
+
+def _with_session(
+    issued: IssuedSession, services: AppServices, tokens: CsrfTokens, cookies: AuthCookies
+) -> Response:
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     cookies.set_session(
         response, issued.token, expires_at=issued.expires_at, now=services.clock.now()

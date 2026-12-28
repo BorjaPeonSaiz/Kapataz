@@ -29,8 +29,6 @@ class CreateCourtesyAccount:
         async with self._uow_factory() as uow:
             if await uow.accounts.get_user_by_email(email) is not None:
                 raise EmailAlreadyRegisteredError("Ese email ya tiene cuenta.")
-            user_id = await add_account(
-                uow, email, password_hash, now=self._clock.now(), verified=True
-            )
+            user_id = await add_account(uow, email, password_hash, now=self._clock.now())
             await uow.commit()
         return user_id

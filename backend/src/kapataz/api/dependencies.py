@@ -36,7 +36,17 @@ def get_auth_cookies(request: Request) -> AuthCookies:
     return cookies
 
 
+def get_client_ip(request: Request) -> str:
+    """La dirección de quien llama, para el límite de intentos. No se guarda ni se registra.
+
+    Detrás del proxy es la de ``X-Forwarded-For``, que uvicorn solo acepta de
+    ``FORWARDED_ALLOW_IPS``: el código no lee esa cabecera.
+    """
+    return "" if request.client is None else request.client.host
+
+
 Services = Annotated[AppServices, Depends(get_services)]
+ClientIp = Annotated[str, Depends(get_client_ip)]
 CurrentSettings = Annotated[Settings, Depends(get_settings)]
 Csrf = Annotated[CsrfTokens, Depends(get_csrf_tokens)]
 Cookies = Annotated[AuthCookies, Depends(get_auth_cookies)]

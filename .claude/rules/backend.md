@@ -5,7 +5,7 @@ paths:
 
 # Backend
 
-Origen: `.claude/agents/backend-fastapi.md`, que solo se carga si se lanza el agente.
+Origen: `.claude/agentes-archivados/backend-fastapi.md`, que no se carga.
 
 - Las reglas de negocio no van en los routers ni en los repositorios.
 - Un identificador de otra cuenta responde 404, nunca 403: no se revela que existe.

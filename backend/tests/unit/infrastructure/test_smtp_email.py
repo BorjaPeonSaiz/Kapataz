@@ -7,6 +7,7 @@ import pytest
 
 from kapataz.application.ports.email import EmailDeliveryError
 from kapataz.domain.accounts.email_address import EmailAddress
+from kapataz.infrastructure.email.fake_email import FakeEmail
 from kapataz.infrastructure.email.smtp_email import SmtpEmail
 from tests.support import harness
 
@@ -35,7 +36,8 @@ class RecordingSmtp:
     def login(self, user, password):
         self.calls.append(f"login:{user}")
 
-    def send_message(self, message):
+    def send_message(self, message, to_addrs):
+        assert to_addrs == [message["To"]]
         self.calls.append("send")
         self.sent.append(message)
 
@@ -63,16 +65,30 @@ def test_puerto_587_usa_starttls_antes_de_autenticarse(smtp):
 
 @pytest.mark.req("RF-AC-01")
 @pytest.mark.owasp("A07")
-def test_el_email_avisa_de_no_abrir_un_registro_que_no_se_reconoce(smtp):
-    # Riesgo residual de F-02: el enlace activa la cuenta con la contraseña de su registro.
+def test_el_email_de_verificacion_dice_que_hace_falta_la_contrasena(smtp):
+    # F-02: abrir por error el enlace de un registro ajeno no activa nada.
     email = SmtpEmail("smtp.ejemplo.eu", 465, "no-responder@kapataz.es")
     asyncio.run(email.send_email_verification(TO, LINK))
 
     [client] = smtp.instances
     [message] = client.sent
     content = message.get_content()
-    assert "con la contraseña que se eligió en ese registro" in content
-    assert "no reconoces este registro, no abras el enlace" in content
+    assert "escribe la contraseña\nque elegiste al registrarte" in content
+    assert "sin esa contraseña\nno se activa nada" in content
+
+
+@pytest.mark.req("RF-AC-03")
+def test_emails_de_recuperacion_y_de_aviso_del_cambio(smtp):
+    email = SmtpEmail("smtp.ejemplo.eu", 465, "no-responder@kapataz.es")
+    asyncio.run(email.send_password_reset(TO, "https://kapataz.test/restablecer?token=abc"))
+    asyncio.run(email.send_password_changed(TO, "https://kapataz.test/recuperar"))
+
+    [reset], [changed] = (client.sent for client in smtp.instances)
+    assert reset["Subject"] == "Elige otra contraseña en Kapataz"
+    assert "https://kapataz.test/restablecer?token=abc" in reset.get_content()
+    assert "caduca en una hora y solo sirve una vez" in reset.get_content()
+    assert changed["Subject"] == "Tu contraseña de Kapataz ha cambiado"
+    assert "https://kapataz.test/recuperar" in changed.get_content()
 
 
 @pytest.mark.req("RF-AC-01")
@@ -96,7 +112,7 @@ def test_fallo_del_proveedor_se_convierte_en_error_del_puerto(monkeypatch):
         asyncio.run(email.send_email_verification(TO, LINK))
 
 
-class FailingEmail:
+class FailingEmail(FakeEmail):
     async def send_email_verification(self, to, verification_url):
         raise EmailDeliveryError("caído")
 
@@ -104,8 +120,10 @@ class FailingEmail:
 @pytest.mark.req("RF-AC-01")
 @pytest.mark.owasp("A07")
 def test_registro_responde_202_aunque_falle_el_email():
-    """Un 5xx revelaría que el email no tenía cuenta verificada."""
+    """Un 5xx revelaría que el email no tenía cuenta: el envío va en el worker (F-03)."""
     with harness(email_port=FailingEmail()) as h:
         response = h.post("/api/auth/register", {"email": "ana@example.com", "password": "x" * 16})
+        with pytest.raises(EmailDeliveryError):
+            h.deliver_emails()
 
     assert response.status_code == 202

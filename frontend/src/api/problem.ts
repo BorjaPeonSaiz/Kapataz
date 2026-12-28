@@ -4,7 +4,9 @@ const BASE = "/problemas/";
 
 export const PROBLEM = {
   badCredentials: `${BASE}credenciales-incorrectas`,
-  registrationClosed: `${BASE}registro-cerrado`,
+  wrongRegistrationPassword: `${BASE}contrasena-del-registro-incorrecta`,
+  wrongCurrentPassword: `${BASE}contrasena-actual-incorrecta`,
+  tooManyAttempts: `${BASE}demasiados-intentos`,
   subscriptionInactive: `${BASE}suscripcion-inactiva`,
   csrfInvalid: `${BASE}csrf-no-valido`,
   invalidData: `${BASE}datos-no-validos`,
@@ -138,7 +140,9 @@ export const PROBLEM = {
 // type → clave de i18n (errors.problem.*).
 const MESSAGE_KEYS: Record<string, string> = {
   [PROBLEM.badCredentials]: "errors.problem.badCredentials",
-  [PROBLEM.registrationClosed]: "errors.problem.registrationClosed",
+  [PROBLEM.wrongRegistrationPassword]: "errors.problem.wrongRegistrationPassword",
+  [PROBLEM.wrongCurrentPassword]: "errors.problem.wrongCurrentPassword",
+  [PROBLEM.tooManyAttempts]: "errors.problem.tooManyAttempts",
   [PROBLEM.subscriptionInactive]: "errors.problem.subscriptionInactive",
   [PROBLEM.csrfInvalid]: "errors.problem.csrfInvalid",
   [PROBLEM.invalidData]: "errors.problem.invalidData",

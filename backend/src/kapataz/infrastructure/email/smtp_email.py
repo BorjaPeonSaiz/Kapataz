@@ -30,40 +30,70 @@ class SmtpEmail:
         self._password = password
 
     async def send_email_verification(self, to: EmailAddress, verification_url: str) -> None:
+        await self._deliver(
+            to,
+            "Confirma tu correo en Kapataz",
+            "Hola:\n\n"
+            "Para activar tu cuenta de Kapataz, abre este enlace y escribe la contraseña\n"
+            "que elegiste al registrarte:\n\n"
+            f"{verification_url}\n\n"
+            "El enlace caduca en 24 horas y solo sirve una vez.\n\n"
+            # F-02: el enlace de un registro ajeno no se activa sin su contraseña.
+            "Si no has pedido una cuenta, ignora este mensaje: sin esa contraseña\n"
+            "no se activa nada.\n",
+        )
+
+    async def send_password_reset(self, to: EmailAddress, reset_url: str) -> None:
+        await self._deliver(
+            to,
+            "Elige otra contraseña en Kapataz",
+            "Hola:\n\n"
+            "Para elegir otra contraseña, abre este enlace:\n\n"
+            f"{reset_url}\n\n"
+            "El enlace caduca en una hora y solo sirve una vez. Al cambiarla se cierran\n"
+            "todas tus sesiones.\n\n"
+            "Si no lo has pedido tú, ignora este mensaje: tu contraseña sigue igual.\n",
+        )
+
+    async def send_password_changed(self, to: EmailAddress, recovery_url: str) -> None:
+        await self._deliver(
+            to,
+            "Tu contraseña de Kapataz ha cambiado",
+            "Hola:\n\n"
+            "Se ha cambiado la contraseña de tu cuenta de Kapataz y se han cerrado las\n"
+            "sesiones abiertas. Puede que tengas que volver a entrar.\n\n"
+            "Si has sido tú, no tienes que hacer nada. Si no, elige otra ahora mismo en:\n\n"
+            f"{recovery_url}\n",
+        )
+
+    async def _deliver(self, to: EmailAddress, subject: str, body: str) -> None:
         message = EmailMessage()
         message["From"] = self._sender
         message["To"] = to.value
-        message["Subject"] = "Confirma tu email en Kapataz"
-        message.set_content(
-            "Hola:\n\n"
-            "Para activar tu cuenta de Kapataz, abre este enlace:\n\n"
-            f"{verification_url}\n\n"
-            "El enlace caduca en 24 horas y solo sirve una vez.\n"
-            "Al abrirlo, la cuenta se activa con la contraseña que se eligió en ese registro.\n\n"
-            # Riesgo residual de F-02 (Borja, 30/11/2026): si otra persona se
-            # registra con este email, su enlace activaría la cuenta con su contraseña.
-            "Si no has pedido una cuenta o no reconoces este registro, no abras el enlace\n"
-            "e ignora este mensaje.\n"
-        )
-        await asyncio.to_thread(self._send, message)
+        message["Subject"] = subject
+        message.set_content(body)
+        await asyncio.to_thread(self._send, message, to)
 
-    def _send(self, message: EmailMessage) -> None:
+    def _send(self, message: EmailMessage, to: EmailAddress) -> None:
         context = ssl.create_default_context()
         try:
             if self._port == SMTPS_PORT:
                 with smtplib.SMTP_SSL(
                     self._host, self._port, timeout=SMTP_TIMEOUT_SECONDS, context=context
                 ) as client:
-                    self._login_and_send(client, message)
+                    self._login_and_send(client, message, to)
             else:
                 with smtplib.SMTP(self._host, self._port, timeout=SMTP_TIMEOUT_SECONDS) as client:
                     client.starttls(context=context)
-                    self._login_and_send(client, message)
+                    self._login_and_send(client, message, to)
         except (smtplib.SMTPException, OSError) as error:
             msg = "El servidor SMTP no aceptó el mensaje."
             raise EmailDeliveryError(msg) from error
 
-    def _login_and_send(self, client: smtplib.SMTP, message: EmailMessage) -> None:
+    def _login_and_send(
+        self, client: smtplib.SMTP, message: EmailMessage, to: EmailAddress
+    ) -> None:
         if self._user and self._password:
             client.login(self._user, self._password)
-        client.send_message(message)
+        # Explícito: no lo saca de la cabecera, que admite nombres y listas.
+        client.send_message(message, to_addrs=[to.value])

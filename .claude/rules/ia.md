@@ -8,7 +8,7 @@ paths:
 
 # IA
 
-Origen: `.claude/agents/ingeniero-ia.md`, que solo se carga si se lanza el agente.
+Origen: `.claude/agentes-archivados/ingeniero-ia.md`, que no se carga.
 
 - Si una respuesta del modelo contiene cifras que no vienen de una herramienta, es un fallo (RN-02).
 - Todo adaptador tiene su gemelo Fake determinista para el CI (ADR-008).

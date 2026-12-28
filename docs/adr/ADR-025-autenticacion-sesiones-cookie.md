@@ -5,6 +5,8 @@
 - **Modificado:** 2026-12-16. La sesión guarda si trabaja en la demostración (`docs/08` §6, migración 0021). Sigue aceptado.
 - **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
 - **Modificado:** 2026-12-27. Límite de intentos, recuperación y segundo factor, en concreto (propuesta 04, aprobada por Borja). Ver «Precisiones del Bloque 10».
+- **Modificado:** 2026-12-28. Límite de intentos, recuperación y verificación, construidos (fase 3 del Bloque 10). Ver «Precisiones de la fase 3». La decisión no cambia.
+- **Modificado:** 2026-12-28. Aprobado por Borja: las pruebas del límite de intentos llevan RF-AC-01 y no RF-AC-02 (R10-28), y en la fase 4 el límite por email no contará en un dispositivo que ya entró bien (S10-32).
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-AC-01, RF-AC-02, RF-AC-03, RF-AC-04, RF-SA-01, RN-13, RNF-12
 
@@ -83,6 +85,19 @@ Se programan en las fases 3 y 4. Lo que lleva una **K** no venía en la propuest
 
 **Sesiones abiertas** (RF-AC-02). Se guarda el nombre del navegador y del sistema, no la cabecera entera, ni la IP ni el lugar (K7).
 
+### Precisiones de la fase 3 (28/12/2026)
+
+- **La cuenta nace al verificar.** El registro solo guarda la petición, en `email_verifications`, con el email y el resumen de la contraseña. La cuenta y el usuario se crean al verificar, así que un registro ajeno no deja un usuario a medias (migración 0034).
+- **El fallo se apunta antes de calcular Argon2** y se quita si la contraseña era buena o si no había sitio para calcularla. Así, varias peticiones a la vez no prueban más contraseñas de las que tocan.
+- **También cuentan como fallo** la contraseña actual, al cambiarla, y la del registro, al verificar.
+- **Las 3 peticiones por email se cuentan aparte** para el registro y para la recuperación. Si no, registrar tres veces un email ajeno, que no envía nada si ya tiene cuenta, dejaría a su dueño sin enlace de recuperación. Las 10 por IP son de las dos juntas.
+- **Sin sitio para calcular Argon2, la petición de registro se devuelve**, como los fallos.
+- **IPv6 se cuenta por red /64**, que es lo que suele tener una sola persona. La IP es la que da uvicorn según `FORWARDED_ALLOW_IPS`: el código no lee `X-Forwarded-For`.
+- **Cambiar la contraseña anula los enlaces de recuperación pendientes.**
+- **El bloqueo por email se puede mantener casi seguido** (S10-32). Los 20 fallos siguen en la ventana de una hora cuando acaban los 15 minutos, así que uno más vuelve a bloquear. Con unas pocas IP, alguien puede impedir entrar, y cambiar la contraseña, mientras dure su ataque. Las sesiones abiertas siguen. Se acepta hasta la fase 4: allí, el límite por email dejará de contar en un dispositivo que ya entró bien en esa cuenta, reconocido por una cookie firmada (aprobado por Borja, 28/12/2026). Los límites por email e IP y por IP siguen contando en él.
+- **La limpieza pasa cada hora**, no cada día, para que las 24 horas lo sean de verdad.
+- **El plazo de un enlace cuenta desde que se envía**, no desde que se pide.
+
 ## Consecuencias
 
 - **Positivas:**
@@ -97,7 +112,7 @@ Se programan en las fases 3 y 4. Lo que lleva una **K** no venía en la propuest
 
 ## Verificación
 
-- `test_login_incorrecto_responde_siempre_igual`, `test_email_ya_registrado_responde_igual_y_no_crea_otra_cuenta`, `test_login_correcto_fija_cookie_de_sesion_con_sus_flags`, `test_verificacion_activa_la_cuenta_y_el_enlace_es_de_un_solo_uso`, `test_logout_revoca_la_sesion_en_el_servidor` y, con el límite de intentos del Bloque 10, `test_a07_bloqueo_creciente` (`@pytest.mark.req("RF-AC-02")` y los RF-AC que correspondan, `owasp("A07")`).
+- `test_login_incorrecto_responde_siempre_igual`, `test_email_ya_registrado_responde_igual_y_no_crea_otra_cuenta`, `test_login_correcto_fija_cookie_de_sesion_con_sus_flags`, `test_verificacion_activa_la_cuenta_y_el_enlace_es_de_un_solo_uso`, `test_logout_revoca_la_sesion_en_el_servidor` y, con el límite de intentos del Bloque 10, `test_a07_bloqueo_creciente` (`@pytest.mark.req("RF-AC-01")` y los RF-AC que correspondan, `owasp("A07")`). RF-AC-02 queda para las sesiones: verlas y cerrarlas.
 - `test_a04_password_argon2id` (`owasp("A04")`).
 - Prueba de CSRF: una mutación sin el token CSRF se rechaza (`tests/e2e_api/test_csrf.py`), y el token de otra sesión o emitido sin sesión no sirve (`test_el_token_de_otra_sesion_no_sirve`, `test_el_token_sin_sesion_no_sirve_con_sesion`).
 - Cookies: `test_csrf_entrega_cookie_host_legible_por_js`, `test_sin_cookie_secure_los_nombres_van_sin_prefijo` y `test_con_cookie_secure_no_se_leen_las_cookies_sin_prefijo`.
@@ -106,4 +121,6 @@ Se programan en las fases 3 y 4. Lo que lleva una **K** no venía en la propuest
 - Pruebas de cuentas del plan de verificación: email ya usado, email sin verificar, enlace caducado, contraseña débil, cierre remoto, caducidad, recuperación y TOTP.
 - Prueba de superadministración: sin TOTP no se entra (`req("RF-SA-01")`).
 - Segundo factor: la sesión a medias no abre ninguna ruta, un código no vale dos veces y recuperar la contraseña no lo desactiva (`req("RF-AC-04")`, `owasp("A07")`).
-- Límite de intentos: fallar desde una IP no bloquea a quien entra desde otra hasta el límite por email, y la respuesta es igual con un email sin cuenta (`owasp("A07")`).
+- Límite de intentos: `tests/e2e_api/test_limite_de_intentos_api.py`, con sus reglas en `tests/unit/domain/test_limite_de_intentos.py`. Fallar desde una IP no bloquea a quien entra desde otra hasta el límite por email, y la respuesta es igual con un email sin cuenta (`owasp("A07")`).
+- Recuperar y cambiar la contraseña: `tests/e2e_api/test_contrasena_api.py`. A la vez y con PostgreSQL: `tests/integration/persistence/test_acceso_sql.py`.
+- Emails con el worker de verdad: `tests/integration/test_emails_por_la_cola.py`.

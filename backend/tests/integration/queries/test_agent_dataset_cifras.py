@@ -133,7 +133,7 @@ def _load(factory: PurchaseUnitOfWorkFactory, trade: Trade, traps: Sequence[str]
 
     async def run() -> LoadedDemo:
         async with factory() as uow:
-            await add_account(uow, EmailAddress.parse(email), "hash", now=SEED_AT, verified=True)
+            await add_account(uow, EmailAddress.parse(email), "hash", now=SEED_AT)
             await uow.commit()
         history = (
             *load_history(trade.value, created_at=LOADED_AT),

@@ -10,6 +10,12 @@ from kapataz.domain.accounts.email_address import MAX_EMAIL_LENGTH
 from kapataz.domain.accounts.password_policy import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
 
 
+class RegistrationOut(BaseModel):
+    open: bool = Field(
+        description="Cerrado (RN-13), solo reciben el enlace los emails habilitados."
+    )
+
+
 class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -26,6 +32,34 @@ class VerifyEmailRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     token: str = Field(min_length=1, max_length=256)
+    password: str = Field(
+        min_length=1, max_length=MAX_PASSWORD_LENGTH, description="La que se puso al registrarse."
+    )
+
+
+class PasswordResetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(max_length=MAX_EMAIL_LENGTH, json_schema_extra={"format": "email"})
+
+
+class ResetPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=1, max_length=256)
+    # El mínimo, como en el registro: lo comprueba el dominio.
+    new_password: str = Field(
+        max_length=MAX_PASSWORD_LENGTH, json_schema_extra={"minLength": MIN_PASSWORD_LENGTH}
+    )
+
+
+class ChangePasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
+    new_password: str = Field(
+        max_length=MAX_PASSWORD_LENGTH, json_schema_extra={"minLength": MIN_PASSWORD_LENGTH}
+    )
 
 
 class LoginRequest(BaseModel):

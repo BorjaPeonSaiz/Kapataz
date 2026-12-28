@@ -45,8 +45,10 @@ export default {
     // Mensajes por el `type` del error de la API (/problemas/...).
     problem: {
       badCredentials: "El correo o la contraseña no son correctos. Revísalos e inténtalo de nuevo.",
-      registrationClosed:
-        "El registro está cerrado por ahora. Todavía no se pueden crear cuentas nuevas.",
+      wrongRegistrationPassword:
+        "No es la contraseña de este registro. Si no te has registrado tú, cierra esta página.",
+      wrongCurrentPassword: "Esa no es tu contraseña actual.",
+      tooManyAttempts: "Demasiados intentos. Espera un poco y vuelve a probar.",
       subscriptionInactive:
         "Tu suscripción no está activa, así que el asistente está en pausa. Reactívala para volver a usarlo.",
       csrfInvalid: "No hemos podido comprobar tu sesión. Recarga la página e inténtalo de nuevo.",
@@ -54,7 +56,7 @@ export default {
       weakPassword:
         "La contraseña es demasiado débil. Usa una más larga y que no sea fácil de adivinar.",
       invalidEmail: "El correo electrónico no es válido. Revisa que lo has escrito bien.",
-      invalidLink: "El enlace no es válido o ha caducado. Pide uno nuevo desde el registro.",
+      invalidLink: "El enlace no es válido o ha caducado. Pide uno nuevo.",
       notAuthenticated: "Tu sesión ha terminado. Entra de nuevo para continuar.",
       notFound: "No encontramos lo que buscas.",
       approvalBlocked:
@@ -207,10 +209,21 @@ export default {
     fields: {
       email: "Correo electrónico",
       password: "Contraseña",
+      newPassword: "Contraseña nueva",
     },
+    passwordHint: "Al menos 12 caracteres.",
     validation: {
       emailRequired: "Escribe tu correo electrónico.",
       passwordRequired: "Escribe tu contraseña.",
+      currentPasswordRequired: "Escribe tu contraseña actual.",
+      newPasswordRequired: "Escribe la contraseña nueva.",
+    },
+    // docs/11 §5.3.
+    wait: {
+      message: "Demasiados intentos. Espera {time} y vuelve a probar.",
+      orRecover: "Demasiados intentos. Espera {time} y vuelve a probar, o recupera la contraseña.",
+      seconds: "1 segundo | {count} segundos",
+      minutes: "1 minuto | {count} minutos",
     },
     login: {
       title: "Entra en Kapataz",
@@ -218,6 +231,27 @@ export default {
       submitting: "Entrando…",
       noAccount: "¿Todavía no tienes cuenta?",
       goRegister: "Crear una cuenta",
+      forgot: "He olvidado mi contraseña",
+      passwordWasReset: "Contraseña cambiada. Entra con la nueva.",
+    },
+    recover: {
+      title: "Recupera tu contraseña",
+      intro: "Escribe tu correo y te enviaremos un enlace para elegir otra.",
+      submit: "Enviar el enlace",
+      submitting: "Enviando…",
+      done: "Si hay una cuenta con ese correo, te hemos enviado un enlace. Caduca en una hora.",
+      notArrived:
+        "¿No llega? Mira en el correo no deseado. Dentro de un minuto podrás volver a enviarlo.",
+      resend: "Volver a enviarlo",
+      goLogin: "Volver al acceso",
+    },
+    reset: {
+      title: "Elige otra contraseña",
+      closesSessions: "Al guardarla se cerrará tu sesión en todos los dispositivos.",
+      submit: "Guardar la contraseña",
+      submitting: "Guardando…",
+      deadLink: "Este enlace ya no sirve. Pide otro.",
+      askAgain: "Pedir otro enlace",
     },
     register: {
       title: "Crea tu cuenta",
@@ -225,14 +259,23 @@ export default {
       submitting: "Creando cuenta…",
       haveAccount: "¿Ya tienes cuenta?",
       goLogin: "Entrar",
-      done: "Te hemos enviado un correo para confirmar tu dirección. Ábrelo y pulsa el enlace para terminar.",
+      closed: {
+        title: "El registro está cerrado",
+        body: "Por ahora solo pueden crear una cuenta los correos que hemos habilitado.",
+      },
+      done: "Si ese correo no tenía ya una cuenta, te hemos enviado un enlace para confirmarlo. Ábrelo y escribe tu contraseña para terminar.",
+      doneClosed: "Si tu correo está habilitado, te hemos enviado un enlace. Ábrelo para terminar.",
     },
     verify: {
       title: "Confirmar tu correo",
-      working: "Estamos confirmando tu correo…",
+      intro: "Para terminar, escribe la contraseña con la que te registraste.",
+      submit: "Confirmar",
+      submitting: "Confirmando…",
+      forgotten: "¿No la recuerdas?",
+      goRegister: "Registrarme otra vez",
       success: "Correo confirmado. Ya puedes entrar.",
-      failure:
-        "No hemos podido confirmar tu correo. El enlace puede haber caducado: pide uno nuevo desde el registro.",
+      deadLink:
+        "Este enlace ya no sirve. Si ya confirmaste tu correo, entra; si no, regístrate otra vez.",
       missingToken: "Falta el enlace de confirmación. Abre el enlace que te llegó por correo.",
       goLogin: "Entrar",
     },

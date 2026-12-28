@@ -50,7 +50,7 @@ from kapataz.application.use_cases.documents.import_documents import (
     Rejected,
 )
 from kapataz.application.use_cases.invoices.issue_summary import ShownParty
-from kapataz.application.use_cases.log_in import IssuedSession
+from kapataz.application.use_cases.session_opening import IssuedSession
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import (
     AuthenticatedUser,
@@ -207,7 +207,7 @@ SAMPLES: tuple[object, ...] = (
         created_at=NOW,
     ),
     EmailVerification(
-        id=UUID(int=4), user_id=USER, expires_at=NOW, used_at=None, password_hash=PASSWORD_HASH
+        id=UUID(int=4), email=EMAIL, expires_at=NOW, used_at=None, password_hash=PASSWORD_HASH
     ),
     AuthenticatedUser(
         user_id=USER, tenant_id=TENANT, email=EMAIL, session_id=SessionId(UUID(int=5))
