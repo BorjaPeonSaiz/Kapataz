@@ -35,7 +35,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Espera a Borja
 
-- **Prueba manual de la fase 3 (acceso):** Borja pidió integrar sin decir si la había hecho, y en el PR consta «Sin hacer». Que se sepa, nadie ha visto esas pantallas en un navegador (registro, verificación, recuperación y Ajustes › Seguridad). El entorno de prueba usa el contenedor `kapataz-prueba` y los puertos 8010 y 8011; se para al terminar.
+- **Prueba manual de la fase 3 (acceso):** Borja la dejó para otro día (28/12/2026), con la fase ya integrada. Falta ver en un navegador el registro, la verificación, el bloqueo, la recuperación y Ajustes › Seguridad. El entorno está parado. Lo arrancaba un script temporal, `C:/Users/borja/AppData/Local/Temp/claude/s/779723979124/scratchpad/prueba.py` (desde `backend/`, con `uv run python`); si ya no existe, cómo rehacerlo está en Engram, `bloque-10/acceso`. La guía, con la skill `guia-de-prueba`.
 - El texto del aviso de IA (`docs/02`, «Microcopias clave»), que cambió con la revisión de seguridad y también tiene que ver el abogado.
 - Ya después del cierre de portafolio, antes de la fase 10, una cuenta de Stripe en modo de pruebas con PayPal activado (comprobar en su panel que admite cobros recurrentes en una cuenta española). Antes de la fase 20, un Android y un iPhone.
 
