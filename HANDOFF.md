@@ -4,9 +4,9 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10 en curso, fase 3 de 20 integrada. La siguiente es la 3b.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10 en curso. Fase 3b (Playwright) cerrada con commit local en `bloque-10-fase-3b-playwright`, sin push. La siguiente es la 4.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
-**Meta: el cierre de portafolio**, en local y sin servidor. Orden: 3b (Playwright), 4, 5, 8 reducida, 9, 14, 15, 19 reducida y 20; lo último, de pago, el piloto y la demo en local con Claude real.
+**Meta: el cierre de portafolio**, en local y sin servidor. Orden: 4, 5, 8 reducida, 9, 14, 15, 19 reducida y 20; lo último, de pago, el piloto y la demo en local con Claude real.
 
 | Bloque | PR y commit en `main` | Dónde está el detalle |
 |---|---|---|
@@ -21,7 +21,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 2, menú y Ajustes | #33 (`34428a5`) | `docs/11` §3 |
 | 10, fase 3, acceso | #34 (`63ccc10`) | `docs/11` §5; ADR-025 y 026 |
 
-Última verificación completa (fase 3, 28/12/2026): 6313 pruebas con PostgreSQL (22 saltadas), 1076 del frontend, cobertura de `domain/` del 99 % y job de seguridad en verde.
+Última verificación completa (fase 3b, 28/12/2026): 6313 pruebas con PostgreSQL (22 saltadas), 1076 del frontend, 8 de navegador (también contra la imagen, en contenedores como en el CI), cobertura de `domain/` del 99 % y job de seguridad en verde.
 
 - **`main`:** protegida. Check `ci` obligatorio, rama al día, conversaciones resueltas y sin force push.
 - **Nada que cueste dinero hasta el final** (Borja, 28/12/2026): ni servidor, ni demo en producción, ni API de Claude. Lista y orden, en `docs/pendientes.md`, «Lo que cuesta dinero».
@@ -30,8 +30,8 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Fase 3b, Playwright**, en la rama `bloque-10-fase-3b-playwright`, ya creada desde `main`: `@playwright/test` con cuatro recorridos (entrar, chat, presupuesto y factura) e IA simulada. Propuesta 05, G6, y ADR-027.
-2. **En la fase 4, además:** el límite de intentos por email no cuenta en un dispositivo que ya entró bien, con una cookie firmada (S10-32; ADR-025, «Precisiones de la fase 3»). Al completar RF-AC-02, quitarlo de `PARTIAL_COVERAGE` (`tools/traceability.py`) y de su prueba.
+1. **Push y PR de la fase 3b**, cuando Borja lo autorice. Para leer él: `ci.yml` (job «imagen») y la dependencia nueva `@playwright/test`. En el CI hay que mirar por primera vez el paso «Pruebas de navegador contra la imagen».
+2. **Fase 4, sesiones abiertas y segundo factor**, tras un `/clear`. Además: el límite de intentos por email no cuenta en un dispositivo que ya entró bien, con una cookie firmada (S10-32; ADR-025, «Precisiones de la fase 3»). Al completar RF-AC-02, quitarlo de `PARTIAL_COVERAGE` (`tools/traceability.py`) y de su prueba.
 
 ## Espera a Borja
 
@@ -44,7 +44,8 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 Solo lo del bloque en curso. Lo demás está en `docs/pendientes.md`, y lo nuevo que no sea de este bloque se apunta allí.
 
 - La propuesta 04 (fila de la fase 2) cita RF-CF-03 como «navegación», pero RF-CF-03 es la exportación de datos. Las pruebas del menú llevan RNF-10 y las del cierre de sesión, RF-AC-02.
-- Los arreglos de las revisiones de las fases 1 (S10-18 a 21), 2 y 3 no han vuelto a pasar por ellas.
+- Los arreglos de las revisiones de las fases 1 (S10-18 a 21), 2, 3 y 3b no han vuelto a pasar por ellas.
+- Las pruebas de navegador no cubren WebKit, la PWA (fase 14), axe ni los escenarios Gherkin (Bloque 11), y descargan el PDF en vez de compartirlo. `ScriptedLlm` repite el identificador de las llamadas entre iteraciones del turno: el orquestador solo los empareja dentro de cada una.
 
 ## Trampas del entorno
 

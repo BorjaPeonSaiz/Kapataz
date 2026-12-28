@@ -72,7 +72,7 @@ En este orden (Borja, 28/12/2026):
 - Backend: cd backend && uv run pytest -m "not llm" · uv run ruff check · uv run mypy --strict src tools · uv run mypy tests · uv run lint-imports
 - Evaluaciones IA (API de Claude de pago, nunca en CI, con presupuesto aprobado): uv run pytest -m llm
 - Trazabilidad: uv run python tools/traceability.py --check
-- Frontend, desde `D:\Trabajo\Trabajos\Kapataz\frontend` (con `/d/...` falla vitest): npm run type-check · npx eslint --max-warnings 0 . · npm run test:unit · npm run build
+- Frontend, desde `D:\Trabajo\Trabajos\Kapataz\frontend` (con `/d/...` falla vitest): npm run type-check · npx eslint --max-warnings 0 . · npm run test:unit · npm run build · npm run test:e2e (Playwright; antes, el build y su PostgreSQL: skill `kapataz-verificar`, §4)
 - Entorno completo: docker compose up
 - Verificación completa antes de un commit o PR: skill `kapataz-verificar`.
 - El hook `Stop` (`.claude/hooks/stop-checks.sh`) pasa ruff, mypy y type-check si hay código sin commit. No sustituye a la verificación completa.

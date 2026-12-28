@@ -33,6 +33,7 @@ backend/mutants/
 node_modules/
 frontend/dist/
 frontend/coverage/
+frontend/test-results/
 
 # Estado y resultados de las medidas (tools/measure_agent.py y compañía): nunca
 # en el repositorio (S6-03). Sí se versiona el registro acumulado del gasto de

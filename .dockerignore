@@ -20,6 +20,9 @@ backend/src/kapataz/static/
 frontend/node_modules/
 frontend/dist/
 frontend/coverage/
+frontend/test-results/
+frontend/e2e/
+frontend/playwright.config.ts
 frontend/.vite/
 **/.env
 **/.env.*

@@ -1,0 +1,210 @@
+"""El servidor de las pruebas de navegador (Playwright, ADR-013 y ADR-027).
+
+    uv run python -m tests.browser.server
+
+La app de verdad, con PostgreSQL, el worker y el build de Vue, y tres cambios: la
+IA responde con guion (``ScriptedLlm``), los emails se quedan en un buzón en
+memoria y el reloj empieza siempre el mismo día. Con el del sistema, los números y
+los vencimientos cambiarían con el año.
+
+En otro puerto, y nunca en la app, lo que las pruebas necesitan y no se puede
+hacer desde la interfaz: leer el buzón y crear una cuenta con la demostración
+cargada (la única en la que se emiten facturas, RN-13).
+
+Usa su propio PostgreSQL desechable (skill kapataz-verificar, §4). Lo arranca
+``frontend/playwright.config.ts``; en el CI, el job «imagen», dentro de la imagen
+construida.
+"""
+
+import asyncio
+import os
+import secrets
+import sys
+import tempfile
+import time
+from collections.abc import Mapping
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Final
+from unittest.mock import patch
+
+import uvicorn
+from alembic import command
+from alembic.config import Config
+from fastapi import FastAPI
+from pydantic import SecretStr
+from sqlalchemy import text
+
+BACKEND: Final = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(BACKEND / "tools"))
+
+from kapataz import bootstrap  # noqa: E402
+from kapataz.application.use_cases.admin.create_courtesy_account import (  # noqa: E402
+    CreateCourtesyAccount,
+)
+from kapataz.domain.accounts.email_address import EmailAddress  # noqa: E402
+from kapataz.infrastructure.email.smtp_email import SmtpEmail  # noqa: E402
+from kapataz.infrastructure.llm.fake_llm import FakeReply, FakeToolCall  # noqa: E402
+from kapataz.infrastructure.persistence.database import create_engine  # noqa: E402
+from kapataz.infrastructure.persistence.unit_of_work import (  # noqa: E402
+    SqlAlchemyUnitOfWorkFactory,
+)
+from kapataz.infrastructure.security.argon2_hasher import Argon2PasswordHasher  # noqa: E402
+from kapataz.infrastructure.settings import Settings  # noqa: E402
+from seed_demo import seed_demo  # noqa: E402
+from synthetic.model import Trade  # noqa: E402
+from tests.browser.scripted_llm import ScriptedLlm  # noqa: E402
+
+# El PostgreSQL desechable de estas pruebas: el mismo en local y en el CI.
+DATABASE_URL: Final = "postgresql+asyncpg://kapataz_app:app-ci@127.0.0.1:55442/kapataz_e2e"
+MIGRATION_URL: Final = "postgresql+asyncpg://kapataz_owner:owner-ci@127.0.0.1:55442/kapataz_e2e"
+APP_PORT: Final = 8010
+SUPPORT_PORT: Final = 8011
+# Después de la facturación de ejemplo de la demostración (julio de 2026).
+START: Final = datetime(2026, 11, 12, 9, 0, tzinfo=UTC)
+# Un particular de los datos de ejemplo del electricista, con un nombre que no se repite.
+CUSTOMER: Final = "Tiburcio Garrido Alfaro"
+
+SCRIPTS: Final[Mapping[str, tuple[FakeReply, ...]]] = {
+    "me deben": (
+        FakeReply(tool_calls=(FakeToolCall("pendientes_de_cobro", {}),)),
+        FakeReply(text="Estas son las facturas que tienes pendientes de cobro."),
+    ),
+    "puntos de luz": (
+        FakeReply(tool_calls=(FakeToolCall("buscar_clientes", {"texto": CUSTOMER}),)),
+        FakeReply(
+            tool_calls=(
+                FakeToolCall(
+                    "proponer_presupuesto",
+                    {
+                        "cliente_id": "c1",
+                        "lineas": [
+                            {"concepto": "Punto de luz sencillo", "cantidad": "3", "unidad": "ud"}
+                        ],
+                    },
+                ),
+            )
+        ),
+        FakeReply(text="Te dejo la propuesta para que la revises."),
+    ),
+}
+
+
+class RunningClock:
+    """Empieza en ``START`` y corre a su ritmo: las sesiones y los plazos avanzan."""
+
+    def __init__(self) -> None:
+        self._started = time.monotonic()
+
+    def now(self) -> datetime:
+        return START + timedelta(seconds=time.monotonic() - self._started)
+
+
+class Mailbox(SmtpEmail):
+    """Los emails que mandaría la app, con sus textos, sin salir de este proceso."""
+
+    def __init__(self) -> None:
+        super().__init__("buzon", 0, "buzon@example.com")
+        self.sent: list[dict[str, str]] = []
+
+    async def _deliver(self, to: EmailAddress, subject: str, body: str) -> None:
+        self.sent.append({"to": to.value, "subject": subject, "body": body})
+
+
+def _migrate() -> None:
+    os.environ["DATABASE_MIGRATION_URL"] = MIGRATION_URL
+    config = Config(str(BACKEND / "alembic.ini"))
+    config.attributes["configure_logger"] = False
+    command.upgrade(config, "head")
+
+
+def _settings(files: Path) -> Settings:
+    return Settings(
+        _env_file=None,
+        app_env="local",
+        database_url=DATABASE_URL,
+        secret_key=SecretStr(secrets.token_hex(32)),
+        pending_action_secret=SecretStr(secrets.token_hex(32)),
+        public_base_url=f"http://127.0.0.1:{APP_PORT}",
+        registration_open=True,
+        cookie_secure=False,
+        llm_backend="fake",
+        email_backend="fake",
+        embeddings_model=None,
+        # Aunque esté en el entorno: con ella, la ingesta del worker llamaría a Claude.
+        anthropic_api_key=None,
+        uploads_dir=files,
+        voice_audio_dir=files,
+    )
+
+
+def build_support(mailbox: Mailbox, clock: RunningClock) -> FastAPI:
+    app = FastAPI()
+    uow_factory = SqlAlchemyUnitOfWorkFactory(create_engine(DATABASE_URL))
+    accounts = CreateCourtesyAccount(uow_factory, Argon2PasswordHasher(), clock)
+
+    @app.get("/emails/{address}")
+    def emails(address: str) -> list[dict[str, str]]:
+        return [email for email in mailbox.sent if email["to"] == address]
+
+    @app.get("/now")
+    def now() -> str:
+        return clock.now().isoformat()
+
+    @app.post("/accounts")
+    async def account() -> dict[str, str]:
+        """Una cuenta verificada, con los datos de ejemplo del electricista."""
+        email = f"demo-{secrets.token_hex(6)}@example.com"
+        password = secrets.token_urlsafe(16)
+        await accounts.execute(email, password)
+        # Sin el histórico importado: estas pruebas no lo miran y cargarlo tarda más.
+        await seed_demo(uow_factory, clock, account=email, trade=Trade.ELECTRICIAN)
+        return {"email": email, "password": password, "customer": CUSTOMER}
+
+    return app
+
+
+async def _reset_attempts() -> None:
+    # Una IP para todo y un reloj que vuelve a empezar: contarían las pasadas anteriores.
+    engine = create_engine(DATABASE_URL)
+    async with engine.begin() as connection:
+        await connection.execute(text("DELETE FROM public.auth_throttles"))
+    await engine.dispose()
+
+
+async def serve(settings: Settings, mailbox: Mailbox, clock: RunningClock, files: Path) -> None:
+    await _reset_attempts()
+    servers = [
+        uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+        for app, port in (
+            (bootstrap.build_app(settings), APP_PORT),
+            (build_support(mailbox, clock), SUPPORT_PORT),
+        )
+    ]
+    async with asyncio.TaskGroup() as group:
+        group.create_task(bootstrap.run_worker_process(settings, heartbeat_path=files / "latido"))
+        for server in servers:
+            group.create_task(server.serve())
+
+
+def main() -> None:
+    _migrate()
+    mailbox, clock = Mailbox(), RunningClock()
+    llm = ScriptedLlm(SCRIPTS, delay_seconds=0.02)
+    with (
+        tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory,
+        patch.multiple(
+            bootstrap,
+            SystemClock=lambda: clock,
+            build_email=lambda _settings: mailbox,
+            build_llm=lambda _settings, _ai_settings: llm,
+        ),
+    ):
+        files = Path(directory)
+        # psycopg, el de la cola, no funciona con el bucle por defecto de Windows.
+        factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
+        asyncio.run(serve(_settings(files), mailbox, clock, files), loop_factory=factory)
+
+
+if __name__ == "__main__":
+    main()
