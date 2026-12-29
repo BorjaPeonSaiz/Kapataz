@@ -102,7 +102,11 @@ def opens_registration(setting: PlatformSetting, value: str | None) -> bool:
 
 
 def needs_code(setting: PlatformSetting, value: str | None) -> bool:
-    """Abrir el registro, cambiar el modelo y cambiar el soporte piden otra vez el código (K22)."""
+    """Abrir el registro, cambiar el modelo y cambiar el soporte piden otra vez el código (K22).
+
+    Subir un límite de IA también, pero eso depende del que haya al escribirlo: lo dice la
+    base de datos (``PlatformCodeRequiredError``).
+    """
     return opens_registration(setting, value) or setting in {
         PlatformSetting.CLAUDE_MODEL,
         PlatformSetting.SUPPORT_EMAIL,

@@ -1,4 +1,4 @@
-"""Los cambios de la plataforma, por las funciones de la migración 0036 (ADR-031, K8, K28).
+"""Los cambios de la plataforma, por las funciones de la 0036 y la 0037 (ADR-031, K8, K28).
 
 Cada función valida, cambia y escribe ``platform_audit_events``. Hay dos juegos:
 ``platform_…`` para la app, que pide el resumen del token de la sesión, y
@@ -29,13 +29,19 @@ from kapataz.domain.accounts.errors import (
 from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.ai_usage.model import ModelPrices
 from kapataz.domain.errors import DomainError
-from kapataz.domain.platform.admin import PlatformAdminId, PlatformAuthor, ServerAuthor
+from kapataz.domain.platform.admin import (
+    PlatformAdminId,
+    PlatformAuthor,
+    ServerAuthor,
+    SessionAuthor,
+)
 from kapataz.domain.platform.errors import (
     InvalidPlatformSettingError,
     ModelNotAllowedError,
     NoPreviousModelError,
     PlatformAccessError,
     PlatformAdminExistsError,
+    PlatformCodeRequiredError,
     PlatformSubjectNotFoundError,
 )
 from kapataz.domain.platform.settings import PlatformSetting
@@ -43,14 +49,16 @@ from kapataz.infrastructure.persistence.sql_errors import sqlstate_of
 
 # Consultas literales: ningún trozo del SQL se construye en tiempo de ejecución.
 _BY_SESSION: Final[Mapping[str, TextClause]] = {
-    "change_setting": text("SELECT public.platform_change_setting(:session, :setting, :value)"),
+    "change_setting": text(
+        "SELECT public.platform_change_setting(:session, :setting, :value, :confirmed)"
+    ),
     "activate_model": text(
         "SELECT public.platform_activate_model("
         ":session, :model, :input, :output, :cache_creation, :cache_read)"
     ),
     "revert_model": text("SELECT public.platform_revert_model(:session)"),
     "change_account_limit": text(
-        "SELECT public.platform_change_account_limit(:session, :tenant, :limit)"
+        "SELECT public.platform_change_account_limit(:session, :tenant, :limit, :confirmed)"
     ),
     "create_courtesy_account": text(
         "SELECT public.platform_create_courtesy_account("
@@ -90,6 +98,7 @@ _ERRORS: Final[Mapping[str, tuple[type[DomainError], str]]] = {
     "KZP05": (PlatformSubjectNotFoundError, "No existe."),
     "KZP06": (EmailAlreadyRegisteredError, "Ese email ya tiene cuenta."),
     "KZP07": (SecondFactorStateError, "Esa cuenta no tiene segundo factor."),
+    "KZP08": (PlatformCodeRequiredError, "Subir un límite de IA pide el código."),
 }
 _NO_ACCOUNT: Final = {"KZP05": (UserNotFoundError, "No hay ninguna cuenta con ese email.")}
 _ADMIN_EXISTS: Final = {
@@ -114,13 +123,16 @@ async def call(
 
 
 class SqlPlatformChanges:
-    """``PlatformChanges`` en la transacción de ``session``. Sin sesión de plataforma, la del
-    servidor: la base de datos solo se lo permite a ``kapataz_operator``."""
+    """``PlatformChanges`` en la transacción de ``session``. Los del servidor, la base de datos
+    solo se los permite a ``kapataz_operator``."""
 
-    def __init__(self, session: AsyncSession, session_hash: str | None) -> None:
+    def __init__(self, session: AsyncSession, author: PlatformAuthor) -> None:
         self._session = session
-        self._statements = _BY_SERVER if session_hash is None else _BY_SESSION
-        self._author = {} if session_hash is None else {"session": session_hash}
+        self._statements: Mapping[str, TextClause] = _BY_SERVER
+        self._author: dict[str, object] = {}
+        if isinstance(author, SessionAuthor):
+            self._statements = _BY_SESSION
+            self._author = {"session": author.session_hash, "confirmed": author.confirmed}
 
     async def change_setting(self, setting: PlatformSetting, value: str | None) -> bool:
         return bool(await self._call("change_setting", setting=setting.value, value=value))
@@ -178,7 +190,7 @@ class SqlPlatformOperator:
         if not isinstance(author, ServerAuthor):
             raise PlatformAccessError("El servidor solo cambia en su nombre.")
         async with AsyncSession(self._engine) as session, session.begin():
-            yield SqlPlatformChanges(session, None)
+            yield SqlPlatformChanges(session, author)
 
     async def find_admin(self, email: EmailAddress) -> PlatformAdminId | None:
         found = await self._run(_FIND_ADMIN, {"email": email.value})

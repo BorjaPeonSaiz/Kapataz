@@ -20,6 +20,10 @@ class WrongPlatformCodeError(DomainError):
     slug = "codigo-de-confirmacion-incorrecto"
 
 
+class PlatformCodeRequiredError(WrongPlatformCodeError):
+    """El cambio sube un límite de IA y no va confirmado: solo se sabe al hacerlo (K22)."""
+
+
 class InvalidPlatformSettingError(DomainError):
     slug = "ajuste-de-plataforma-no-valido"
 

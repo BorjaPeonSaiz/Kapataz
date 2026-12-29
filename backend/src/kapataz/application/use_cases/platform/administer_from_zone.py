@@ -1,5 +1,7 @@
 """Los cambios que se hacen desde la zona: los mismos, y los delicados con el código (K22)."""
 
+from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from uuid import UUID
 
 from kapataz.application.use_cases.platform.access import AuthenticatedAdmin, ConfirmPlatformCode
@@ -10,6 +12,8 @@ from kapataz.application.use_cases.platform.administer import (
 )
 from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.ai_usage.model import ModelPrices, MonthlyTokenLimit
+from kapataz.domain.platform.admin import SessionAuthor
+from kapataz.domain.platform.errors import PlatformCodeRequiredError
 from kapataz.domain.platform.settings import PlatformSetting, needs_code
 
 
@@ -31,7 +35,13 @@ class AdministerFromZone:
         # gasta el código. Que el modelo esté permitido lo dice la propia función del cambio.
         if needs_code(setting, check_setting(setting, raw, legal_closed=legal_closed)):
             await self._confirm.execute(admin, code)
-        await self._administer.change_setting(admin.author, setting, raw, legal_closed=legal_closed)
+        await self._confirming_if_asked(
+            admin,
+            code,
+            lambda author: self._administer.change_setting(
+                author, setting, raw, legal_closed=legal_closed
+            ),
+        )
 
     async def activate_model(
         self,
@@ -51,9 +61,32 @@ class AdministerFromZone:
         await self._administer.revert_model(admin.author)
 
     async def change_account_limit(
-        self, admin: AuthenticatedAdmin, tenant_id: TenantId, limit: MonthlyTokenLimit | None
+        self,
+        admin: AuthenticatedAdmin,
+        tenant_id: TenantId,
+        limit: MonthlyTokenLimit | None,
+        *,
+        code: str | None,
     ) -> None:
-        await self._administer.change_account_limit(admin.author, tenant_id, limit)
+        await self._confirming_if_asked(
+            admin,
+            code,
+            lambda author: self._administer.change_account_limit(author, tenant_id, limit),
+        )
+
+    async def _confirming_if_asked(
+        self,
+        admin: AuthenticatedAdmin,
+        code: str | None,
+        change: Callable[[SessionAuthor], Awaitable[object]],
+    ) -> None:
+        """Si el cambio sube un límite de IA, no se hace: se confirma el código y se repite.
+        Así bajar un límite no pide ni gasta ninguno."""
+        try:
+            await change(admin.author)
+        except PlatformCodeRequiredError:
+            await self._confirm.execute(admin, code)
+            await change(replace(admin.author, confirmed=True))
 
     async def create_courtesy_account(
         self, admin: AuthenticatedAdmin, email: str, password: str

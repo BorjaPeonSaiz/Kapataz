@@ -62,6 +62,8 @@ class SessionAuthor:
     base de datos (ADR-031)."""
 
     session_hash: str = field(repr=False)
+    # Ha confirmado este cambio con el código. Sin él, no se sube un límite de IA (K22).
+    confirmed: bool = False
 
 
 @dataclass(frozen=True, slots=True)

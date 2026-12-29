@@ -46,6 +46,8 @@ def _prices(**changes: str) -> ModelPrices:
         (PlatformSetting.REGISTRATION_OPEN, "false", False),
         (PlatformSetting.EFFORT_CHAT, "high", False),
         (PlatformSetting.GRACE_DAYS, "20", False),
+        # Si sube, lo dice la base de datos al escribirlo (S10-42).
+        (PlatformSetting.ACCOUNT_TOKEN_LIMIT, "999999999", False),
     ],
 )
 def test_que_cambios_piden_otra_vez_el_codigo(setting, value, expected):

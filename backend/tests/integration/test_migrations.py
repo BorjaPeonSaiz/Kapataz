@@ -1570,7 +1570,7 @@ def test_la_0036_se_deshace_con_datos_de_la_plataforma(create_database):
         )
     )
 
-    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "-1")))
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0035_segundo_factor")))
     kept = asyncio.run(
         _owner_sql(
             db,

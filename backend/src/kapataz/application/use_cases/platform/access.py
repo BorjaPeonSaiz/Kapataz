@@ -200,5 +200,5 @@ class SessionChanges:
             raise PlatformAccessError("Desde la app solo cambia una sesión de plataforma.")
         uow: UnitOfWork
         async with self._uow_factory() as uow:
-            yield uow.platform.changes_by(author.session_hash)
+            yield uow.platform.changes_by(author)
             await uow.commit()

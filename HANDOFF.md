@@ -4,7 +4,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10 en curso, fase 4 de 20 integrada. La 5 está terminada en local, sin push.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10 en curso, fase 4 de 20 integrada. La 5, en PR.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
 **Meta: el cierre de portafolio**, en local y sin servidor. Orden: 8 reducida, 9, 14, 15, 19 reducida y 20; lo último, de pago, el piloto y la demo en local con Claude real.
 
@@ -22,13 +22,13 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 3, acceso | #34 (`63ccc10`) | `docs/11` §5; ADR-025 y 026 |
 | 10, fase 3b, Playwright | #35 (`5f406d1`) | ADR-013 y 027; skill `kapataz-verificar`, §4 |
 | 10, fase 4, sesiones y segundo factor | #36 (`cfee64d`) | `docs/11` §5.4 y §5.5; ADR-025, «Precisiones de la fase 4» |
-| 10, fase 5, superadministración en el servidor | Rama `bloque-10-fase-5-superadministracion-servidor`, sin push | `docs/02` §5.3; ADR-031, «Cómo queda en la fase 5»; `despliegue.md` §4.5 a §4.8 |
+| 10, fase 5, superadministración en el servidor | Rama `bloque-10-fase-5-superadministracion-servidor`, en PR | `docs/02` §5.3; ADR-031, «Cómo queda en la fase 5»; `despliegue.md` §4.5 a §4.8 |
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 
-Última verificación completa (fase 5, en local, 29/12/2026): 6560 pruebas de backend en verde y 22 saltadas, `domain/` al 99 %, 1099 de la SPA y 10 de navegador, trazabilidad correcta, y seguridad (gitleaks, Trivy, Semgrep, pip-audit, bandit y npm audit) sin hallazgos nuevos. El CI no ha corrido aún sobre esta rama.
+Última verificación completa (fase 5, en local, 29/12/2026): 6568 pruebas de backend en verde y 22 saltadas, `domain/` al 99 %, 1099 de la SPA y 10 de navegador, trazabilidad correcta, y seguridad (gitleaks, Trivy, Semgrep, pip-audit, bandit y npm audit) sin hallazgos nuevos. Falta el CI del PR.
 
 - **Prueba manual de las fases 3 y 4** (Borja, 28/12/2026, Chrome en Windows, en local): bien el registro, la verificación del correo, la verificación en dos pasos con una app de códigos, el código de recuperación y el cierre de otra sesión. Sin probar a mano: el bloqueo por intentos, la recuperación de la contraseña y la app en un móvil real.
-- **Prueba manual de la fase 5** (`kapataz-admin`): sin hacer por Borja. En una base desechable con la imagen final, bien las órdenes de ajustes y de emails habilitados.
+- **Prueba manual de la fase 5** (Borja, 29/12/2026, PowerShell en Windows, en local): bien los ajustes, los valores rechazados y el alta del superadministrador con `kapataz-admin`. Encontró que `local-up.sh` no creaba los roles desde Git Bash; corregido. Sin probar a mano: la petición del código al subir un límite, que aún no tiene pantalla.
 - **`main`:** protegida. Check `ci` obligatorio, rama al día, conversaciones resueltas y sin force push.
 - **Nada que cueste dinero hasta el final** (Borja, 28/12/2026): ni servidor, ni demo en producción, ni API de Claude. Lista y orden, en `docs/pendientes.md`, «Lo que cuesta dinero».
 - **Excepciones aprobadas, abiertas hasta la 1.0.0** (`docs/pendientes.md`): móvil real de los Bloques 1, 9 y 9b; medida de la voz y de las 20 fotos reales, con `base`, 120 s, umbral 79 y 90 % como valores provisionales; evaluaciones de pago de los Bloques 4 y 6. El reindexado en menos de 2 min se mide en el Bloque 12.
@@ -36,12 +36,11 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Push y PR de la fase 5**, con permiso de Borja (skill `publicar-cambios`). En «Para leer tú»: la migración 0036 (permisos y funciones), `deploy/postgres-init/10-roles.sh`, `docker-compose.yml` (servicio `kapataz-operator`) y `api/platform_gate.py`.
+1. **Integrar el PR de la fase 5** con el CI en verde: Borja lo pidió el 29/12/2026 (skill `publicar-cambios`). En «Para leer tú»: las migraciones 0036 (permisos y funciones) y 0037 (el código al subir un límite), `deploy/postgres-init/10-roles.sh`, `docker-compose.yml` (servicio `kapataz-operator`) y `api/platform_gate.py`.
 2. Después, `/clear` y la **fase 8 reducida** (propuesta 05). La 6 (pantallas) va tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
 
 ## Espera a Borja
 
-- **Decidir** si subir los límites de uso de IA pide también el código (S10-42, `docs/pendientes.md`).
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).
 - **La dirección de correo de soporte:** la pone Borja con `kapataz-admin set support_email …` (`despliegue.md` §4.7), antes de abrir la app a nadie.
 - El texto del aviso de IA (`docs/02`, «Microcopias clave»), que cambió con la revisión de seguridad y también tiene que ver el abogado.

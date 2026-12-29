@@ -140,7 +140,7 @@ async def settings(_admin: Admin, platform: Platform) -> PlatformSettingsOut:
     summary="Cambia un ajuste",
     description=(
         "Vale para todas las cuentas desde la petición siguiente, y queda registrado. Abrir el "
-        "registro, cambiar el modelo y cambiar el soporte piden el código. "
+        "registro, cambiar el modelo, cambiar el soporte y subir un límite de IA piden el código. "
         f"{_CODE} Otros 422: `ajuste-de-plataforma-no-valido`, `modelo-no-permitido` y "
         "`pendientes-legales-sin-confirmar`."
     ),
@@ -230,14 +230,20 @@ async def create_courtesy_account(
     "/accounts/{account_id}/ai-limit",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="El límite mensual de IA de una cuenta",
-    description="404 `/problemas/no-existe-en-la-plataforma` si no es una cuenta que pague.",
-    responses=problem_openapi_responses(403, 404, 422),
+    description=(
+        "Subirlo pide el código; bajarlo, no. Quitar un límite propio menor que el de la "
+        f"plataforma también es subirlo. {_CODE} 404 `/problemas/no-existe-en-la-plataforma` si "
+        "no es una cuenta que pague."
+    ),
+    responses=problem_openapi_responses(403, 404, 422, 429),
 )
 async def change_account_limit(
     account_id: UUID, body: ChangeAccountLimitRequest, admin: Admin, platform: Platform
 ) -> Response:
     limit = None if body.tokens is None else MonthlyTokenLimit(body.tokens)
-    await platform.administer.change_account_limit(admin, TenantId(account_id), limit)
+    await platform.administer.change_account_limit(
+        admin, TenantId(account_id), limit, code=body.code
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

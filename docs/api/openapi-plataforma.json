@@ -199,7 +199,7 @@
           "superadministración"
         ],
         "summary": "Cambia un ajuste",
-        "description": "Vale para todas las cuentas desde la petición siguiente, y queda registrado. Abrir el registro, cambiar el modelo y cambiar el soporte piden el código. 422 `/problemas/codigo-de-confirmacion-incorrecto` si el código no vale. Otros 422: `ajuste-de-plataforma-no-valido`, `modelo-no-permitido` y `pendientes-legales-sin-confirmar`.",
+        "description": "Vale para todas las cuentas desde la petición siguiente, y queda registrado. Abrir el registro, cambiar el modelo, cambiar el soporte y subir un límite de IA piden el código. 422 `/problemas/codigo-de-confirmacion-incorrecto` si el código no vale. Otros 422: `ajuste-de-plataforma-no-valido`, `modelo-no-permitido` y `pendientes-legales-sin-confirmar`.",
         "operationId": "change_setting_api_platform_settings__setting__put",
         "parameters": [
           {
@@ -627,7 +627,7 @@
           "superadministración"
         ],
         "summary": "El límite mensual de IA de una cuenta",
-        "description": "404 `/problemas/no-existe-en-la-plataforma` si no es una cuenta que pague.",
+        "description": "Subirlo pide el código; bajarlo, no. Quitar un límite propio menor que el de la plataforma también es subirlo. 422 `/problemas/codigo-de-confirmacion-incorrecto` si el código no vale. 404 `/problemas/no-existe-en-la-plataforma` si no es una cuenta que pague.",
         "operationId": "change_account_limit_api_platform_accounts__account_id__ai_limit_put",
         "parameters": [
           {
@@ -687,6 +687,16 @@
           },
           "422": {
             "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1043,6 +1053,21 @@
             ],
             "title": "Tokens",
             "description": "Nulo: el de la plataforma."
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32,
+                "minLength": 1,
+                "description": "El de la app, de 6 cifras."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code",
+            "description": "Obligatorio al subir el límite."
           }
         },
         "additionalProperties": false,
@@ -1080,7 +1105,7 @@
               }
             ],
             "title": "Code",
-            "description": "Obligatorio al abrir el registro, cambiar el modelo o cambiar el soporte."
+            "description": "Obligatorio al abrir el registro, cambiar el modelo, cambiar el soporte o subir un límite de IA."
           },
           "legal_closed": {
             "type": "boolean",

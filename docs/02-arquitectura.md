@@ -898,7 +898,7 @@ Migración 0036 (fase 5); las reglas, en ADR-031. Las tres tablas nuevas son glo
 | `operator_…` | `kapataz_operator` | «Servidor» |
 | `platform_core_…` | Nadie: las llaman las dos anteriores | El que le pasen |
 
-Las consultas de la zona (`platform_accounts`, `platform_account_counts`, `platform_month_usage` y `platform_changes`) también piden la sesión y solo devuelven metadatos y sumas (RF-SA-05). Los errores propios van de `KZP01` a `KZP07`.
+Las consultas de la zona (`platform_accounts`, `platform_account_counts`, `platform_month_usage` y `platform_changes`) también piden la sesión y solo devuelven metadatos y sumas (RF-SA-05). Desde la 0037, `platform_change_setting` y `platform_change_account_limit` reciben si el cambio va confirmado con el código: sin confirmar no suben un límite de IA (`KZP08`), y lo deciden con la fila bloqueada, para que un cambio simultáneo no lo cuele. Los errores propios van de `KZP01` a `KZP08`.
 
 ### 5.4 RLS, rol de aplicación e inmutabilidad
 

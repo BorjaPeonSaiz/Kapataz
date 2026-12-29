@@ -44,6 +44,7 @@ from kapataz.domain.platform.errors import (
     NoPreviousModelError,
     PlatformAccessError,
     PlatformAdminExistsError,
+    PlatformCodeRequiredError,
     PlatformSubjectNotFoundError,
 )
 from kapataz.domain.platform.settings import PlatformSetting
@@ -526,6 +527,84 @@ def test_con_el_registro_cerrado_solo_se_registra_un_email_habilitado(
 
 
 # ------------------------------------------------------------ límites y consultas
+
+
+def _confirmed(platform) -> SessionAuthor:
+    return replace(platform.author, confirmed=True)
+
+
+@pytest.mark.req("RF-SA-03")
+@pytest.mark.owasp("A07")
+@pytest.mark.parametrize(
+    "setting", [PlatformSetting.ACCOUNT_TOKEN_LIMIT, PlatformSetting.GLOBAL_TOKEN_LIMIT]
+)
+def test_sin_confirmar_no_se_sube_un_limite_de_la_plataforma(app_factory, platform, setting):
+    change = platform.administer.change_setting
+
+    async def run() -> None:
+        assert await change(platform.author, setting, "1000") is True
+        assert await change(platform.author, setting, "1000") is False
+        with pytest.raises(PlatformCodeRequiredError):
+            await change(platform.author, setting, "1001")
+        # Ni con un texto que PostgreSQL leería como 1001 y el caso de uso no deja pasar.
+        with pytest.raises(InvalidPlatformSettingError):
+            async with SessionChanges(app_factory)(platform.author) as scope:
+                await scope.change_setting(setting, " +1001 ")
+        assert await change(_confirmed(platform), setting, "1001") is True
+
+    asyncio.run(run())
+
+
+@pytest.mark.req("RF-SA-03")
+@pytest.mark.owasp("A07")
+def test_sin_confirmar_no_se_sube_el_limite_de_una_cuenta_ni_quitando_el_suyo(platform):
+    email = new_email()
+
+    async def run() -> None:
+        await platform.administer.create_courtesy_account(platform.author, email, STRONG_PASSWORD)
+        [account] = (await platform.view.accounts(platform.admin, search=email, after=None)).items
+        default = (await platform.view.settings()).account_token_limit
+
+        async def change(tokens: int | None, author: SessionAuthor) -> bool:
+            limit = None if tokens is None else MonthlyTokenLimit(tokens)
+            changed: bool = await platform.administer.change_account_limit(
+                author, account.tenant_id, limit
+            )
+            return changed
+
+        with pytest.raises(PlatformCodeRequiredError):
+            await change(default + 1, platform.author)
+        assert await change(default - 1, platform.author) is True
+        with pytest.raises(PlatformCodeRequiredError):
+            await change(None, platform.author)
+        assert await change(default + 1, _confirmed(platform)) is True
+        assert await change(None, platform.author) is True
+
+    asyncio.run(run())
+
+
+@pytest.mark.req("RF-SA-03")
+@pytest.mark.owasp("A07")
+def test_un_cambio_sin_confirmar_no_deshace_una_bajada_que_va_a_la_vez(app_factory, platform):
+    """Al empezar no subía nada; al escribir, sí. Lo decide la base con la fila bloqueada."""
+    setting = PlatformSetting.GLOBAL_TOKEN_LIMIT
+
+    async def run() -> None:
+        before = str((await platform.view.settings()).global_token_limit)
+        scope = SessionChanges(app_factory)
+        async with scope(platform.author) as lowering:
+            await lowering.change_setting(setting, "1000")
+            same = asyncio.create_task(
+                platform.administer.change_setting(platform.author, setting, before)
+            )
+            # Tiene que estar esperando a la bajada, que aún no se ha confirmado.
+            await asyncio.sleep(0.5)
+            assert not same.done()
+        with pytest.raises(PlatformCodeRequiredError):
+            await asyncio.wait_for(same, 30)
+        assert (await platform.view.settings()).global_token_limit == 1000
+
+    asyncio.run(run())
 
 
 @pytest.mark.req("RF-SA-03", "RF-SA-05")

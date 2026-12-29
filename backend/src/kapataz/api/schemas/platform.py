@@ -137,7 +137,10 @@ class ChangeSettingRequest(_Request):
     )
     code: _Code | None = Field(
         default=None,
-        description="Obligatorio al abrir el registro, cambiar el modelo o cambiar el soporte.",
+        description=(
+            "Obligatorio al abrir el registro, cambiar el modelo, cambiar el soporte o subir un "
+            "límite de IA."
+        ),
     )
     legal_closed: bool = Field(
         default=False,
@@ -230,6 +233,7 @@ class ChangeAccountLimitRequest(_Request):
     tokens: int | None = Field(
         ge=1, le=MAX_TOKEN_LIMIT, description="Nulo: el de la plataforma.", strict=True
     )
+    code: _Code | None = Field(default=None, description="Obligatorio al subir el límite.")
 
 
 class CreateCourtesyAccountRequest(_Request):

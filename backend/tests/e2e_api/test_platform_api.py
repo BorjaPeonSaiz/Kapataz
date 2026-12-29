@@ -213,12 +213,51 @@ def test_el_gasto_de_cada_cuenta_con_el_de_su_demostracion_y_el_precio_de_cada_m
         assert zone.call("PUT", path, {"tokens": 1_000}).status_code == 204
         [found] = zone.get("accounts?search=ANA")["items"]
         assert (found["limit_tokens"], found["has_own_limit"]) == (1_000, True)
-        assert zone.call("PUT", path, {"tokens": None}).status_code == 204
+        assert zone.call("PUT", path, {"tokens": None, "code": zone.code()}).status_code == 204
         [found] = zone.get("accounts?search=ana")["items"]
         assert (found["limit_tokens"], found["has_own_limit"]) == (2_000_000, False)
         for unknown in (demo, uuid4()):
             response = zone.call("PUT", f"accounts/{unknown}/ai-limit", {"tokens": 5})
             assert response.json()["type"] == "/problemas/no-existe-en-la-plataforma"
+
+
+@pytest.mark.req("RF-SA-03")
+@pytest.mark.owasp("A07")
+@pytest.mark.parametrize("setting", ["ai_account_token_limit", "ai_global_token_limit"])
+def test_subir_un_limite_de_la_plataforma_pide_el_codigo_y_bajarlo_no(setting):
+    with harness() as h:
+        zone = Zone(h).enter()
+        assert zone.set(setting, "1000").status_code == 200
+        for code in ({}, {"code": "000000"}):
+            refused = zone.set(setting, "1001", **code)
+            assert refused.json()["type"] == "/problemas/codigo-de-confirmacion-incorrecto"
+            assert zone.get("settings")[setting] == 1000
+        assert zone.set(setting, "1001", code=zone.code()).json()[setting] == 1001
+
+
+@pytest.mark.req("RF-SA-03")
+@pytest.mark.owasp("A07")
+def test_subir_el_limite_de_una_cuenta_pide_el_codigo_y_bajarlo_no():
+    with harness() as h:
+        h.register_and_verify("ana@example.com")
+        zone = Zone(h).enter()
+        [account] = zone.get("accounts")["items"]
+        path = f"accounts/{account['id']}/ai-limit"
+
+        def limit() -> int:
+            tokens: int = zone.get("accounts")["items"][0]["limit_tokens"]
+            return tokens
+
+        refused = zone.call("PUT", path, {"tokens": 2_000_001})
+        assert refused.json()["type"] == "/problemas/codigo-de-confirmacion-incorrecto"
+        assert limit() == 2_000_000
+        assert zone.call("PUT", path, {"tokens": 500}).status_code == 204
+        # Volver al de la plataforma también es subirlo.
+        assert zone.call("PUT", path, {"tokens": None}).status_code == 422
+        assert limit() == 500
+        body = {"tokens": 3_000_000, "code": zone.code()}
+        assert zone.call("PUT", path, body).status_code == 204
+        assert limit() == 3_000_000
 
 
 @pytest.mark.req("RF-SA-05", "RF-SA-06")

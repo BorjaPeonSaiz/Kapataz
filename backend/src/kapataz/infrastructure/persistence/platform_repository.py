@@ -26,7 +26,12 @@ from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId, TenantKind
 from kapataz.domain.accounts.registration_policy import RegistrationPolicy
 from kapataz.domain.ai_usage.model import ModelPrices, TokenCount
-from kapataz.domain.platform.admin import PlatformAdmin, PlatformAdminId, PlatformSession
+from kapataz.domain.platform.admin import (
+    PlatformAdmin,
+    PlatformAdminId,
+    PlatformSession,
+    SessionAuthor,
+)
 from kapataz.domain.platform.errors import PlatformAccessError
 from kapataz.domain.platform.settings import KnownModel, PlatformSettings
 from kapataz.infrastructure.persistence.platform_changes import SqlPlatformChanges
@@ -185,8 +190,8 @@ class SqlPlatformRepository:
         )
         return result.rowcount if isinstance(result, CursorResult) else 0
 
-    def changes_by(self, session_hash: str) -> PlatformChanges:
-        return SqlPlatformChanges(self._session, session_hash)
+    def changes_by(self, author: SessionAuthor) -> PlatformChanges:
+        return SqlPlatformChanges(self._session, author)
 
     def queries_of(self, session_hash: str) -> PlatformQueries:
         return SqlPlatformQueries(self._session, session_hash)

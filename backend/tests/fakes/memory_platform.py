@@ -36,12 +36,14 @@ from kapataz.domain.platform.admin import (
     PlatformAuthor,
     PlatformSession,
     ServerAuthor,
+    SessionAuthor,
 )
 from kapataz.domain.platform.errors import (
     ModelNotAllowedError,
     NoPreviousModelError,
     PlatformAccessError,
     PlatformAdminExistsError,
+    PlatformCodeRequiredError,
     PlatformSubjectNotFoundError,
 )
 from kapataz.domain.platform.settings import KnownModel, PlatformSetting, PlatformSettings
@@ -103,9 +105,16 @@ def _text(value: object) -> str | None:
 
 
 class MemoryPlatformChanges:
-    def __init__(self, state: MemoryState, author: PlatformAdmin | None) -> None:
+    def __init__(
+        self, state: MemoryState, author: PlatformAdmin | None, *, confirmed: bool
+    ) -> None:
         self._s = state
         self._author = author
+        self._confirmed = confirmed
+
+    def _raise(self, before: int, after: int) -> None:
+        if after > before and not self._confirmed:
+            raise PlatformCodeRequiredError("KZP08")
 
     async def change_setting(self, setting: PlatformSetting, value: str | None) -> bool:
         settings = self._s.platform_settings[1]
@@ -116,6 +125,11 @@ class MemoryPlatformChanges:
             new = value == "true"
         elif isinstance(before, int):
             new = int(value or "")
+            if setting in {
+                PlatformSetting.ACCOUNT_TOKEN_LIMIT,
+                PlatformSetting.GLOBAL_TOKEN_LIMIT,
+            }:
+                self._raise(before, new)
         changes: dict[str, Any] = {name: new}
         if setting is PlatformSetting.CLAUDE_MODEL:
             if not any(model.name == value and model.is_allowed for model in settings.models):
@@ -185,6 +199,8 @@ class MemoryPlatformChanges:
         if tenant is None or tenant.kind is TenantKind.DEMO:
             raise PlatformSubjectNotFoundError("KZP05")
         before = self._s.token_limits.get(tenant_id)
+        default = self._s.platform_settings[1].account_token_limit
+        self._raise(before or default, tokens or default)
         if before == tokens:
             return False
         if tokens is None:
@@ -346,8 +362,9 @@ class MemoryPlatform:
             del self._s.platform_sessions[token_hash]
         return len(old)
 
-    def changes_by(self, session_hash: str) -> MemoryPlatformChanges:
-        return MemoryPlatformChanges(self._s, self._admin(session_hash))
+    def changes_by(self, author: SessionAuthor) -> MemoryPlatformChanges:
+        admin = self._admin(author.session_hash)
+        return MemoryPlatformChanges(self._s, admin, confirmed=author.confirmed)
 
     def queries_of(self, session_hash: str) -> MemoryPlatformQueries:
         self._admin(session_hash)
@@ -373,7 +390,7 @@ class MemoryPlatformOperator:
     async def _scope(self, author: PlatformAuthor) -> AsyncIterator[PlatformChanges]:
         assert isinstance(author, ServerAuthor)
         state = self._factory.state.copy()
-        yield MemoryPlatformChanges(state, None)
+        yield MemoryPlatformChanges(state, None, confirmed=True)
         self._factory.state = state
 
     async def find_admin(self, email: EmailAddress) -> PlatformAdminId | None:

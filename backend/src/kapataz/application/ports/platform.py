@@ -16,6 +16,7 @@ from kapataz.domain.platform.admin import (
     PlatformAdminId,
     PlatformAuthor,
     PlatformSession,
+    SessionAuthor,
 )
 from kapataz.domain.platform.settings import PlatformSetting, PlatformSettings
 
@@ -76,7 +77,8 @@ class PlatformChanges(Protocol):
 
     async def change_setting(self, setting: PlatformSetting, value: str | None) -> bool:
         """``False``, sin registrar nada, si ya valía eso. ``ModelNotAllowedError`` con un
-        modelo que no está en la lista permitida."""
+        modelo que no está en la lista permitida. ``PlatformCodeRequiredError`` si sube un
+        límite de IA desde la zona sin confirmar."""
         ...
 
     async def activate_model(self, name: str, prices: ModelPrices) -> None:
@@ -87,7 +89,9 @@ class PlatformChanges(Protocol):
         """Vuelve al anterior y quita el actual de la lista permitida."""
         ...
 
-    async def change_account_limit(self, tenant_id: TenantId, tokens: int | None) -> bool: ...
+    async def change_account_limit(self, tenant_id: TenantId, tokens: int | None) -> bool:
+        """``PlatformCodeRequiredError`` si lo sube desde la zona sin confirmar."""
+        ...
 
     async def create_courtesy_account(self, account: NewCourtesyAccount) -> None: ...
 
@@ -157,7 +161,7 @@ class PlatformRepository(Protocol):
 
     async def purge_sessions(self, now: datetime) -> int: ...
 
-    def changes_by(self, session_hash: str) -> PlatformChanges: ...
+    def changes_by(self, author: SessionAuthor) -> PlatformChanges: ...
 
     def queries_of(self, session_hash: str) -> PlatformQueries: ...
 
