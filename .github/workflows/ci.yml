@@ -605,6 +605,8 @@ jobs:
           exit "$status"
       - name: kapataz-operator administra la plataforma con su rol (ADR-031)
         # Cambia un ajuste con kapataz_operator y lo lee con kapataz_app.
+        env:
+          KAPATAZ_IMAGE_TAG: ${{ env.IMAGE_TAG }}
         run: |
           run() {
             docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml \
