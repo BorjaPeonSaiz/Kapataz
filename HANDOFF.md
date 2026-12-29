@@ -4,7 +4,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10 en curso: fases 1 a 5 integradas, y la 8 reducida, cerrada en local sin push.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10 en curso: fases 1 a 5 integradas, y la 8 reducida, con el PR abierto.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
 **Meta: el cierre de portafolio**, en local y sin servidor. Orden: 8 reducida (hecha), 9, 14, 15, 19 reducida y 20; lo último, de pago, el piloto y la demo en local con Claude real.
 
@@ -23,7 +23,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 3b, Playwright | #35 (`5f406d1`) | ADR-013 y 027; skill `kapataz-verificar`, §4 |
 | 10, fase 4, sesiones y segundo factor | #36 (`cfee64d`) | `docs/11` §5.4 y §5.5; ADR-025, «Precisiones de la fase 4» |
 | 10, fase 5, superadministración en el servidor | #38 (`babc13c`) | `docs/02` §5.3; ADR-031, «Cómo queda en la fase 5»; `despliegue.md` §4.5 a §4.8 |
-| 10, fase 8 reducida, borrado | Sin PR: rama `bloque-10-fase-8-borrado` | ADR-039, «Precisiones de la fase 8»; `docs/02` §5.4 |
+| 10, fase 8 reducida, borrado | PR abierto: rama `bloque-10-fase-8-borrado` | ADR-039, «Precisiones de la fase 8»; `docs/02` §5.4 |
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 
 Última verificación completa (fase 8, en local, 29/12/2026): 6627 pruebas de backend en verde y 22 saltadas, `domain/` al 99 %, 1104 de la SPA y 10 de navegador, trazabilidad correcta, y seguridad sin hallazgos nuevos. Último CI en verde: `main` (`babc13c`).
@@ -37,12 +37,11 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. Con el permiso de Borja: push, PR e integración de `bloque-10-fase-8-borrado` (skill `publicar-cambios`). «Para leer tú»: la migración 0038 (función `delete_account_data`, permisos, RLS y triggers) y los dos `DELETE` de la API. Sin dependencias nuevas.
+1. Integrar el PR de `bloque-10-fase-8-borrado` con el CI en verde: Borja, o el hilo principal si lo pide. «Para leer tú»: la migración 0038 (función `delete_account_data`, permisos, RLS y triggers) y los dos `DELETE` de la API. Sin dependencias nuevas.
 2. Tras un `/clear`, la **fase 9** (plan maestro, §7): los botones para cargar y vaciar la demostración. La API de vaciar es `DELETE /api/auth/space`; sus errores 409 ya tienen texto en la SPA. La 6 (pantallas) va tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
 
 ## Espera a Borja
 
-- **Aprobar tres precisiones de ADR-039** que el ADR no decía: el consumo de IA y de voz de la demo pasa a la cuenta al vaciarla (si no, vaciarla devolvería los límites); vaciar la demo no exige suscripción y borrar un documento sí; y la demo no se recarga hasta que su carpeta está borrada.
 - **Prueba manual de la fase 8**, unos 10 minutos: borrar un documento que no se ha podido leer. Los ficheros están en `Descargas/kapataz-prueba-fase-8`.
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).
 - **La dirección de correo de soporte:** la pone Borja con `kapataz-admin set support_email …` (`despliegue.md` §4.7), antes de abrir la app a nadie.

@@ -132,7 +132,7 @@ Fijado al escribir este ADR; el número es el de `docs/11-diseno-cuenta-y-plataf
 
 ## Precisiones de la fase 8 (29/12/2026)
 
-La fase 8 se ha hecho sin el cierre de cuenta (propuesta 05). Migración 0038.
+La fase 8 se ha hecho sin el cierre de cuenta (propuesta 05). Migración 0038. Borja aprobó el 29/12/2026 lo que el ADR no decía: el consumo pasa a la cuenta, vaciar no pide la suscripción y borrar un documento sí, y la demostración no se vuelve a cargar hasta que su carpeta esté borrada.
 
 - **De momento, `delete_account_data` solo borra una demostración** cuya cuenta padre sea la fijada. Los otros casos llegan con sus fechas de borrado. Cualquier otra cuenta, exista o no, da el mismo error, `KZD01`, para no decir si existe.
 - **El consumo no se borra: pasa a la cuenta.** La demostración comparte con su cuenta el límite mensual de IA (ADR-028) y el tope diario de dictado (S9-03). Si `ai_usage` y `transcriptions` se borraran, vaciarla devolvería el límite, y se podría repetir sin fin. Pasan las cifras y las fechas, nunca el texto dictado. Una petición de IA en curso cuenta por lo que había reservado, porque ya nadie podrá cerrarla; un dictado en curso queda cancelado, y su audio lo borra la tarea de transcribir, que por eso no se quita de la cola. Al borrar una cuenta entera no hay a quién pasarlo y se borra.
