@@ -4,7 +4,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10 en curso: fases 1 a 5 integradas, y la 8 reducida, con el PR abierto.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10 en curso: fases 1 a 5 y 8 reducida, integradas.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
 **Meta: el cierre de portafolio**, en local y sin servidor. Orden: 8 reducida (hecha), 9, 14, 15, 19 reducida y 20; lo último, de pago, el piloto y la demo en local con Claude real.
 
@@ -23,13 +23,14 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 3b, Playwright | #35 (`5f406d1`) | ADR-013 y 027; skill `kapataz-verificar`, §4 |
 | 10, fase 4, sesiones y segundo factor | #36 (`cfee64d`) | `docs/11` §5.4 y §5.5; ADR-025, «Precisiones de la fase 4» |
 | 10, fase 5, superadministración en el servidor | #38 (`babc13c`) | `docs/02` §5.3; ADR-031, «Cómo queda en la fase 5»; `despliegue.md` §4.5 a §4.8 |
-| 10, fase 8 reducida, borrado | PR abierto: rama `bloque-10-fase-8-borrado` | ADR-039, «Precisiones de la fase 8»; `docs/02` §5.4 |
+| 10, fase 8 reducida, borrado | #39 (`cf1bdb7`) | ADR-039, «Precisiones de la fase 8»; `docs/02` §5.4 |
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 
-Última verificación completa (fase 8, en local, 29/12/2026): 6627 pruebas de backend en verde y 22 saltadas, `domain/` al 99 %, 1104 de la SPA y 10 de navegador, trazabilidad correcta, y seguridad sin hallazgos nuevos. Último CI en verde: `main` (`babc13c`).
+Última verificación completa (fase 8, en local, 29/12/2026): 6627 pruebas de backend en verde y 22 saltadas, `domain/` al 99 %, 1104 de la SPA y 10 de navegador, trazabilidad correcta, y seguridad sin hallazgos nuevos. CI en verde en el PR #39 y en `main` (`cf1bdb7`).
 
 - **Prueba manual de las fases 3 y 4** (Borja, 28/12/2026, Chrome en Windows, en local): bien el registro, la verificación del correo, la verificación en dos pasos con una app de códigos, el código de recuperación y el cierre de otra sesión. Sin probar a mano: el bloqueo por intentos, la recuperación de la contraseña y la app en un móvil real.
 - **Prueba manual de la fase 5** (Borja, 29/12/2026, PowerShell en Windows, en local): bien los ajustes, los valores rechazados y el alta del superadministrador con `kapataz-admin`. Encontró que `local-up.sh` no creaba los roles desde Git Bash; corregido. Sin probar a mano: la petición del código al subir un límite, que aún no tiene pantalla.
+- **Prueba manual de la fase 8** (Borja, 29/12/2026, en local, ya integrada): bien subir dos PDF dañados, cancelar, borrar y borrar el mismo desde dos pestañas. Sin probar a mano: vaciar la demostración, que aún no tiene pantalla.
 - **`main`:** protegida. Check `ci` obligatorio, rama al día, conversaciones resueltas y sin force push.
 - **Nada que cueste dinero hasta el final** (Borja, 28/12/2026): ni servidor, ni demo en producción, ni API de Claude. Lista y orden, en `docs/pendientes.md`, «Lo que cuesta dinero».
 - **Excepciones aprobadas, abiertas hasta la 1.0.0** (`docs/pendientes.md`): móvil real de los Bloques 1, 9 y 9b; medida de la voz y de las 20 fotos reales, con `base`, 120 s, umbral 79 y 90 % como valores provisionales; evaluaciones de pago de los Bloques 4 y 6. El reindexado en menos de 2 min se mide en el Bloque 12.
@@ -37,15 +38,12 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. Integrar el PR de `bloque-10-fase-8-borrado` con el CI en verde: Borja, o el hilo principal si lo pide. «Para leer tú»: la migración 0038 (función `delete_account_data`, permisos, RLS y triggers) y los dos `DELETE` de la API. Sin dependencias nuevas.
-2. Tras un `/clear`, la **fase 9** (plan maestro, §7): los botones para cargar y vaciar la demostración. La API de vaciar es `DELETE /api/auth/space`; sus errores 409 ya tienen texto en la SPA. La 6 (pantallas) va tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
+1. Tras un `/clear`, la **fase 9** (plan maestro, §7): cargar y vaciar la demostración desde la app, con ofertas de proveedor, en la rama `bloque-10-fase-9-demostracion`, ya creada y solo con este documento. La API de vaciar es `DELETE /api/auth/space`; sus errores 409 ya tienen texto en la SPA. La 6 (pantallas) va tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
 
 ## Espera a Borja
 
-- **Prueba manual de la fase 8**, unos 10 minutos: borrar un documento que no se ha podido leer. Los ficheros están en `Descargas/kapataz-prueba-fase-8`.
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).
-- **La dirección de correo de soporte:** la pone Borja con `kapataz-admin set support_email …` (`despliegue.md` §4.7), antes de abrir la app a nadie.
-- El texto del aviso de IA (`docs/02`, «Microcopias clave»), que cambió con la revisión de seguridad y también tiene que ver el abogado.
+- **Aprobar el texto nuevo del aviso de IA.** Revisión del 29/12/2026: no dice que al chat también van datos de la cuenta (presupuestos, facturas, precios), ni que Anthropic guarda el texto 30 días en Estados Unidos y puede procesarlo en otros países; se queda corto en lo que puede escaparse; y «no salen de nuestros servidores» dejará de ser cierto con las copias externas (ADR-038), también en la zona de subida. Cambiarlo exige versión nueva en tres sitios y su huella. El abogado lo ve igualmente antes de usar datos reales.
 - Ya después del cierre de portafolio, antes de la fase 10, una cuenta de Stripe en modo de pruebas con PayPal activado (comprobar en su panel que admite cobros recurrentes en una cuenta española). Antes de la fase 20, un Android y un iPhone.
 
 ## Pendiente

@@ -167,7 +167,7 @@ El modelo de Claude, el `effort`, los límites de uso de IA, los plazos, el regi
 
 ```sh
 sh deploy/compose.sh run --rm kapataz-tools kapataz-admin show-settings
-sh deploy/compose.sh run --rm kapataz-operator kapataz-admin set support_email soporte@example.com
+sh deploy/compose.sh run --rm kapataz-operator kapataz-admin set support_email contacto@kodigolab.es
 sh deploy/compose.sh run --rm kapataz-operator kapataz-admin set effort_chat high
 sh deploy/compose.sh run --rm kapataz-operator kapataz-admin set-account-limit --account-id <uuid> --tokens 3000000
 ```
