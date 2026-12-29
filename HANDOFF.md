@@ -43,7 +43,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 ## Espera a Borja
 
 - **Aprobar tres precisiones de ADR-039** que el ADR no decía: el consumo de IA y de voz de la demo pasa a la cuenta al vaciarla (si no, vaciarla devolvería los límites); vaciar la demo no exige suscripción y borrar un documento sí; y la demo no se recarga hasta que su carpeta está borrada.
-- **Prueba manual de la fase 8**, unos 10 minutos: borrar un documento que no se ha podido leer y otro excluido.
+- **Prueba manual de la fase 8**, unos 10 minutos: borrar un documento que no se ha podido leer. Los ficheros están en `Descargas/kapataz-prueba-fase-8`.
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).
 - **La dirección de correo de soporte:** la pone Borja con `kapataz-admin set support_email …` (`despliegue.md` §4.7), antes de abrir la app a nadie.
 - El texto del aviso de IA (`docs/02`, «Microcopias clave»), que cambió con la revisión de seguridad y también tiene que ver el abogado.
