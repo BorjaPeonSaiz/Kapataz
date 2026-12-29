@@ -23,6 +23,7 @@ from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.invoice_book import InvoiceBookReader
 from kapataz.application.ports.pending_actions import PendingActionRepository
 from kapataz.application.ports.persistence import AccountRepository
+from kapataz.application.ports.platform import PlatformRepository
 from kapataz.application.ports.purchase_queries import PurchaseQueries
 from kapataz.application.ports.purchases import (
     PurchaseRepository,
@@ -70,6 +71,7 @@ from kapataz.infrastructure.persistence.master_data_repositories import (
 from kapataz.infrastructure.persistence.pending_action_repository import (
     SqlPendingActionRepository,
 )
+from kapataz.infrastructure.persistence.platform_repository import SqlPlatformRepository
 from kapataz.infrastructure.persistence.purchase_queries import SqlPurchaseQueries
 from kapataz.infrastructure.persistence.purchase_repository import (
     SqlPurchaseRepository,
@@ -101,6 +103,7 @@ class SqlAlchemyUnitOfWork:
         self._accounts = SqlAccountRepository(session)
         self._auth_throttles = SqlAuthThrottleRepository(session)
         self._account_emails = SqlAccountEmailQueue(session)
+        self._platform = SqlPlatformRepository(session)
         self._professional = SqlProfessionalRepository(session, self._scope)
         self._customers = SqlCustomerRepository(session, self._scope)
         self._catalog = SqlCatalogRepository(session, self._scope)
@@ -138,6 +141,10 @@ class SqlAlchemyUnitOfWork:
     @property
     def account_emails(self) -> AccountEmailQueue:
         return self._account_emails
+
+    @property
+    def platform(self) -> PlatformRepository:
+        return self._platform
 
     @property
     def professional(self) -> ProfessionalRepository:

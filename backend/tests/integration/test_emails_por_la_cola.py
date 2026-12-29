@@ -13,7 +13,7 @@ from uuid import uuid4
 
 import pytest
 
-from kapataz.application.ports.email import EmailDeliveryError
+from kapataz.application.ports.email import AccountEmailKind, EmailDeliveryError
 from kapataz.application.use_cases.account_links import AccountLinkBuilder
 from kapataz.application.use_cases.ingest_document import IngestDocument
 from kapataz.application.use_cases.purge_access_data import PurgeAccessData
@@ -32,7 +32,7 @@ from kapataz.infrastructure.queue.worker_app import (
 from tests.access_support import new_email
 from tests.fakes.file_storage import MemoryFileStorage
 from tests.fakes.recording import RecordingEmail
-from tests.integration.conftest import APP_ROLE, OWNER_ROLE
+from tests.integration.conftest import APP_ROLE, OPERATOR_ROLE, OWNER_ROLE
 from tests.integration.persistence.conftest import run_sql
 from tests.support import STRONG_PASSWORD, Harness, harness
 
@@ -132,6 +132,31 @@ def test_registrarse_verificar_y_recuperar_con_los_emails_del_worker(database, a
         ("password_reset", address),
         ("password_changed", address),
     ]
+
+
+@pytest.mark.req("RF-AC-04")
+def test_quitar_el_segundo_factor_desde_el_servidor_avisa_a_su_dueno(database, app, tmp_path):
+    """La función de la 0036 encola por su cuenta: el worker tiene que entender su tarea."""
+    address, outbox = new_email(), RecordingEmail()
+    app.post("/api/auth/register", {"email": address, "password": STRONG_PASSWORD})
+    _work(database, app, outbox, tmp_path / "latido")
+    app.verify_email(_token(outbox.sent[-1].url))
+    run_sql(
+        database,
+        OWNER_ROLE,
+        "UPDATE users SET second_factor_secret = '\\x00', second_factor_last_step = 0, "
+        "second_factor_activated_at = now() WHERE email = :e",
+        {"e": address},
+    )
+
+    run_sql(database, OPERATOR_ROLE, "SELECT operator_remove_second_factor(:e)", {"e": address})
+    _work(database, app, outbox, tmp_path / "latido")
+
+    assert (outbox.sent[-1].kind, str(outbox.sent[-1].to)) == (
+        AccountEmailKind.SECOND_FACTOR_REMOVED,
+        address,
+    )
+    assert _jobs(database) == []
 
 
 @pytest.mark.req("RNF-01")

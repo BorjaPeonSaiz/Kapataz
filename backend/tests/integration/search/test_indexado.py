@@ -25,13 +25,12 @@ import pytest
 import seed_demo
 from kapataz import admin_cli
 from kapataz.application.search.chunking import chunk_historical
-from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
-from kapataz.application.use_cases.admin.remove_second_factor import RemoveSecondFactor
 from kapataz.application.use_cases.admin.verify_billing_chain import VerifyBillingChain
 from kapataz.application.use_cases.documents.approve_document import ApproveDocument
 from kapataz.application.use_cases.documents.exclude_document import ExcludeDocument
 from kapataz.application.use_cases.ingest_document import IngestDocument
+from kapataz.application.use_cases.platform.overview import ViewPlatform
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.application.use_cases.search.index_document import (
     IndexHistoricalDocument,
@@ -59,7 +58,7 @@ from tests.billing_support import SEED_AT, add_account_user, create_account
 from tests.documents_support import add_in_review
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
 from tests.integration.persistence.conftest import run_sql
-from tests.support import fast_hasher, make_settings
+from tests.support import make_settings
 
 pytestmark = pytest.mark.req("RF-CO-04")
 
@@ -315,10 +314,9 @@ def test_la_orden_de_reindexado_contra_postgresql(
         factory = SqlAlchemyUnitOfWorkFactory(engine)
         index = IndexHistoricalDocument(factory, FakeEmbeddings())
         return AdminContainer(
-            create_courtesy_account=CreateCourtesyAccount(factory, fast_hasher(), SystemClock()),
             reindex_account=ReindexAccount(factory, index),
             verify_billing_chain=VerifyBillingChain(factory, SystemClock()),
-            remove_second_factor=RemoveSecondFactor(factory),
+            view_platform=ViewPlatform(factory, SystemClock()),
             engine=engine,
         )
 

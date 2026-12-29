@@ -1,4 +1,7 @@
-"""Alta de una cuenta con su primer usuario, común a la verificación y a la cortesía."""
+"""Alta de una cuenta con su primer usuario, al verificar el email.
+
+Las de cortesía las crea una función de la base de datos (migración 0036), que lo registra.
+"""
 
 from datetime import datetime
 from uuid import uuid4

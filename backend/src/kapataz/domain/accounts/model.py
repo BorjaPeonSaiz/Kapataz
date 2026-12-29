@@ -29,6 +29,8 @@ _DEMO_TENANT_NAMESPACE = UUID("0c44e0ae-77b2-4169-a20e-57700647830c")
 
 class TenantKind(StrEnum):
     STANDARD = "standard"
+    # Sin pago: la da el superadministrador para demos y pruebas (RF-SA-04, RN-13).
+    COURTESY = "courtesy"
     DEMO = "demo"
 
 
@@ -70,8 +72,8 @@ class Tenant:
 
     @classmethod
     def demo_of(cls, parent: "Tenant", created_at: datetime) -> Self:
-        """El espacio de demostración de una cuenta normal (RF-CF-04), sin nombre."""
-        if parent.kind is not TenantKind.STANDARD:
+        """El espacio de demostración de una cuenta normal o de cortesía (RF-CF-04), sin nombre."""
+        if parent.kind is TenantKind.DEMO:
             raise InvalidDemoParentError("Un espacio de demostración no tiene otro dentro.")
         return cls(
             id=demo_tenant_id(parent.id),

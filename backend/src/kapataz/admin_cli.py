@@ -1,25 +1,34 @@
 """CLI de administración ``kapataz-admin``.
 
-``kapataz-admin create-user --email ana@example.com`` crea una cuenta de
-cortesía ya verificada (RN-13) y pide la contraseña por la entrada estándar.
-Sirve para probar en producción sin SMTP.
+Tiene dos grupos de órdenes, cada uno con su servicio de Compose y su rol de
+PostgreSQL.
 
-``kapataz-admin reindex --account-id <uuid>`` reindexa la búsqueda de una
-cuenta (ADR-007) con el modelo de ``EMBEDDINGS_MODEL`` y muestra el tiempo
-total: es la medida de reindexado de ``docs/04-evaluacion-ia.md`` §4.3. Solo
-por id (decisión 9 de la fase 1 del Bloque 5), para no dejar un email en el
-historial de la consola. Solo muestra ids y conteos.
+**En ``kapataz-tools``, con el rol de la app:**
 
-``kapataz-admin verify-billing-chain --account-id <uuid>`` verifica la cadena
-de registros de facturación de una cuenta (RN-F-07, ADR-012) y escribe cada
-anomalía con su clase, el id del registro y el de la factura, sin datos de
-nadie. Sale con 0 si la cadena está íntegra, con 2 si tiene anomalías y con 1
-si no se ha podido verificar, para que quien la programe distinga los casos.
+- ``reindex --account-id <uuid>`` reindexa la búsqueda de una cuenta (ADR-007)
+  con el modelo de ``EMBEDDINGS_MODEL`` y muestra el tiempo total: es la medida
+  de ``docs/04-evaluacion-ia.md`` §4.3. Solo muestra ids y conteos.
+- ``verify-billing-chain --account-id <uuid>`` verifica la cadena de registros de
+  facturación de una cuenta (RN-F-07, ADR-012) y escribe cada anomalía con su
+  clase y sus ids. Sale con 0 si está íntegra, con 2 si tiene anomalías y con 1
+  si no se ha podido verificar, para que quien la programe distinga los casos.
+- ``show-settings`` enseña los ajustes de la plataforma y los emails habilitados.
 
-``kapataz-admin remove-second-factor`` quita el segundo factor a quien se ha
-quedado sin móvil y sin códigos (RF-AC-04, K6), **después de comprobar quién
-es**. Pide el email por la entrada estándar, para que no quede en el historial,
-avisa a su dueño y lo apunta en ``platform_audit_events``.
+**En ``kapataz-operator``, con el rol ``kapataz_operator``** (K28, ADR-031). Todo
+queda en ``platform_audit_events`` con autor «servidor»:
+
+- ``create-platform-admin`` y ``renew-platform-admin``: el superadministrador y
+  su segundo factor. No se guarda nada hasta comprobar un código de la app.
+- ``set <ajuste> [valor]``, ``activate-model``, ``revert-model`` y
+  ``set-account-limit``: el modelo, el ``effort``, los límites, los plazos, el
+  registro y el soporte (RF-SA-02, 03, 07 y 08).
+- ``allow-email`` y ``disallow-email``: quién se registra con el registro cerrado.
+- ``create-user``: una cuenta de cortesía ya verificada (RN-13, RF-SA-04).
+- ``remove-second-factor`` quita el segundo factor a un cliente sin móvil ni
+  códigos (RF-AC-04, K6), **después de comprobar quién es**, y avisa a su dueño.
+
+Las cuentas van por id y los emails se piden por la entrada estándar, para que
+no queden en el historial de la consola (salvo en ``create-user``).
 
 Un error inesperado (de la base de datos, por ejemplo) se escribe como en los
 logs (S5-08, S6-R-04): la traza sin el mensaje de ninguna excepción (el
@@ -32,28 +41,66 @@ import asyncio
 import getpass
 import sys
 import time
-from collections.abc import Sequence
-from typing import TextIO
+from collections.abc import Awaitable, Callable, Sequence
+from typing import Final, TextIO
 from uuid import UUID
 
+from pydantic import ValidationError
+
+from kapataz.application.use_cases.admin.platform_admins import AdminSetup
 from kapataz.application.use_cases.admin.reindex_account import ReindexReport
 from kapataz.application.use_cases.admin.verify_billing_chain import ChainReport
-from kapataz.bootstrap import build_admin_container
-from kapataz.domain.accounts.model import TenantId, UserId
+from kapataz.bootstrap import (
+    AdminContainer,
+    OperatorContainer,
+    build_admin_container,
+    build_operator_container,
+)
+from kapataz.domain.accounts.email_address import EmailAddress
+from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.ai_usage.model import ModelPrices, MonthlyTokenLimit
 from kapataz.domain.errors import DomainError
+from kapataz.domain.platform.admin import ServerAuthor
+from kapataz.domain.platform.errors import WrongPlatformCodeError
+from kapataz.domain.platform.settings import PlatformSetting, PlatformSettings
 from kapataz.infrastructure.logging.safe_traceback import format_exception_safely
 from kapataz.infrastructure.logging.setup import configure_logging, mask_text
-from kapataz.infrastructure.settings import Settings
+from kapataz.infrastructure.settings import OperatorSettings, Settings
 
 EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_CHAIN_BROKEN = 2
+
+_SERVER: Final = ServerAuthor()
+# Los intentos de escribir el código de la app antes de dejarlo.
+_CODE_ATTEMPTS: Final = 3
 
 
 def _write_unexpected(action: str, error: Exception) -> None:
     """Un error que no es de las reglas: su traza segura, sin el mensaje de ninguna excepción."""
     trace = format_exception_safely((type(error), error, error.__traceback__))
     sys.stderr.write(f"{action}: error inesperado.\n{mask_text(trace)}\n")
+
+
+def _guarded(failure: str, run: Callable[[], int]) -> int:
+    """Ejecuta la orden. Un error de las reglas, con su motivo; otro, con su traza segura."""
+    try:
+        return run()
+    except ValidationError as error:
+        # Lo normal es que sea el servicio que no es: cada uno recibe solo lo suyo.
+        names = ", ".join(str(item["loc"][0]).upper() for item in error.errors() if item["loc"])
+        sys.stderr.write(
+            f"{failure}: falta o no vale {names or 'la configuración'}. Con --help se ve en qué "
+            "servicio va cada orden (kapataz-tools o kapataz-operator).\n"
+        )
+    except (DomainError, ValueError) as error:
+        sys.stderr.write(f"{failure}: {error}\n")
+    except Exception as error:  # noqa: BLE001 - se escribe sin datos y sale con error
+        _write_unexpected(failure, error)
+    return EXIT_ERROR
+
+
+# ------------------------------------------------------------------ entrada estándar
 
 
 def _read_password(stdin: TextIO) -> str:
@@ -68,34 +115,36 @@ def _read_password(stdin: TextIO) -> str:
     return stdin.readline().rstrip("\r\n")
 
 
-async def _create_user(settings: Settings, email: str, password: str) -> str:
+def _read_line(stdin: TextIO, label: str) -> str:
+    if stdin.isatty():
+        sys.stderr.write(f"{label}: ")
+        sys.stderr.flush()
+    return stdin.readline().strip()
+
+
+def _read_email(stdin: TextIO) -> str:
+    return _read_line(stdin, "Email")
+
+
+# ------------------------------------------------------------------ con el rol de la app
+
+
+async def _with_admin[T](settings: Settings, action: Callable[[AdminContainer], Awaitable[T]]) -> T:
     container = build_admin_container(settings)
     try:
-        user_id = await container.create_courtesy_account.execute(email, password)
-    finally:
-        await container.aclose()
-    return str(user_id)
-
-
-async def _reindex(settings: Settings, tenant_id: TenantId) -> ReindexReport:
-    container = build_admin_container(settings)
-    try:
-        return await container.reindex_account.execute(tenant_id)
+        return await action(container)
     finally:
         await container.aclose()
 
 
-def _run_reindex(tenant_id: TenantId) -> int:
+def _reindex(tenant_id: TenantId) -> int:
     started = time.perf_counter()
-    try:
-        settings = Settings()
-        report = asyncio.run(_reindex(settings, tenant_id))
-    except (DomainError, ValueError) as error:
-        sys.stderr.write(f"No se ha reindexado la cuenta: {error}\n")
-        return EXIT_ERROR
-    except Exception as error:  # noqa: BLE001 - se escribe sin datos y sale con error
-        _write_unexpected("No se ha reindexado la cuenta", error)
-        return EXIT_ERROR
+    settings = Settings()
+
+    async def reindex(container: AdminContainer) -> ReindexReport:
+        return await container.reindex_account.execute(tenant_id)
+
+    report = asyncio.run(_with_admin(settings, reindex))
     seconds = time.perf_counter() - started
     sys.stdout.write(
         f"Cuenta reindexada. tenant_id={tenant_id} modelo={settings.embeddings_model or '-'} "
@@ -106,23 +155,11 @@ def _run_reindex(tenant_id: TenantId) -> int:
     return EXIT_OK
 
 
-async def _verify(settings: Settings, tenant_id: TenantId) -> ChainReport:
-    container = build_admin_container(settings)
-    try:
+def _verify_billing_chain(tenant_id: TenantId) -> int:
+    async def verify(container: AdminContainer) -> ChainReport:
         return await container.verify_billing_chain.execute(tenant_id)
-    finally:
-        await container.aclose()
 
-
-def _run_verify(tenant_id: TenantId) -> int:
-    try:
-        report = asyncio.run(_verify(Settings(), tenant_id))
-    except (DomainError, ValueError) as error:
-        sys.stderr.write(f"No se ha verificado la cadena: {error}\n")
-        return EXIT_ERROR
-    except Exception as error:  # noqa: BLE001 - se escribe sin datos y sale con error
-        _write_unexpected("No se ha verificado la cadena", error)
-        return EXIT_ERROR
+    report = asyncio.run(_with_admin(Settings(), verify))
     counts = f"tenant_id={tenant_id} registros={report.records} emitidas={report.issued_invoices}"
     if report.is_intact:
         sys.stdout.write(f"Cadena íntegra. {counts}\n")
@@ -136,76 +173,291 @@ def _run_verify(tenant_id: TenantId) -> int:
     return EXIT_CHAIN_BROKEN
 
 
-async def _remove_second_factor(settings: Settings, email: str) -> UserId:
-    container = build_admin_container(settings)
-    try:
-        return await container.remove_second_factor.execute(email)
-    finally:
-        await container.aclose()
+def _show_settings() -> int:
+    async def show(container: AdminContainer) -> None:
+        settings = await container.view_platform.settings()
+        sys.stdout.write(_described(settings))
+        for allowed in await container.view_platform.allowed_emails():
+            sys.stdout.write(f"email_habilitado {allowed.id} {allowed.email}\n")
 
-
-def _read_email(stdin: TextIO) -> str:
-    if stdin.isatty():
-        sys.stderr.write("Email de la cuenta: ")
-        sys.stderr.flush()
-    return stdin.readline().strip()
-
-
-def _run_remove_second_factor() -> int:
-    try:
-        email = _read_email(sys.stdin)
-        user_id = asyncio.run(_remove_second_factor(Settings(), email))
-    except (DomainError, ValueError) as error:
-        sys.stderr.write(f"No se ha quitado el segundo factor: {error}\n")
-        return EXIT_ERROR
-    except Exception as error:  # noqa: BLE001 - se escribe sin datos y sale con error
-        _write_unexpected("No se ha quitado el segundo factor", error)
-        return EXIT_ERROR
-    sys.stdout.write(f"Segundo factor quitado y apuntado. user_id={user_id}\n")
+    asyncio.run(_with_admin(Settings(), show))
     return EXIT_OK
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def _described(settings: PlatformSettings) -> str:
+    values = {
+        PlatformSetting.CLAUDE_MODEL: settings.claude_model,
+        PlatformSetting.EFFORT_CHAT: settings.effort_chat,
+        PlatformSetting.EFFORT_CLASSIFICATION: settings.effort_classification,
+        PlatformSetting.EFFORT_EXTRACTION: settings.effort_extraction,
+        PlatformSetting.ACCOUNT_TOKEN_LIMIT: settings.account_token_limit,
+        PlatformSetting.GLOBAL_TOKEN_LIMIT: settings.global_token_limit,
+        PlatformSetting.GRACE_DAYS: settings.grace_days,
+        PlatformSetting.READ_ONLY_DAYS: settings.read_only_days,
+        PlatformSetting.REGISTRATION_OPEN: str(settings.registration_open).lower(),
+        PlatformSetting.SUPPORT_EMAIL: settings.support_email,
+    }
+    lines = [
+        f"{setting.value}={'-' if value is None else value}" for setting, value in values.items()
+    ]
+    lines += [f"modelo_permitido {model.name}" for model in settings.models if model.is_allowed]
+    if settings.previous_claude_model is not None:
+        lines.append(f"modelo_anterior {settings.previous_claude_model}")
+    if settings.opus_to_review is not None:
+        lines.append(f"opus_por_revisar {settings.opus_to_review}")
+    return "".join(f"{line}\n" for line in lines)
+
+
+# ------------------------------------------------------------------ como servidor
+
+
+def _as_server(action: Callable[[OperatorContainer], Awaitable[str]]) -> int:
+    """Ejecuta un cambio con el rol ``kapataz_operator`` y escribe lo que ha pasado."""
+
+    async def run() -> str:
+        container = build_operator_container(OperatorSettings())
+        try:
+            return await action(container)
+        finally:
+            await container.aclose()
+
+    sys.stdout.write(f"{asyncio.run(run())}\n")
+    return EXIT_OK
+
+
+def _create_user(email: str) -> int:
+    password = _read_password(sys.stdin)
+
+    async def create(container: OperatorContainer) -> str:
+        user_id = await container.administer.create_courtesy_account(_SERVER, email, password)
+        return f"Cuenta creada. user_id={user_id}"
+
+    return _as_server(create)
+
+
+def _remove_second_factor() -> int:
+    email = EmailAddress.parse(_read_email(sys.stdin))
+
+    async def remove(container: OperatorContainer) -> str:
+        user_id = await container.operator.remove_second_factor(email)
+        return f"Segundo factor quitado y apuntado. user_id={user_id}"
+
+    return _as_server(remove)
+
+
+def _set(setting: PlatformSetting, value: str, *, legal_closed: bool) -> int:
+    async def change(container: OperatorContainer) -> str:
+        changed = await container.administer.change_setting(
+            _SERVER, setting, value, legal_closed=legal_closed
+        )
+        return f"{setting.value}: {'cambiado y apuntado' if changed else 'ya valía eso'}."
+
+    return _as_server(change)
+
+
+def _activate_model(name: str, prices: ModelPrices, *, reviewed: bool) -> int:
+    async def activate(container: OperatorContainer) -> str:
+        await container.administer.activate_model(_SERVER, name, prices, reviewed=reviewed)
+        return "Modelo activado y apuntado. Repite la evaluación antes de usarlo (ADR-031)."
+
+    return _as_server(activate)
+
+
+def _revert_model() -> int:
+    async def revert(container: OperatorContainer) -> str:
+        await container.administer.revert_model(_SERVER)
+        return "Modelo anterior en uso, y apuntado."
+
+    return _as_server(revert)
+
+
+def _set_account_limit(tenant_id: TenantId, tokens: int | None) -> int:
+    limit = None if tokens is None else MonthlyTokenLimit(tokens)
+
+    async def change(container: OperatorContainer) -> str:
+        changed = await container.administer.change_account_limit(_SERVER, tenant_id, limit)
+        return f"Límite de la cuenta {'cambiado y apuntado' if changed else 'sin cambios'}."
+
+    return _as_server(change)
+
+
+def _allow_email() -> int:
+    email = _read_email(sys.stdin)
+
+    async def allow(container: OperatorContainer) -> str:
+        return f"Email habilitado. id={await container.administer.allow_email(_SERVER, email)}"
+
+    return _as_server(allow)
+
+
+def _disallow_email(email_id: UUID) -> int:
+    async def disallow(container: OperatorContainer) -> str:
+        await container.administer.disallow_email(_SERVER, email_id)
+        return "Email quitado de los habilitados."
+
+    return _as_server(disallow)
+
+
+def _set_up_platform_admin(*, is_new: bool, asks_password: bool) -> int:
+    email = _read_email(sys.stdin)
+    password = _read_password(sys.stdin) if asks_password else None
+
+    async def set_up(container: OperatorContainer) -> str:
+        use_case = container.set_up_admin
+        if is_new and password is not None:
+            setup = await use_case.prepare_new(email, password)
+        else:
+            setup = await use_case.prepare_renewal(email, password)
+        await _check_code(container, setup)
+        done = "creado" if is_new else "con otro segundo factor, y sus sesiones cerradas"
+        return f"Superadministrador {done}. id={setup.admin_id}"
+
+    return _as_server(set_up)
+
+
+async def _check_code(container: OperatorContainer, setup: AdminSetup) -> None:
+    """Enseña el secreto y no guarda nada hasta que un código de la app coincide."""
+    sys.stderr.write(
+        "Añade esta cuenta a tu app de códigos. No se vuelve a enseñar.\n"
+        f"  Clave: {setup.secret}\n  Enlace: {setup.app_uri}\n"
+    )
+    for left in reversed(range(_CODE_ATTEMPTS)):
+        code = await asyncio.to_thread(_read_line, sys.stdin, "Código de la app")
+        try:
+            await container.set_up_admin.finish(setup, code)
+        except WrongPlatformCodeError as error:
+            if not left:
+                raise
+            sys.stderr.write(f"{error}\n")
+        else:
+            return
+
+
+# ------------------------------------------------------------------ órdenes
+
+
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="kapataz-admin", description="Administración de Kapataz")
     commands = parser.add_subparsers(dest="command", required=True)
-    create = commands.add_parser(
-        "create-user", help="Crea una cuenta de cortesía ya verificada (RN-13)."
-    )
-    create.add_argument("--email", required=True)
+    tools, operator = "[kapataz-tools]", "[kapataz-operator]"
+
     reindex = commands.add_parser(
-        "reindex", help="Reindexa la búsqueda de una cuenta con el modelo en uso (ADR-007)."
+        "reindex", help=f"{tools} Reindexa la búsqueda de una cuenta (ADR-007)."
     )
     reindex.add_argument("--account-id", required=True, type=UUID)
     verify = commands.add_parser(
-        "verify-billing-chain",
-        help="Verifica la cadena de registros de facturación de una cuenta (RN-F-07).",
+        "verify-billing-chain", help=f"{tools} Verifica la cadena de registros (RN-F-07)."
     )
     verify.add_argument("--account-id", required=True, type=UUID)
+    commands.add_parser("show-settings", help=f"{tools} Enseña los ajustes de la plataforma.")
+
+    create = commands.add_parser(
+        "create-user", help=f"{operator} Crea una cuenta de cortesía ya verificada (RN-13)."
+    )
+    create.add_argument("--email", required=True)
     commands.add_parser(
         "remove-second-factor",
-        help="Quita el segundo factor de una cuenta (RF-AC-04). Comprueba antes quién lo pide.",
+        help=f"{operator} Quita el segundo factor de una cuenta. Comprueba antes quién lo pide.",
     )
-    args = parser.parse_args(argv)
+    commands.add_parser(
+        "create-platform-admin", help=f"{operator} Crea un superadministrador (RF-SA-01)."
+    )
+    renew = commands.add_parser(
+        "renew-platform-admin", help=f"{operator} Le da otro segundo factor a uno que ya existe."
+    )
+    renew.add_argument("--new-password", action="store_true", help="Pide además otra contraseña.")
+    change = commands.add_parser("set", help=f"{operator} Cambia un ajuste de la plataforma.")
+    change.add_argument("setting", type=PlatformSetting, choices=list(PlatformSetting))
+    change.add_argument("value", nargs="?", default="", help="Vacío solo vale para support_email.")
+    change.add_argument(
+        "--legal-closed",
+        action="store_true",
+        help="Al abrir el registro: no queda ningún pendiente legal (RN-13).",
+    )
+    activate = commands.add_parser(
+        "activate-model",
+        help=f"{operator} Permite un modelo y lo usa. Precios, en dólares por millón de tokens.",
+    )
+    activate.add_argument("--model", required=True)
+    for price in ("input", "output", "cache-write", "cache-read"):
+        activate.add_argument(f"--{price}-price", required=True)
+    activate.add_argument(
+        "--reviewed", action="store_true", help="Se han mirado su retención y sus cambios."
+    )
+    commands.add_parser("revert-model", help=f"{operator} Vuelve al modelo anterior.")
+    limit = commands.add_parser(
+        "set-account-limit", help=f"{operator} Límite mensual de IA de una cuenta (RF-SA-03)."
+    )
+    limit.add_argument("--account-id", required=True, type=UUID)
+    amount = limit.add_mutually_exclusive_group(required=True)
+    amount.add_argument("--tokens", type=int)
+    amount.add_argument("--default", action="store_true", help="Vuelve al de la plataforma.")
+    commands.add_parser(
+        "allow-email", help=f"{operator} Deja registrarse a un email con el registro cerrado."
+    )
+    disallow = commands.add_parser(
+        "disallow-email", help=f"{operator} Lo quita. El id lo da show-settings."
+    )
+    disallow.add_argument("--id", required=True, type=UUID)
+    return parser
 
+
+def _prices(args: argparse.Namespace) -> ModelPrices:
+    return ModelPrices.parse(
+        input=args.input_price,
+        output=args.output_price,
+        cache_creation=args.cache_write_price,
+        cache_read=args.cache_read_price,
+    )
+
+
+# Qué se dice si falla y qué se ejecuta, por orden.
+_COMMANDS: Final[dict[str, tuple[str, Callable[[argparse.Namespace], int]]]] = {
+    "reindex": (
+        "No se ha reindexado la cuenta",
+        lambda args: _reindex(TenantId(args.account_id)),
+    ),
+    "verify-billing-chain": (
+        "No se ha verificado la cadena",
+        lambda args: _verify_billing_chain(TenantId(args.account_id)),
+    ),
+    "show-settings": ("No se han leído los ajustes", lambda _: _show_settings()),
+    "create-user": ("No se ha creado la cuenta", lambda args: _create_user(args.email)),
+    "remove-second-factor": (
+        "No se ha quitado el segundo factor",
+        lambda _: _remove_second_factor(),
+    ),
+    "create-platform-admin": (
+        "No se ha creado el superadministrador",
+        lambda _: _set_up_platform_admin(is_new=True, asks_password=True),
+    ),
+    "renew-platform-admin": (
+        "No se ha renovado el superadministrador",
+        lambda args: _set_up_platform_admin(is_new=False, asks_password=args.new_password),
+    ),
+    "set": (
+        "No se ha cambiado el ajuste",
+        lambda args: _set(args.setting, args.value, legal_closed=args.legal_closed),
+    ),
+    "activate-model": (
+        "No se ha activado el modelo",
+        lambda args: _activate_model(args.model, _prices(args), reviewed=args.reviewed),
+    ),
+    "revert-model": ("No se ha cambiado el modelo", lambda _: _revert_model()),
+    "set-account-limit": (
+        "No se ha cambiado el límite",
+        lambda args: _set_account_limit(TenantId(args.account_id), args.tokens),
+    ),
+    "allow-email": ("No se ha habilitado el email", lambda _: _allow_email()),
+    "disallow-email": ("No se ha quitado el email", lambda args: _disallow_email(args.id)),
+}
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
     configure_logging()
-    if args.command == "reindex":
-        return _run_reindex(TenantId(args.account_id))
-    if args.command == "verify-billing-chain":
-        return _run_verify(TenantId(args.account_id))
-    if args.command == "remove-second-factor":
-        return _run_remove_second_factor()
-    try:
-        password = _read_password(sys.stdin)
-        settings = Settings()
-        user_id = asyncio.run(_create_user(settings, args.email, password))
-    except (DomainError, ValueError) as error:
-        sys.stderr.write(f"No se ha creado la cuenta: {error}\n")
-        return EXIT_ERROR
-    except Exception as error:  # noqa: BLE001 - se escribe sin datos y sale con error
-        _write_unexpected("No se ha creado la cuenta", error)
-        return EXIT_ERROR
-    sys.stdout.write(f"Cuenta creada. user_id={user_id}\n")
-    return EXIT_OK
+    failure, run = _COMMANDS[args.command]
+    return _guarded(failure, lambda: run(args))
 
 
 if __name__ == "__main__":

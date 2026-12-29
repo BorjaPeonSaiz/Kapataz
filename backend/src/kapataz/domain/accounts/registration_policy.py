@@ -7,11 +7,11 @@ from kapataz.domain.accounts.email_address import EmailAddress
 
 @dataclass(frozen=True, slots=True)
 class RegistrationPolicy:
-    """Registro abierto o cerrado con lista de emails habilitados.
+    """Registro abierto o cerrado con emails habilitados.
 
     RN-13: mientras queden pendientes legales, el registro está cerrado y solo se registran los
-    emails que habilita el superadministrador (RF-SA-07). En el Bloque 1 la
-    lista llega por configuración; el Bloque 10 la mueve a ``platform_settings``.
+    emails que habilita el superadministrador (RF-SA-07). ``allowlist`` lleva solo los que
+    hacen falta para decidir: al registrarse, el que se pregunta.
     """
 
     is_open: bool = False

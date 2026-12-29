@@ -34,6 +34,16 @@ kapataz-voz (una etiqueta anterior al Bloque 9 no lo tiene):
 - El audio: VOICE_AUDIO_DIR es la misma en kapataz y en kapataz-voz, los dos
   montan ahí el mismo volumen, nadie más lo monta y es un tmpfs.
 
+Y para el operador (ADR-031, K28), si existe kapataz-operator (una etiqueta
+anterior a la superadministración no lo tiene):
+- Solo recibe DATABASE_URL, la de su propio rol, kapataz_operator, y
+  SECOND_FACTOR_KEY, la misma que la api. La contraseña de kapataz_operator no
+  llega a ningún otro servicio, y él no lleva la de kapataz_app.
+  Esto también se exige a una etiqueta anterior, que recibe el .env entero.
+- Solo está en kapataz-internal.
+- Su registro de Docker es «none»: enseña la clave del segundo factor (S10-41).
+- SECOND_FACTOR_KEY no llega a nadie más (S10-36).
+
 Y para la clave de la API de Claude del espacio de trabajo de evaluación
 (KAPATAZ_EVAL_ANTHROPIC_API_KEY, backend/tools/measure_agent.py): ningún
 servicio la recibe, ni vacía. Solo entra con «docker compose run -e
@@ -78,11 +88,15 @@ VOICE_ALLOWED = (
     "VOICE_CPU_THREADS",
     *(key for key, _ in OFFLINE),
 )
-VOICE_NETWORK = "kapataz-internal"
+INTERNAL_NETWORK = "kapataz-internal"
 AUDIO_DIR = "VOICE_AUDIO_DIR"
 VOICE_ROLE_VAR = "KAPATAZ_VOICE_DB_PASSWORD"
 APP_ROLE_VAR = "KAPATAZ_APP_DB_PASSWORD"
-VOICE_URL_PREFIX = "postgresql+asyncpg://kapataz_voice:"
+# kapataz-operator: lo único que recibe.
+OPERATOR = "kapataz-operator"
+OPERATOR_ROLE_VAR = "KAPATAZ_OPERATOR_DB_PASSWORD"
+SECOND_FACTOR = "SECOND_FACTOR_KEY"
+OPERATOR_ALLOWED = ("DATABASE_URL", SECOND_FACTOR)
 # Clave del espacio de trabajo de evaluación: nunca en Compose ni en un .env.
 EVAL_API_KEY = "KAPATAZ_EVAL_ANTHROPIC_API_KEY"
 
@@ -127,33 +141,70 @@ def _audio_volume(service: object, target: str) -> str:
     return ""
 
 
-def _voice_role_problems(services: dict[str, object]) -> list[str]:
-    """kapataz-voz con su rol, kapataz_voice, y la contraseña de ese rol solo en él y en la base."""
+def _role_problems(
+    services: dict[str, object], service: str, role: str, password_var: str
+) -> list[str]:
+    """``service`` con su propio rol, y la contraseña de ese rol solo en él y en la base."""
     db = _environment(services.get(DB))
-    password = db.get(VOICE_ROLE_VAR, "")
+    password = db.get(password_var, "")
     app_password = db.get(APP_ROLE_VAR, "")
-    url = _environment(services[VOICE]).get("DATABASE_URL", "")
+    url = _environment(services[service]).get("DATABASE_URL", "")
     found: list[str] = []
     if not password:
-        found.append(f"{DB}: {VOICE_ROLE_VAR} vacía o ausente")
-    elif not url.startswith(VOICE_URL_PREFIX + password + OWNER_URL_HOST):
-        found.append(f"{VOICE}: DATABASE_URL no es la del rol kapataz_voice (S9-01)")
+        found.append(f"{DB}: {password_var} vacía o ausente")
+    elif not url.startswith(f"postgresql+asyncpg://{role}:{password}{OWNER_URL_HOST}"):
+        found.append(f"{service}: DATABASE_URL no es la del rol {role}")
     if "kapataz_app" in url.lower() or (app_password and app_password in url):
-        found.append(f"{VOICE}: DATABASE_URL lleva credenciales de kapataz_app (S9-01)")
+        found.append(f"{service}: DATABASE_URL lleva credenciales de kapataz_app")
     for name in sorted(services):
-        if name in (DB, VOICE):
+        if name in (DB, service):
             continue
         for key, value in sorted(_environment(services[name]).items()):
-            if (key == VOICE_ROLE_VAR and value != "") or (password and password in value):
-                found.append(f"{name}: {key} lleva la contraseña de kapataz_voice")
+            if (key == password_var and value != "") or (password and password in value):
+                found.append(f"{name}: {key} lleva la contraseña de {role}")
     return found
+
+
+def _network_problems(services: dict[str, object], name: str) -> list[str]:
+    """``name`` solo en la red interna, que no sale a internet."""
+    service = services[name]
+    networks = service.get("networks") if isinstance(service, dict) else None
+    if isinstance(networks, dict) and set(networks) == {INTERNAL_NETWORK}:
+        return []
+    return [f"{name}: solo puede estar en {INTERNAL_NETWORK} (sin salida a internet)"]
+
+
+def _operator_problems(services: dict[str, object]) -> list[str]:
+    """kapataz-operator con su rol y la clave del segundo factor, que solo comparte con la api."""
+    if OPERATOR not in services:
+        # Una vuelta atrás: ese docker-compose.yml no la vacía, y el rol sigue en la base.
+        return [
+            f"{name}: recibe {OPERATOR_ROLE_VAR}; quítala del .env antes de volver a esta etiqueta"
+            for name in sorted(services)
+            if name != DB and _environment(services[name]).get(OPERATOR_ROLE_VAR, "")
+        ]
+    found = _role_problems(services, OPERATOR, "kapataz_operator", OPERATOR_ROLE_VAR)
+    operator = _environment(services[OPERATOR])
+    for key in sorted(operator):
+        if key not in OPERATOR_ALLOWED:
+            found.append(f"{OPERATOR}: recibe {key} y solo administra la plataforma (K28)")
+    if operator.get(SECOND_FACTOR, "") != _environment(services.get(API)).get(SECOND_FACTOR, ""):
+        found.append(f"{API} y {OPERATOR}: {SECOND_FACTOR} tiene que ser la misma en los dos")
+    service = services[OPERATOR]
+    logging = service.get("logging") if isinstance(service, dict) else None
+    if not isinstance(logging, dict) or logging.get("driver") != "none":
+        found.append(f"{OPERATOR}: logging.driver tiene que ser none (S10-41)")
+    for name in sorted(services):
+        if name not in (API, OPERATOR) and _environment(services[name]).get(SECOND_FACTOR, ""):
+            found.append(f"{name}: recibe {SECOND_FACTOR} y no la usa (S10-36)")
+    return found + _network_problems(services, OPERATOR)
 
 
 def _voice_problems(config: dict[str, object], services: dict[str, object]) -> list[str]:
     """kapataz-voz sin secretos ni salida, y el audio en un tmpfs que solo comparte con la api."""
     if VOICE not in services:
         return []
-    found = _voice_role_problems(services)
+    found = _role_problems(services, VOICE, "kapataz_voice", VOICE_ROLE_VAR)
     voice = _environment(services[VOICE])
     for key in sorted(voice):
         if key not in VOICE_ALLOWED:
@@ -163,10 +214,7 @@ def _voice_problems(config: dict[str, object], services: dict[str, object]) -> l
             found.append(f"{VOICE}: {key} debe valer {expected} (Whisper sin red)")
     if voice.get("VOICE_BACKEND") != "whisper":
         found.append(f"{VOICE}: VOICE_BACKEND debe valer whisper")
-    service = services[VOICE]
-    networks = service.get("networks") if isinstance(service, dict) else None
-    if not isinstance(networks, dict) or set(networks) != {VOICE_NETWORK}:
-        found.append(f"{VOICE}: solo puede estar en {VOICE_NETWORK} (sin salida a internet)")
+    found += _network_problems(services, VOICE)
 
     directory = voice.get(AUDIO_DIR, "")
     if not directory or _environment(services.get(API)).get(AUDIO_DIR) != directory:
@@ -228,6 +276,7 @@ def problems(config: dict[str, object]) -> list[str]:
 
     found += _embedding_problems(services)
     found += _voice_problems(config, services)
+    found += _operator_problems(services)
     found += _eval_key_problems(services)
 
     if MIGRATE not in services:

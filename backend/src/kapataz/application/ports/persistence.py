@@ -15,6 +15,7 @@ from kapataz.application.ports.email import AccountEmailQueue
 from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.invoice_book import InvoiceBookReader
 from kapataz.application.ports.pending_actions import PendingActionRepository
+from kapataz.application.ports.platform import PlatformRepository
 from kapataz.application.ports.receivables import Receivables
 from kapataz.application.ports.repositories import (
     BillingChainRepository,
@@ -102,13 +103,6 @@ class AccountRepository(Protocol):
 
     async def save_second_factor(self, user_id: UserId, factor: SecondFactor | None) -> None:
         """Requiere el usuario bloqueado. ``None`` lo quita."""
-        ...
-
-    async def remove_second_factor_as_operator(self, user_id: UserId) -> bool:
-        """Lo quita, anula las entradas a medias y lo apunta en ``platform_audit_events`` (K6).
-
-        ``False``, sin apuntar nada, si no lo tenía activo.
-        """
         ...
 
     async def add_login_challenge(self, challenge: LoginChallenge, token_hash: str) -> None: ...
@@ -231,6 +225,11 @@ class UnitOfWork(Protocol):
     @property
     def account_emails(self) -> AccountEmailQueue:
         """Encola un email de la cuenta en esta transacción (F-03, ADR-026)."""
+        ...
+
+    @property
+    def platform(self) -> PlatformRepository:
+        """Los ajustes de la plataforma y su superadministrador (ADR-031). Son globales."""
         ...
 
     @property

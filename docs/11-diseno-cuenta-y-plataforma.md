@@ -143,7 +143,7 @@ Tras cualquier cambio de contraseña sale un email que lo avisa, sin enlaces de 
 - **Al activarlo**, 10 códigos de recuperación, una sola vez, con «Copiar» y «Descargar». No se puede seguir sin marcar «Los he guardado».
 - **Al entrar**, tras la contraseña, una segunda pantalla pide el código (`autocomplete="one-time-code"`, `inputmode="numeric"`), con «Usar un código de recuperación». Tras usar uno, un aviso dice cuántos quedan.
 - **Desactivarlo o pedir códigos nuevos** exige la contraseña y un código.
-- **Sin móvil y sin códigos** no hay salida desde la app: la pantalla lo dice y da el email de soporte (K6). Aún no hay email de soporte: por ahora dice «Escríbenos» (`docs/pendientes.md`).
+- **Sin móvil y sin códigos** no hay salida desde la app: la pantalla lo dice y da el email de soporte (K6). La dirección se pone en `/plataforma` (§12, «Soporte»); hasta entonces dice solo «Escríbenos».
 - En la app se llama «Verificación en dos pasos». Activarlo, quitarlo y pedir códigos nuevos sale en un email.
 
 ### 5.5 Sesiones abiertas
@@ -276,6 +276,8 @@ Cuatro pasos, con el progreso en texto («Paso 2 de 4»). Meta: menos de 5 minut
 
 Página propia, sobria y pensada para el escritorio, aunque se puede usar en el móvil. Sin enlaces desde la app ni hacia ella, con `noindex`.
 
+**El servidor está hecho** (fase 5, 28/12/2026): API en `docs/api/openapi-plataforma.json`, y mientras no hay pantallas, `kapataz-admin` (`docs/operacion/despliegue.md` §4.5 a §4.8). El estado de la suscripción y «Comprobar con Stripe» esperan a los pagos (fases 10 y 11).
+
 **Acceso:** email, contraseña y código en un solo formulario. Si algo falla: «No se ha podido entrar.», sin decir qué. La sesión dura 8 horas como mucho y se cierra tras 30 minutos sin uso (K8).
 
 | Pantalla | Contenido |
@@ -285,13 +287,17 @@ Página propia, sobria y pensada para el escritorio, aunque se puede usar en el 
 | IA | Modelo y `effort` por ruta, límite por defecto y tope global |
 | Plazos | Días de gracia y de solo lectura, que no bajan de 7 (ADR-039) |
 | Registro | Abierto o cerrado, y la lista de emails habilitados |
+| Soporte | Dirección de correo de soporte (RF-SA-08) |
 | Cambios | Fecha, autor, qué, valor anterior y valor nuevo. Solo lectura |
 
 - **Nunca** aparecen nombres de clientes, facturas, documentos ni el nombre fiscal del profesional (RF-SA-05). El email es el dato del suscriptor.
 - Todo cambio pasa por una hoja «Antes / Después» que dice a cuántas cuentas afecta.
-- **Abrir el registro y cambiar el modelo** piden otra vez el código (K22). Abrir el registro enseña además la lista de pendientes legales (§1.5 del plan) y exige marcar que están cerrados (RN-13).
+- **Abrir el registro, cambiar el modelo y subir un límite de IA** (el de una cuenta o el de la plataforma; Borja, 29/12/2026) piden otra vez el código (K22). Bajar un límite, no. Abrir el registro enseña además la lista de pendientes legales (§1.5 del plan) y exige marcar que están cerrados (RN-13).
 - Cambiar el modelo recuerda que hay que repetir la evaluación (ADR-031). Un modelo fuera de la lista permitida no se puede elegir.
 - **Aviso de un Opus nuevo** (Borja, 28/12/2026; ADR-005). El servidor lo comprueba una vez al día y la zona avisa en «Resumen» y en «IA», con enlaces a los precios y a las condiciones de datos de ese modelo. «Activar» abre la hoja «Antes / Después», donde el superadministrador escribe sus precios y marca que ha mirado la retención y los cambios, y pide el código (K22). Ese paso es el que lo añade a la lista permitida, que no se llena sola: hasta entonces, el servidor lo rechaza. «Volver al anterior» hace lo contrario. Nunca cambia solo.
+- **Dirección de soporte** (Borja, 28/12/2026; RF-SA-08). Empieza vacía. Con dirección, cada «Escríbenos» de la app pasa a ser un enlace de correo y los emails la llevan escrita; también se ve sin haber entrado, porque quien pierde el móvil y los códigos la necesita ahí (K6). Vacía, los textos se quedan como están, y «Resumen» y la hoja de abrir el registro avisan de que falta. Además:
+  - cambiarla pide otra vez el código, como en K22: quien la cambiara recibiría los correos de los clientes que no pueden entrar;
+  - «Cambios» guarda la dirección anterior y la nueva (RF-SA-06). Es un contacto público de la plataforma y no el dato de un cliente, así que es la única excepción a «nunca se escribe en ella un email» de ADR-039.
 - Los plazos nuevos valen para las cuentas que entren después en ese estado, no para las que ya están (K23).
 
 ## 13. Estados, accesibilidad y criterios de aceptación
@@ -352,7 +358,7 @@ K26 y K27 esperan además al asesor fiscal, antes de emitir la primera factura r
 | K19 | El primer arranque se puede dejar para luego | Obligatorio hasta tener nombre, NIF y domicilio | 12 |
 | K20 | «Gestionar suscripciones» (RF-SA-04) es ver el estado, comprobarlo con Stripe y dar cortesías; cobros, devoluciones y cancelaciones a mano, en el panel de Stripe | Hacerlo todo desde Kapataz | 6 y 11 |
 | K21 | El usuario puede borrar una conversación del chat; hoy solo caducan a los 90 días | Solo listarlas | 15 |
-| K22 | Abrir el registro y cambiar el modelo piden otra vez el código del segundo factor | Solo la confirmación «Antes / Después» | 6 |
+| K22 | Abrir el registro y cambiar el modelo piden otra vez el código del segundo factor. Desde el 28/12/2026, también cambiar el soporte, y desde el 29/12/2026, subir un límite de IA (Borja) | Solo la confirmación «Antes / Después» | 6 |
 | K23 | Cambiar los plazos no afecta a las cuentas que ya están en gracia o en solo lectura, y ninguno baja de 7 días | Aplicarlos a todas | 6 |
 | K24 | Una cuenta que nunca llega a pagar se puede cerrar, y se borra sola a los 30 días | Conservarla sin límite | 10 |
 | K25 | RN-F-02 dice que ningún camino del código permite borrar una factura emitida, y borrar la cuenta entera es uno. Se le añade la excepción | Dejar el texto, con la contradicción | 8 |

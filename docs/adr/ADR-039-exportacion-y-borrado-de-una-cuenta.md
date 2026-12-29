@@ -96,7 +96,7 @@ La superadministración no tiene ningún botón para borrar una cuenta.
 ### Qué queda después (D3)
 
 - `audit_events` se borra con la cuenta.
-- En `platform_audit_events` queda que se borró una cuenta, cuándo y por qué motivo (cierre pedido o fin de la solo lectura), con su identificador y sin datos personales. Con la cuenta borrada, ese identificador solo sirve para repetir el borrado si se restaura una copia anterior (ADR-038). Vaciar una demostración no se anota ahí: no es un cambio de la plataforma. Como esa tabla es solo de inserción, **nunca se escribe en ella un email**: habilitar uno anota el identificador de su fila.
+- En `platform_audit_events` queda que se borró una cuenta, cuándo y por qué motivo (cierre pedido o fin de la solo lectura), con su identificador y sin datos personales. Con la cuenta borrada, ese identificador solo sirve para repetir el borrado si se restaura una copia anterior (ADR-038). Vaciar una demostración no se anota ahí: no es un cambio de la plataforma. Como esa tabla es solo de inserción, **nunca se escribe en ella un email**: habilitar uno anota el identificador de su fila. Única excepción (Borja, 28/12/2026): la dirección de soporte (RF-SA-08), que es un contacto público de la plataforma y no el dato de un cliente.
 - Las copias de seguridad conservan lo borrado hasta que caducan: 14 días la base de datos y 21 los ficheros. La política de privacidad lo dice.
 - Lo que la pasarela guarda de los cobros lo conserva ella, como responsable de esa parte (ADR-016).
 

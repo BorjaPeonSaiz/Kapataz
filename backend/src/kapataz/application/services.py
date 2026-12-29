@@ -80,6 +80,13 @@ from kapataz.application.use_cases.pending_actions.discard_pending_action import
     DiscardPendingAction,
 )
 from kapataz.application.use_cases.pending_actions.get_pending_action import GetPendingAction
+from kapataz.application.use_cases.platform.access import (
+    AuthenticatePlatformSession,
+    ClosePlatformSession,
+    OpenPlatformSession,
+)
+from kapataz.application.use_cases.platform.administer_from_zone import AdministerFromZone
+from kapataz.application.use_cases.platform.overview import ViewPlatform
 from kapataz.application.use_cases.prices.propose_quote_lines import ProposeQuoteLines
 from kapataz.application.use_cases.professional.get_professional import GetProfessional
 from kapataz.application.use_cases.professional.save_professional import SaveProfessional
@@ -113,8 +120,20 @@ from kapataz.domain.clock import Clock
 
 
 @dataclass(frozen=True, slots=True)
+class PlatformServices:
+    """La zona de superadministración (ADR-031). Van aparte: solo los usa su aplicación."""
+
+    open_session: OpenPlatformSession
+    authenticate_session: AuthenticatePlatformSession
+    close_session: ClosePlatformSession
+    administer: AdministerFromZone
+    view: ViewPlatform
+
+
+@dataclass(frozen=True, slots=True)
 class AppServices:
     clock: Clock
+    platform: PlatformServices
     register_account: RegisterAccount
     verify_email: VerifyEmail
     request_password_reset: RequestPasswordReset

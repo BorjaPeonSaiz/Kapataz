@@ -9,7 +9,6 @@ from kapataz.application.ports.security import PasswordHasher
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import EMAIL_VERIFICATION_TTL, EmailVerification
 from kapataz.domain.accounts.password_policy import check_password_policy
-from kapataz.domain.accounts.registration_policy import RegistrationPolicy
 from kapataz.domain.accounts.throttling import ThrottleScope
 from kapataz.domain.clock import Clock
 
@@ -28,18 +27,16 @@ class RegisterAccount:
         hasher: PasswordHasher,
         throttle: AuthThrottle,
         clock: Clock,
-        policy: RegistrationPolicy,
     ) -> None:
         self._uow_factory = uow_factory
         self._hasher = hasher
         self._throttle = throttle
         self._clock = clock
-        self._policy = policy
 
-    @property
-    def is_open(self) -> bool:
-        """Lo que dice la página de registro (RN-13)."""
-        return self._policy.is_open
+    async def is_open(self) -> bool:
+        """Lo que dice la página de registro (RN-13). Lo cambia el superadministrador."""
+        async with self._uow_factory() as uow:
+            return (await uow.platform.settings()).registration_open
 
     async def execute(self, raw_email: str, password: str, *, ip: str) -> None:
         email = EmailAddress.parse(raw_email)
@@ -52,9 +49,10 @@ class RegisterAccount:
 
         async with self._uow_factory() as uow:
             existing = await uow.accounts.get_user_by_email(email)
+            policy = await uow.platform.registration_policy(email)
             send = (
                 within_quota
-                and self._policy.allows(email)
+                and policy.allows(email)
                 and (existing is None or not existing.is_verified)
             )
             verification = EmailVerification(

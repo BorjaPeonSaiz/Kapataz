@@ -43,7 +43,7 @@ from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequen
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID
 
 from kapataz.application.errors import QuoteIdentityImmutableError, SentQuoteVersionImmutableError
@@ -71,6 +71,7 @@ from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.invoice_book import InvoiceBookEntry, InvoiceBookReader
 from kapataz.application.ports.pending_actions import PendingActionRepository
 from kapataz.application.ports.persistence import AccountRepository
+from kapataz.application.ports.platform import AllowedEmail, PlatformChange, PlatformRepository
 from kapataz.application.ports.purchase_queries import (
     PurchaseLineMatch,
     PurchaseQueries,
@@ -126,8 +127,8 @@ from kapataz.domain.accounts.model import (
     UserId,
 )
 from kapataz.domain.accounts.second_factor import LoginChallenge, SecondFactor
-from kapataz.domain.accounts.throttling import CODE_SCOPES, Attempts, ThrottleKey
-from kapataz.domain.ai_usage.model import TokenCount
+from kapataz.domain.accounts.throttling import KEPT_ON_RECOVERY, Attempts, ThrottleKey
+from kapataz.domain.ai_usage.model import AiLimits, TokenCount
 from kapataz.domain.assistant.ids import ConversationId, PendingActionId
 from kapataz.domain.assistant.pending_action import PendingAction, PendingActionStatus
 from kapataz.domain.audit.model import AuditEvent, AuditEventId
@@ -185,6 +186,8 @@ from kapataz.domain.documents.source_document import (
     SourceDocument,
 )
 from kapataz.domain.errors import DataModifiedError
+from kapataz.domain.platform.admin import PlatformAdmin, PlatformAdminId, PlatformSession
+from kapataz.domain.platform.settings import PlatformSettings
 from kapataz.domain.purchases.confirmation import PURCHASE_KINDS
 from kapataz.domain.purchases.errors import DuplicateSupplierTaxIdError
 from kapataz.domain.purchases.ids import SupplierId
@@ -197,6 +200,7 @@ from kapataz.domain.speech.ids import TranscriptionId
 from kapataz.domain.speech.transcription import Transcription, TranscriptionFailure
 from tests.fakes.billing_queries import ScriptedBillingQueries
 from tests.fakes.conversation_retention import ScriptedConversationRetention
+from tests.fakes.memory_platform import MemoryPlatform, memory_limits
 
 type CounterKey = tuple[TenantId, str, int]
 
@@ -211,8 +215,17 @@ class MemoryState:
     password_resets: dict[UUID, tuple[PasswordReset, str | None]] = field(default_factory=dict)
     second_factors: dict[UserId, SecondFactor] = field(default_factory=dict)
     login_challenges: dict[UUID, tuple[LoginChallenge, str]] = field(default_factory=dict)
-    # Lo que apunta la función del operador (platform_audit_events): (acción, usuario).
-    platform_audit: dict[int, tuple[str, UserId]] = field(default_factory=dict)
+    # La plataforma (0036). Aquí el registro empieza abierto; en la app, cerrado (RN-13).
+    platform_settings: dict[int, PlatformSettings] = field(
+        default_factory=lambda: {1: PlatformSettings(registration_open=True)}
+    )
+    allowed_emails: dict[UUID, AllowedEmail] = field(default_factory=dict)
+    platform_admins: dict[PlatformAdminId, PlatformAdmin] = field(default_factory=dict)
+    # Por el resumen de su token.
+    platform_sessions: dict[str, PlatformSession] = field(default_factory=dict)
+    platform_changes: dict[int, PlatformChange] = field(default_factory=dict)
+    # El límite propio de una cuenta (tenants.ai_token_limit).
+    token_limits: dict[TenantId, int] = field(default_factory=dict)
     auth_throttles: dict[ThrottleKey, tuple[Attempts, datetime]] = field(default_factory=dict)
     # Emails de la cuenta encolados, en orden: (tipo, petición).
     queued_emails: dict[int, tuple[AccountEmailKind, UUID]] = field(default_factory=dict)
@@ -346,7 +359,7 @@ class MemoryAccounts:
                 if tenant.parent_tenant_id is None or tenant.parent_tenant_id != self._uow.tenant_id
                 else self._s.tenants.get(tenant.parent_tenant_id)
             )
-            if parent is None or parent.kind is not TenantKind.STANDARD:
+            if parent is None or parent.kind is TenantKind.DEMO:
                 msg = "La cuenta padre no existe, no es la fijada o no es normal (KZF14)."
                 raise PermissionError(msg)
             if any(t.parent_tenant_id == parent.id for t in self._s.tenants.values()):
@@ -402,15 +415,6 @@ class MemoryAccounts:
             self._s.second_factors.pop(user_id, None)
         else:
             self._s.second_factors[user_id] = factor
-
-    async def remove_second_factor_as_operator(self, user_id: UserId) -> bool:
-        factor = self._s.second_factors.get(user_id)
-        if factor is None or not factor.is_active:
-            return False
-        del self._s.second_factors[user_id]
-        await self.delete_login_challenges(user_id)
-        self._s.platform_audit[len(self._s.platform_audit)] = ("second_factor_removed", user_id)
-        return True
 
     async def add_login_challenge(self, challenge: LoginChallenge, token_hash: str) -> None:
         self._s.login_challenges[challenge.id] = (challenge, token_hash)
@@ -567,7 +571,7 @@ class MemoryAuthThrottles:
         for key in [
             k
             for k in self._s.auth_throttles
-            if k.email_hash == email_hash and k.scope not in CODE_SCOPES
+            if k.email_hash == email_hash and k.scope not in KEPT_ON_RECOVERY
         ]:
             del self._s.auth_throttles[key]
 
@@ -1203,6 +1207,9 @@ class MemoryIndexingQueue(_Scoped):
 
 
 class MemoryAiUsage(_Scoped):
+    async def limits(self) -> AiLimits:
+        return memory_limits(self._s, self._tenant)
+
     async def lock_account(self) -> None:
         self._uow.lock_log.append(f"ai_usage:{self._tenant}")
 
@@ -1995,6 +2002,7 @@ class MemoryUnitOfWork:
         self._accounts = MemoryAccounts(self._working, self)
         self._auth_throttles = MemoryAuthThrottles(self._working)
         self._account_emails = MemoryAccountEmails(self._working)
+        self._platform = MemoryPlatform(self._working)
         self._professional = MemoryProfessional(self._working, self)
         self._customers = MemoryCustomers(self._working, self)
         self._catalog = MemoryCatalog(self._working, self)
@@ -2030,6 +2038,10 @@ class MemoryUnitOfWork:
     @property
     def account_emails(self) -> AccountEmailQueue:
         return self._account_emails
+
+    @property
+    def platform(self) -> PlatformRepository:
+        return self._platform
 
     @property
     def professional(self) -> ProfessionalRepository:
@@ -2149,6 +2161,10 @@ class MemoryUnitOfWorkFactory:
         self.lock_log: list[str] = []
         self.billing_queries = ScriptedBillingQueries()
         self.conversation_retention = ScriptedConversationRetention()
+
+    def set_platform(self, **changes: Any) -> None:
+        """Cambia ajustes de la plataforma sin pasar por la zona ni dejar registro."""
+        self.state.platform_settings[1] = replace(self.state.platform_settings[1], **changes)
 
     @asynccontextmanager
     async def __call__(self) -> AsyncIterator[PurchaseUnitOfWork]:

@@ -6,6 +6,8 @@ from pathlib import Path, PurePosixPath
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
+from kapataz.api.errors import SPA_ROUTE
+
 DEFAULT_STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
 # Vite pone en assets/ los ficheros con hash en el nombre: nunca cambian.
@@ -32,7 +34,7 @@ def install_spa(app: FastAPI, static_dir: Path, *, reserved_paths: frozenset[str
     """Ruta comodín final. Si no hay build, todo responde 404 sin romper la API."""
     root = static_dir.resolve()
 
-    @app.api_route("/{full_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+    @app.api_route(SPA_ROUTE, methods=["GET", "HEAD"], include_in_schema=False)
     def spa(full_path: str) -> FileResponse:
         path = PurePosixPath(full_path)
         if full_path in reserved_paths or (path.parts and path.parts[0] == "api"):

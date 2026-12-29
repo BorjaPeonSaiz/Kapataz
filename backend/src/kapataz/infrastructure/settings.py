@@ -6,14 +6,12 @@ sin acordarlo. Plantilla en ``backend/.env.example``.
 """
 
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Literal, Self
 from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from kapataz.domain.accounts.email_address import EmailAddress
-from kapataz.domain.accounts.registration_policy import RegistrationPolicy
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.errors import DomainError
 from kapataz.infrastructure.embeddings.pinning import load_pinned_models
@@ -95,6 +93,38 @@ class VoiceWorkerSettings(BaseSettings):
         return self
 
 
+def _long_second_factor_key(value: SecretStr) -> SecretStr:
+    if len(value.get_secret_value().encode()) < MIN_SECOND_FACTOR_KEY_BYTES:
+        msg = f"SECOND_FACTOR_KEY debe tener al menos {MIN_SECOND_FACTOR_KEY_BYTES} bytes."
+        raise ValueError(msg)
+    return value
+
+
+class OperatorSettings(BaseSettings):
+    """Lo único que necesita ``kapataz-operator`` (K28, ADR-031).
+
+    La base de datos con el rol ``kapataz_operator`` y la clave con la que la api
+    leerá el segundo factor del superadministrador. Compose no le da el ``.env``.
+    """
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        env_ignore_empty=True,
+        extra="ignore",
+        case_sensitive=False,
+        hide_input_in_errors=True,
+    )
+
+    database_url: str
+    second_factor_key: SecretStr
+
+    @field_validator("second_factor_key")
+    @classmethod
+    def _second_factor_key_is_long(cls, value: SecretStr) -> SecretStr:
+        return _long_second_factor_key(value)
+
+
 class Settings(VoiceWorkerSettings):
     """La configuración de la api, del worker y de las herramientas de operador."""
 
@@ -107,7 +137,8 @@ class Settings(VoiceWorkerSettings):
     pending_action_secret: SecretStr | None = None
     # Cifra el secreto del segundo factor (K5, ADR-025). Propia, y con copia fuera del
     # servidor (ADR-038): si se pierde, nadie con segundo factor puede entrar con su app ni
-    # con sus códigos. Obligatoria en producción; en local, sin ella, sale de SECRET_KEY.
+    # con sus códigos. En producción, obligatoria en la api, que es quien la usa
+    # (bootstrap, S10-36); en local, sin ella, sale de SECRET_KEY.
     second_factor_key: SecretStr | None = None
     public_base_url: str = "http://localhost:8000"
     # Motor del chat: «fake» (FakeLlm, sin red, ADR-008) o «claude» (ClaudeLlm, Bloque 6),
@@ -116,16 +147,6 @@ class Settings(VoiceWorkerSettings):
     # La usa el worker para la ingesta (Bloque 4, ClaudeStructuredLlm) y la api para el
     # chat con LLM_BACKEND=claude. Sin ella no se llama a ninguna IA. Nunca se registra.
     anthropic_api_key: SecretStr | None = None
-    # Límite mensual de uso de IA de cada cuenta, en tokens (ADR-028, RF-UC-01). Provisional:
-    # ADR-028 deja la unidad y los valores para el Bloque 6, y el Bloque 10 los pasa a
-    # platform_settings para que los fije el superadministrador (RF-SA-03).
-    ai_monthly_token_limit: int = Field(default=2_000_000, gt=0)
-    # Tope global de toda la plataforma en el mes, en la misma unidad (tokens de entrada
-    # equivalentes, ADR-028). 25 millones, unos 100 $ al precio de entrada de
-    # claude-opus-5-6: provisional aprobado por Borja (08/12/2026) hasta que pase a
-    # platform_settings en el Bloque 10, con el de cada cuenta (RF-SA-03).
-    ai_global_monthly_token_limit: int = Field(default=25_000_000, gt=0)
-    registration_open: bool = False
     # RN-13, ADR-012: emitir facturas fuera de la demostración. A verdadero, la app no arranca
     # mientras no haya envío a la AEAT (Bloque 12, bootstrap).
     real_invoicing_enabled: bool = False
@@ -134,7 +155,6 @@ class Settings(VoiceWorkerSettings):
     system_producer_name: str = Field(default="KodigoLab", min_length=1, max_length=120)
     system_producer_tax_id: TaxId | None = None
     installation_number: str = Field(default="1", min_length=1, max_length=100)
-    registration_allowlist: Annotated[tuple[EmailAddress, ...], NoDecode] = ()
     email_backend: Literal["fake", "smtp"] = "fake"
     smtp_host: str | None = None
     smtp_port: int = Field(default=587, ge=1, le=65535)
@@ -169,13 +189,6 @@ class Settings(VoiceWorkerSettings):
         if not value.anchor:
             msg = "EMBEDDINGS_MODEL_DIR debe ser una ruta absoluta."
             raise ValueError(msg)
-        return value
-
-    @field_validator("registration_allowlist", mode="before")
-    @classmethod
-    def _parse_allowlist(cls, value: object) -> object:
-        if isinstance(value, str):
-            return tuple(EmailAddress.parse(item) for item in value.split(",") if item.strip())
         return value
 
     @field_validator("system_producer_tax_id", mode="before")
@@ -213,12 +226,7 @@ class Settings(VoiceWorkerSettings):
     @field_validator("second_factor_key")
     @classmethod
     def _second_factor_key_is_long(cls, value: SecretStr | None) -> SecretStr | None:
-        if value is not None:
-            size = len(value.get_secret_value().encode())
-            if size < MIN_SECOND_FACTOR_KEY_BYTES:
-                msg = f"SECOND_FACTOR_KEY debe tener al menos {MIN_SECOND_FACTOR_KEY_BYTES} bytes."
-                raise ValueError(msg)
-        return value
+        return None if value is None else _long_second_factor_key(value)
 
     @field_validator("public_base_url")
     @classmethod
@@ -249,9 +257,6 @@ class Settings(VoiceWorkerSettings):
             if self.pending_action_secret is None:
                 msg = "En producción PENDING_ACTION_SECRET es obligatorio (ADR-018)."
                 raise ValueError(msg)
-            if self.second_factor_key is None:
-                msg = "En producción SECOND_FACTOR_KEY es obligatoria (ADR-025)."
-                raise ValueError(msg)
         if (
             self.pending_action_secret is not None
             and self.pending_action_secret.get_secret_value() == self.secret_key.get_secret_value()
@@ -277,9 +282,3 @@ class Settings(VoiceWorkerSettings):
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"
-
-    @property
-    def registration_policy(self) -> RegistrationPolicy:
-        return RegistrationPolicy(
-            is_open=self.registration_open, allowlist=frozenset(self.registration_allowlist)
-        )

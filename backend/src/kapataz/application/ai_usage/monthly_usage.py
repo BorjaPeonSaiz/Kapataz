@@ -60,9 +60,10 @@ class MonthlyUsageReader:
         pending_since = now - self._policy.pending_ttl
         async with self._uow_factory() as uow:
             group = await usage_group(uow, tenant_id)
+            limits = await self._policy.limits(uow, group)
             totals = await group_totals(uow, group, start, pending_since=pending_since)
-        consumed = totals.consumed.weighted(self._policy.weights)
-        limit = self._policy.limit
+        consumed = totals.consumed.weighted(limits.weights)
+        limit = limits.account
         return UsageStatus(
             percent_used=limit.percent_used(consumed),
             near_limit=limit.near(consumed),

@@ -6,7 +6,7 @@ from sqlalchemy import ColumnElement, and_, delete, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from kapataz.domain.accounts.throttling import CODE_SCOPES, Attempts, ThrottleKey
+from kapataz.domain.accounts.throttling import KEPT_ON_RECOVERY, Attempts, ThrottleKey
 from kapataz.infrastructure.persistence.tables import AuthThrottleRow
 
 
@@ -48,7 +48,7 @@ class SqlAuthThrottleRepository:
         await self._session.execute(
             delete(AuthThrottleRow).where(
                 AuthThrottleRow.email_hash == email_hash,
-                AuthThrottleRow.scope.not_in([scope.value for scope in CODE_SCOPES]),
+                AuthThrottleRow.scope.not_in([scope.value for scope in KEPT_ON_RECOVERY]),
             )
         )
 

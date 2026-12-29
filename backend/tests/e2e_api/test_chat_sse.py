@@ -19,7 +19,7 @@ from kapataz.api.sse import (
 )
 from kapataz.application.agent.events import TurnStarted
 from kapataz.application.agent.tool_specs import tool_definitions
-from kapataz.application.ai_usage.metering import AiUsageMeter
+from kapataz.application.ai_usage.metering import AiUsageMeter, AiUsagePolicy
 from kapataz.application.ai_usage.monthly_usage import MonthlyUsageReader
 from kapataz.application.ports.ai_usage import AiUsageEntry, AiUsageStatus
 from kapataz.application.ports.billing_queries import (
@@ -37,7 +37,6 @@ from kapataz.application.ports.structured_llm import (
     LlmLimitReachedError,
     LlmRoute,
 )
-from kapataz.bootstrap import build_ai_usage_policy
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.ai_usage.model import TokenCount
 from kapataz.domain.assistant.ids import AgentRunId, ConversationId
@@ -52,7 +51,7 @@ from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
 from tests.billing_support import add_customer
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.fakes.recording import RecordingLlm
-from tests.support import START, harness, make_settings, parse_sse
+from tests.support import START, harness, parse_sse
 
 if TYPE_CHECKING:
     from pydantic import BaseModel
@@ -437,8 +436,8 @@ def test_sin_consultas_las_fuentes_van_vacias():
 @pytest.mark.req("RF-UC-01")
 @pytest.mark.req("RF-UC-02")
 def test_el_uso_del_mes_llega_en_cada_turno_con_el_aviso_al_80():
-    settings = make_settings(ai_monthly_token_limit=1_000)
-    with harness(settings, llm=RecordingLlm(script=[FakeReply(text="Hola.")] * 2)) as h:
+    with harness(llm=RecordingLlm(script=[FakeReply(text="Hola.")] * 2)) as h:
+        h.memory_uow.set_platform(account_token_limit=1_000)
         tenant_id, _ = _logged_in_ids(h)
         first = _events(h.post("/api/chat", {"message": "hola"}))
         asyncio.run(_consume(h, tenant_id, input_tokens=830))
@@ -534,21 +533,21 @@ def test_el_tope_global_llega_como_no_disponible_y_sin_fecha_de_renovacion():
 @pytest.mark.req("RNF-08")
 def test_con_el_tope_global_alcanzado_el_chat_no_llama_al_modelo_y_dice_no_disponible():
     llm = RecordingLlm(script=[FakeReply(text="Hola.")])
-    settings = make_settings(ai_global_monthly_token_limit=1_000)
     factory = MemoryUnitOfWorkFactory()
+    factory.set_platform(global_token_limit=1_000)
     # El chat contado como con Claude (``build_chat_binder``), con el doble del modelo.
     meter = AiUsageMeter(
         factory,
         FrozenClock(START),
-        build_ai_usage_policy(settings),
+        AiUsagePolicy(),
         StaticAiSettings({LlmRoute.CHAT: AiRouteSettings(model="fake-llm", effort=Effort.LOW)}),
     )
-    with harness(settings, llm=llm, uow_factory=factory, llm_binder=meter) as h:
+    with harness(llm=llm, uow_factory=factory, llm_binder=meter) as h:
         tenant_id, _ = _logged_in_ids(h)
         # Lo gasta otra cuenta: la de la sesión no ha consumido nada.
         asyncio.run(_consume(h, TenantId(uuid4()), input_tokens=1_000))
         events = _events(h.post("/api/chat", {"message": "hola"}))
-        reader = MonthlyUsageReader(h.uow_factory, h.clock, build_ai_usage_policy(settings))
+        reader = MonthlyUsageReader(h.uow_factory, h.clock, AiUsagePolicy())
         status = asyncio.run(reader.status(tenant_id))
 
     assert llm.received == []

@@ -350,6 +350,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | RF-SA-05 | El superadministrador no puede leer los datos de negocio de las cuentas: solo ve metadatos y agregados. |
 | RF-SA-06 | Todo cambio hecho en esta zona queda registrado con fecha y valores anterior y nuevo. |
 | RF-SA-07 | El superadministrador abre y cierra el registro. Con el registro cerrado, puede habilitar un email concreto para que se registre y pague, para las pruebas de pago (RN-13). |
+| RF-SA-08 | El superadministrador fija la dirección de correo de soporte. La app y sus emails la muestran donde piden al cliente que escriba. |
 
 ### 3.2 Reglas de negocio
 
@@ -412,7 +413,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | Término | Significado | Nombre en código |
 |---|---|---|
 | Cuenta | Espacio aislado de datos de un profesional | `Tenant` |
-| Cuenta de cortesía | Cuenta sin suscripción que da el superadministrador para demos y pruebas (RF-SA-04, RN-13) | `CreateCourtesyAccount`; hoy se guarda como `tenants.kind = 'standard'` |
+| Cuenta de cortesía | Cuenta sin suscripción que da el superadministrador para demos y pruebas (RF-SA-04, RN-13) | `create_courtesy_account` (`AdministerPlatform`); `tenants.kind = 'courtesy'` |
 | Usuario | Persona que inicia sesión en una cuenta | `User` |
 | Superadministrador | Dueño de la plataforma; gestiona modelo, límites y suscripciones | `PlatformAdmin` |
 | Suscripción | Cuota mensual que da acceso a la app | `Subscription` |
@@ -863,7 +864,7 @@ kapataz/
 |---|---|
 | `tenants`, `users`, `sessions` | Cuentas, usuarios y sesiones abiertas. `sessions.in_demo` dice si la sesión trabaja en la demostración (ADR-024). `tenants.kind` distingue la cuenta normal (`standard`) del espacio de demostración (`demo`), que guarda en `parent_tenant_id` la cuenta a la que pertenece (RF-CF-04, RN-13). Las facturas de un espacio `demo` llevan la marca de RN-F-09 |
 | `subscriptions`, `payment_events` | Estado de la suscripción y eventos de la pasarela, sin repetir ninguno |
-| `platform_settings` | Modelo y `effort` por ruta, límites, tope global y plazos de gracia y de solo lectura, y `registration_open` (RN-13). Solo escribe el superadministrador |
+| `platform_settings` | Modelo y `effort` por ruta, límites, tope global y plazos de gracia y de solo lectura, `registration_open` (RN-13) y la dirección de soporte (RF-SA-08). Solo escribe el superadministrador |
 | `platform_admins` | Superadministradores: se crean fuera del registro, con TOTP obligatorio (RF-SA-01, ADR-031) |
 | `platform_audit_events` | Cada cambio hecho en la zona de superadministración, con fecha, autor y valores anterior y nuevo (RF-SA-06) |
 | `professional` | Una fila por cuenta, con `tenant_id` como clave primaria. Datos fiscales (nombre, NIF y domicilio del emisor), contacto, IBAN, plazo de pago (`payment_days`), serie de las facturas (`invoice_series`), `lock_version` y logotipo |
@@ -1412,7 +1413,7 @@ Excepción aprobada por Borja el 27/12/2026: el bloque se cierra sin la medida c
 
 **B · Plataforma y datos**
 
-- [ ] **Fase 5. Superadministración, servidor:** rol y sesión, modelo y `effort`, aviso de un Opus nuevo, límites, plazos, registro, cuentas de cortesía, costes y registro de cambios (RF-SA, RN-13, ADR-031). Desbloquea la campaña de evaluación de pago.
+- [x] **Fase 5. Superadministración, servidor:** rol y sesión, modelo y `effort`, aviso de un Opus nuevo, límites, plazos, registro, dirección de soporte, cuentas de cortesía, costes y registro de cambios (RF-SA, RN-13, ADR-031). Desbloquea la campaña de evaluación de pago.
 - [ ] **Fase 6. Superadministración, pantallas** (RF-SA).
 - [ ] **Fase 7. Exportación de datos y gestión de proveedores** (RF-CF-03, RF-CM-02, ADR-039).
 - [ ] **Fase 8. Borrado:** función de mantenimiento, cierre de cuenta, vaciado de la demostración y documentos descartados (RF-AC-06, RN-12, ADR-039).

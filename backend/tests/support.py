@@ -66,8 +66,6 @@ def make_settings(**overrides: Any) -> Settings:
         "second_factor_key": TEST_SECOND_FACTOR_KEY,
         "public_base_url": "https://kapataz.test",
         "llm_backend": "fake",
-        "registration_open": True,
-        "registration_allowlist": "",
         "email_backend": "fake",
         "cookie_secure": True,
         "git_commit": "abc1234",

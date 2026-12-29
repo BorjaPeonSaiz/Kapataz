@@ -117,17 +117,6 @@ def test_hasher_de_pruebas_tambien_es_argon2id():
     assert asyncio.run(fast_hasher().hash("x" * 12)).startswith("$argon2id$")
 
 
-@pytest.mark.req("RN-13")
-def test_configuracion_lee_la_lista_de_emails_separada_por_comas():
-    settings = make_settings(
-        registration_open=False, registration_allowlist="Ana@Example.com, ,luis@example.com"
-    )
-    assert [email.value for email in settings.registration_allowlist] == [
-        "ana@example.com",
-        "luis@example.com",
-    ]
-
-
 @pytest.mark.infra("los errores de configuración no vuelcan secretos")
 def test_configuracion_no_vuelca_secretos_en_errores():
     with pytest.raises(ValueError, match="SECRET_KEY") as error:

@@ -4,10 +4,11 @@ Dos formas de configurarlo:
 
 1. **Roles ya creados** (CI, con ``deploy/postgres-init/10-roles.sh``):
    ``TEST_DATABASE_URL`` con el rol de la app (``kapataz_app``),
-   ``TEST_DATABASE_MIGRATION_URL`` con el propietario (``kapataz_owner``) y
-   ``TEST_DATABASE_VOICE_URL`` con el del worker de la voz (``kapataz_voice``),
-   sobre la misma base de datos desechable. Al empezar se deja vacía (``downgrade
-   base``) y se migra a la última versión.
+   ``TEST_DATABASE_MIGRATION_URL`` con el propietario (``kapataz_owner``),
+   ``TEST_DATABASE_VOICE_URL`` con el del worker de la voz (``kapataz_voice``) y
+   ``TEST_DATABASE_OPERATOR_URL`` con el del operador (``kapataz_operator``),
+   sobre la misma base de datos desechable. Al empezar se deja vacía
+   (``downgrade base``) y se migra a la última versión.
 2. **Solo un superusuario** (local, con un contenedor temporal):
    ``TEST_DATABASE_URL`` con el superusuario. Se crea una base de datos nueva
    por ejecución, con la extensión ``vector``, los roles si faltan, y las
@@ -39,6 +40,7 @@ from kapataz.infrastructure.persistence.database import to_async_url
 OWNER_ROLE = "kapataz_owner"
 APP_ROLE = "kapataz_app"
 VOICE_ROLE = "kapataz_voice"
+OPERATOR_ROLE = "kapataz_operator"
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
 
 _CREATE_ROLES = f"""
@@ -52,6 +54,9 @@ BEGIN
     END IF;
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{VOICE_ROLE}') THEN
         CREATE ROLE {VOICE_ROLE} NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+    END IF;
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{OPERATOR_ROLE}') THEN
+        CREATE ROLE {OPERATOR_ROLE} NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
     END IF;
 END
 $$;
@@ -251,11 +256,14 @@ def create_database() -> Iterator[Callable[[], TestDatabase]]:
         # Sin ella fallarían la migración 0027 y las pruebas del worker de la voz.
         raw_voice_url = os.environ.get("TEST_DATABASE_VOICE_URL")
         assert raw_voice_url, "TEST_DATABASE_VOICE_URL (rol kapataz_voice)"
+        raw_operator_url = os.environ.get("TEST_DATABASE_OPERATOR_URL")
+        assert raw_operator_url, "TEST_DATABASE_OPERATOR_URL (rol kapataz_operator)"
         fixed = TestDatabase(
             urls={
                 APP_ROLE: to_async_url(raw_url),
                 OWNER_ROLE: to_async_url(raw_migration_url),
                 VOICE_ROLE: to_async_url(raw_voice_url),
+                OPERATOR_ROLE: to_async_url(raw_operator_url),
             },
             set_role=False,
         )
@@ -279,7 +287,8 @@ def create_database() -> Iterator[Callable[[], TestDatabase]]:
         # deploy/postgres-init/10-roles.sh, y la migración 0015 solo comprueba
         # que existe.
         asyncio.run(_admin(url, _CREATE_VECTOR))
-        return TestDatabase(urls={APP_ROLE: url, OWNER_ROLE: url, VOICE_ROLE: url}, set_role=True)
+        roles = (APP_ROLE, OWNER_ROLE, VOICE_ROLE, OPERATOR_ROLE)
+        return TestDatabase(urls=dict.fromkeys(roles, url), set_role=True)
 
     yield create
     for name in created:
@@ -288,7 +297,19 @@ def create_database() -> Iterator[Callable[[], TestDatabase]]:
 
 @pytest.fixture(scope="session")
 def database(create_database: Callable[[], TestDatabase]) -> TestDatabase:
-    """Base de datos compartida, vacía y migrada a la última versión."""
+    """Base de datos compartida, vacía y migrada a la última versión.
+
+    Con el registro abierto, que nace cerrado (RN-13): casi todas las pruebas de la
+    API empiezan registrándose.
+    """
     db = create_database()
     _reset_to_head(db)
+    asyncio.run(_open_registration(db))
     return db
+
+
+async def _open_registration(database: TestDatabase) -> None:
+    engine = database.engine(OWNER_ROLE)
+    async with engine.begin() as connection:
+        await connection.execute(text("UPDATE platform_settings SET registration_open = true"))
+    await engine.dispose()

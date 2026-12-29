@@ -24,7 +24,7 @@ from kapataz.application.ports.structured_llm import (
     StructuredReply,
     StructuredRequest,
 )
-from kapataz.domain.ai_usage.model import MonthlyTokenLimit
+from kapataz.domain.ai_usage.model import AiLimits, MonthlyTokenLimit
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.llm.fake_structured import FakeStructuredLlm
 from kapataz.infrastructure.llm.static_ai_settings import StaticAiSettings
@@ -116,6 +116,8 @@ def meter(
 
 def policy(limit: int = 100_000, *, global_limit: int | None = None) -> AiUsagePolicy:
     return AiUsagePolicy(
-        limit=MonthlyTokenLimit(limit),
-        global_limit=None if global_limit is None else MonthlyTokenLimit(global_limit),
+        AiLimits(
+            account=MonthlyTokenLimit(limit),
+            platform=None if global_limit is None else MonthlyTokenLimit(global_limit),
+        )
     )

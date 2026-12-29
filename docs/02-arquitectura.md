@@ -374,7 +374,7 @@ erDiagram
 
     tenants {
         id id PK
-        enum kind "standard, demo"
+        enum kind "standard, courtesy, demo"
         fk parent_tenant_id FK "solo en demo"
     }
     users {
@@ -415,8 +415,8 @@ erDiagram
     }
 ```
 
-- `tenants.kind` distingue la cuenta normal (`standard`) del espacio de demostración (`demo`), que guarda en `parent_tenant_id` la cuenta a la que pertenece (RF-CF-04, RN-13). Las facturas de un espacio `demo` llevan la marca de RN-F-09. Cada cuenta tiene como mucho un espacio (índice único `uq_tenants_parent_tenant_id`), y su id se deriva del de la cuenta con `uuid5` (`demo_tenant_id`), porque RLS no deja a la cuenta padre ver la fila del espacio (ADR-024, «Espacio de demostración bajo RLS»).
-- `platform_settings` guarda el modelo y el `effort` por ruta, los límites, el tope global, los plazos de gracia y de solo lectura y `registration_open`. Solo escribe el superadministrador.
+- `tenants.kind` distingue la cuenta normal (`standard`), la de cortesía (`courtesy`, RF-SA-04) y el espacio de demostración (`demo`), que guarda en `parent_tenant_id` la cuenta a la que pertenece (RF-CF-04, RN-13). Las facturas de un espacio `demo` llevan la marca de RN-F-09. Cada cuenta tiene como mucho un espacio (índice único `uq_tenants_parent_tenant_id`), y su id se deriva del de la cuenta con `uuid5` (`demo_tenant_id`), porque RLS no deja a la cuenta padre ver la fila del espacio (ADR-024, «Espacio de demostración bajo RLS»).
+- `platform_settings` guarda el modelo y el `effort` por ruta, los límites, el tope global, los plazos de gracia y de solo lectura, `registration_open` y la dirección de soporte. Solo escribe el superadministrador (§5.3, «Superadministración»).
 - `platform_admins` guarda los superadministradores: se crean fuera del registro, con TOTP obligatorio (RF-SA-01, ADR-031).
 - `platform_audit_events` guarda cada cambio hecho en la zona de superadministración, con fecha, autor y valores anterior y nuevo (RF-SA-06).
 - `payment_events` no repite ningún evento de la pasarela.
@@ -877,12 +877,33 @@ Migración 0035 (fase 4), con las reglas también en ADR-025:
 - `users` lleva el segundo factor: `second_factor_secret` (cifrado), `second_factor_activated_at`, `second_factor_last_step` y `recovery_code_hashes` (10 como mucho).
 - `sessions` guarda `browser` y `system`, de una lista cerrada, para que el usuario reconozca cada una.
 - `login_challenges`: la entrada a medias, con la contraseña buena y sin el código. Global y sin RLS. Dura 5 minutos y 5 fallos.
-- `platform_audit_events`, mínima y solo de inserción. `kapataz_app` no la lee ni la escribe: lo hace `remove_second_factor(uuid)`, una función `SECURITY DEFINER` que quita el segundo factor y lo apunta a la vez.
+- `platform_audit_events`, mínima y solo de inserción. `kapataz_app` no la lee ni la escribe: lo hace `remove_second_factor(uuid)`, una función `SECURITY DEFINER` que quita el segundo factor y lo apunta a la vez. La 0036 la sustituye por `operator_remove_second_factor(text)`, que solo ejecuta `kapataz_operator`.
+
+#### Superadministración (Bloque 10)
+
+Migración 0036 (fase 5); las reglas, en ADR-031. Las tres tablas nuevas son globales, sin RLS (ADR-024).
+
+- `platform_admins`: email, contraseña y segundo factor cifrado. No hay fila sin un código comprobado. `kapataz_app` la lee y solo puede escribir `second_factor_last_step`, para gastar el código con el que se entra.
+- `platform_sessions`: resumen del token, inicio, último uso y caducidad (8 horas como mucho, por `CHECK`). El inicio y la caducidad los pone la base de datos: el rol de la app no puede escribirlos.
+- `platform_allowed_emails`: los emails que pueden registrarse con el registro cerrado (RN-13).
+- `platform_settings` gana los modelos permitidos con sus precios (`allowed_models`), el modelo anterior, el último Opus visto, los límites de uso de IA, los plazos, `registration_open` y `support_email`. Los pesos del consumo salen de los precios del modelo en uso (ADR-028).
+- `tenants` gana el tipo `courtesy` y `ai_token_limit`, el límite propio de una cuenta. Una política restrictiva impide que `kapataz_app` inserte una cuenta de cortesía o con límite propio.
+- `platform_audit_events` gana el autor (`admin` con su identificador, o `server`), el ajuste y los valores anterior y nuevo.
+
+**Los cambios van por funciones `SECURITY DEFINER`**, de `kapataz_owner` y con `search_path` fijo. Cada una valida, cambia y escribe `platform_audit_events` en la misma transacción. `kapataz_app` no puede escribir esas tablas por su cuenta:
+
+| Prefijo | Quién la ejecuta | Autor del cambio |
+|---|---|---|
+| `platform_…` | `kapataz_app` | El de la sesión: la función recibe el resumen del token y comprueba con la hora de la base de datos que sigue vigente |
+| `operator_…` | `kapataz_operator` | «Servidor» |
+| `platform_core_…` | Nadie: las llaman las dos anteriores | El que le pasen |
+
+Las consultas de la zona (`platform_accounts`, `platform_account_counts`, `platform_month_usage` y `platform_changes`) también piden la sesión y solo devuelven metadatos y sumas (RF-SA-05). Desde la 0037, `platform_change_setting` y `platform_change_account_limit` reciben si el cambio va confirmado con el código: sin confirmar no suben un límite de IA (`KZP08`), y lo deciden con la fila bloqueada, para que un cambio simultáneo no lo cuele. Los errores propios van de `KZP01` a `KZP08`.
 
 ### 5.4 RLS, rol de aplicación e inmutabilidad
 
 - Toda tabla de negocio lleva `tenant_id` y una política RLS (ADR-024).
-- La aplicación se conecta con un rol **sin `BYPASSRLS`**. Sin cuenta fijada, una consulta no devuelve filas. El worker de la voz, `kapataz-voz`, usa otro rol igual de restringido y con menos permisos, `kapataz_voice` (§5.3, «Voz»).
+- La aplicación se conecta con un rol **sin `BYPASSRLS`**. Sin cuenta fijada, una consulta no devuelve filas. El worker de la voz, `kapataz-voz`, usa otro rol igual de restringido y con menos permisos, `kapataz_voice` (§5.3, «Voz»). `kapataz-operator` usa `kapataz_operator`, que no tiene permiso sobre ninguna tabla: solo ejecuta las funciones `operator_…` (§5.3, «Superadministración»).
 - La cuenta se fija en cada transacción (§8).
 - Algunas tablas se leen antes de saber de qué cuenta se trata: al iniciar sesión, al validar la cookie o al recibir un webhook de Stripe. Esas tablas globales no llevan RLS y forman una lista cerrada: `users`, `sessions`, `email_verifications`, `subscriptions`, `payment_events` y las de plataforma (`platform_settings`, `platform_admins`, `platform_audit_events`). Desde el Bloque 10, también `auth_throttles`, `password_resets`, `login_challenges`, `account_deletions`, `account_file_purges`, `platform_sessions` y `platform_allowed_emails`. Solo las consulta un repositorio de cuentas acotado.
 - Una prueba comprueba que toda tabla de negocio tiene política RLS, y falla si aparece una tabla sin RLS que no esté en esa lista.
@@ -1102,7 +1123,7 @@ Notas:
 |---|---|---|---|
 | «ingesta» | `kapataz.ingest_document`: lectura, OCR, clasificación y extracción de un PDF subido (Bloque 4) | La subida, el reintento y la reclasificación, en su transacción | 4 después del primero, con espera exponencial (unos 13 min en total); como mucho 15 min por tarea |
 | «indexado» | `kapataz.index_document`: fragmentos y vectores de un documento aprobado (ADR-007, Bloque 5). `kapataz.index_quote`: los de un presupuesto enviado (Bloque 7) | `ApproveDocument`, `SendQuote` y la carga del espacio de demostración, en su transacción | 1, a los 5 s, solo ante un fallo inesperado; como mucho 300 s por tarea |
-| «mantenimiento» | Reencolar las tareas atascadas (periódica, cada minuto), como mucho 2 veces cada una; a la tercera, la tarea pasa a fallida y, si es una ingesta, su documento también, con motivo interno (S5-01; contador en `procrastinate.kapataz_stalled_jobs`, migración 0016). Además, dos tareas diarias, cuenta por cuenta: `kapataz.purge_conversations`, la retención de 90 días del chat (ADR-030), y `kapataz.expire_quotes`, la caducidad de los presupuestos enviados (ADR-034). Y cada hora, `kapataz.sweep_photos`, que borra las fotos sin convertir de más de 24 h (ADR-010), y `kapataz.purge_access_data`, que borra las entradas a medias y las peticiones de registro y de recuperación a las 24 h de usarse o caducar, y los contadores de intentos que llevan 24 h sin tocarse (ADR-025) | procrastinate | — |
+| «mantenimiento» | Reencolar las tareas atascadas (periódica, cada minuto), como mucho 2 veces cada una; a la tercera, la tarea pasa a fallida y, si es una ingesta, su documento también, con motivo interno (S5-01; contador en `procrastinate.kapataz_stalled_jobs`, migración 0016). Además, dos tareas diarias, cuenta por cuenta: `kapataz.purge_conversations`, la retención de 90 días del chat (ADR-030), y `kapataz.expire_quotes`, la caducidad de los presupuestos enviados (ADR-034). Y cada hora, `kapataz.sweep_photos`, que borra las fotos sin convertir de más de 24 h (ADR-010), y `kapataz.purge_access_data`, que borra las entradas a medias y las peticiones de registro y de recuperación a las 24 h de usarse o caducar, y los contadores de intentos que llevan 24 h sin tocarse (ADR-025), y las sesiones de superadministración caducadas. Y una vez al día, `kapataz.check_newest_opus`, que pregunta a la API de Claude, sin gastar tokens, qué Opus es el último y lo apunta (ADR-005) | procrastinate | — |
 | «correo» | `kapataz.send_account_email`: verificación, recuperación y avisos de contraseña cambiada, de segundo factor activado o quitado, de códigos de recuperación nuevos y de códigos fallados (ADR-025, Bloque 10). Genera el token al enviar y guarda su resumen antes de que salga | El registro, la recuperación y el cambio de contraseña, en su transacción, haya o no algo que enviar (F-03). También los cambios del segundo factor, los códigos fallados y `kapataz-admin remove-second-factor` | 4 después del primero, a los 5, 25, 125 y 625 s |
 | «transcripcion» | Transcribir un audio dictado con Whisper y borrarlo, también si falla (ADR-011, Bloque 9). Además, una periódica que barre el audio que deje un `kapataz-voz` muerto a mitad | La subida del audio, en su transacción | Ninguno: el audio ya se ha borrado y el usuario vuelve a dictar; como mucho 120 s por transcripción, provisional hasta medir el modelo con las grabaciones (excepción del Bloque 9, `docs/pendientes.md`) |
 
@@ -1130,7 +1151,8 @@ Notas:
 - Rol que no se obtiene por registro: los superadministradores viven en `platform_admins` y se crean fuera del registro. TOTP obligatorio.
 - Para un cliente la zona no existe: su API responde 404 sin una sesión de superadministración. La página de acceso, `/plataforma`, sí carga, con su propio JavaScript (ADR-031, D7).
 - No lee datos de negocio. Solo ve metadatos y agregados, como el coste por cuenta, que salen de funciones `SECURITY DEFINER` acotadas. El rol de la aplicación sigue sin `BYPASSRLS` (§5.4).
-- Es el único que escribe `platform_settings`: modelo y `effort`, límites, plazos y apertura del registro.
+- Es el único que escribe `platform_settings`: modelo y `effort`, límites, plazos, apertura del registro y dirección de soporte. Desde la zona o, con acceso al servidor, con `kapataz-admin` en `kapataz-operator`.
+- Sus rutas (`/api/platform/…`) van en un contrato aparte, `docs/api/openapi-plataforma.json` (K8). `PlatformGateMiddleware` responde el mismo 404 que una ruta que no existe si no hay sesión de la zona.
 - Todo cambio queda registrado en `platform_audit_events` con fecha, autor y valores anterior y nuevo (RF-SA-06).
 
 **Suscripción.** Su estado cambia por lo que responde Stripe, preguntado tras un webhook con firma verificada y sin efectos repetidos o en la comprobación diaria, y por los plazos que vencen. Nunca por lo que diga el navegador (ADR-016). Sin suscripción activa, la cuenta pasa a solo lectura (RN-12).

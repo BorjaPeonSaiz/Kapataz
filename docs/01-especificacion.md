@@ -291,6 +291,7 @@ No bloquean ningún bloque. El resultado se anota en la Fase 12, y no llegar al 
 | RF-SA-05 | El superadministrador no puede leer los datos de negocio de las cuentas: solo ve metadatos y agregados. |
 | RF-SA-06 | Todo cambio hecho en esta zona queda registrado con fecha y valores anterior y nuevo. |
 | RF-SA-07 | El superadministrador abre y cierra el registro. Con el registro cerrado, puede habilitar un email concreto para que se registre y pague, para las pruebas de pago (RN-13). |
+| RF-SA-08 | El superadministrador fija la dirección de correo de soporte. La app y sus emails la muestran donde piden al cliente que escriba. |
 
 ### 3.2 Reglas de negocio
 
@@ -355,7 +356,7 @@ No bloquean ningún bloque. El resultado se anota en la Fase 12, y no llegar al 
 | Término | Significado | Nombre en código |
 |---|---|---|
 | Cuenta | Espacio aislado de datos de un profesional | `Tenant` |
-| Cuenta de cortesía | Cuenta sin suscripción que da el superadministrador para demos y pruebas (RF-SA-04, RN-13) | `CreateCourtesyAccount`; hoy se guarda como `tenants.kind = 'standard'` |
+| Cuenta de cortesía | Cuenta sin suscripción que da el superadministrador para demos y pruebas (RF-SA-04, RN-13) | `create_courtesy_account` (`AdministerPlatform`); `tenants.kind = 'courtesy'` |
 | Usuario | Persona que inicia sesión en una cuenta | `User` |
 | Superadministrador | Dueño de la plataforma; gestiona modelo, límites y suscripciones | `PlatformAdmin` |
 | Suscripción | Cuota mensual que da acceso a la app | `Subscription` |

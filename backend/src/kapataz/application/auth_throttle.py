@@ -84,8 +84,42 @@ class AuthThrottle:
         (``PasswordHasherBusyError``), no era un fallo y se quita.
         """
         attempt = await self._start(self._login_attempt(email, ip, device_token, password_hash))
-        try:
+        async with self._returned_if_busy(attempt):
             yield attempt
+
+    @asynccontextmanager
+    async def platform_attempt(self, email: str, ip: str) -> AsyncIterator[AccessAttempt]:
+        """Una entrada en la zona de superadministración, con contraseña y código a la vez.
+
+        Las reglas de ADR-025 con contadores propios: fallar como cliente no
+        cuenta aquí, ni al revés. Sin dispositivos conocidos.
+        """
+        email_hash, ip_hash = self._email_hash(email), self._keys.ip(ip)
+        by_both = ThrottleKey(
+            ThrottleScope.PLATFORM_EMAIL_IP, email_hash=email_hash, ip_hash=ip_hash
+        )
+        rules = [
+            (ThrottleKey(ThrottleScope.PLATFORM_IP, ip_hash=ip_hash), self._limits.login_ip),
+            (
+                ThrottleKey(ThrottleScope.PLATFORM_EMAIL, email_hash=email_hash),
+                self._limits.login_email,
+            ),
+            (by_both, self._limits.login_email_ip),
+        ]
+        attempt = await self._start(AccessAttempt(self._clock.now(), rules, clears=by_both))
+        async with self._returned_if_busy(attempt):
+            yield attempt
+
+    async def platform_code_attempt(self, email: str) -> AccessAttempt:
+        """El código que confirma un cambio en la zona, ya con la sesión abierta (K22)."""
+        key = ThrottleKey(ThrottleScope.PLATFORM_CODE, email_hash=self._email_hash(email))
+        rules = [(key, self._limits.login_email_ip)]
+        return await self._start(AccessAttempt(self._clock.now(), rules, clears=key))
+
+    @asynccontextmanager
+    async def _returned_if_busy(self, attempt: AccessAttempt) -> AsyncIterator[None]:
+        try:
+            yield
         except PasswordHasherBusyError:
             async with self._uow_factory() as uow:
                 await self._remove(uow, attempt.at, attempt.rules)

@@ -91,7 +91,7 @@ def test_la_0004_se_deshace_y_se_rehace(create_database):
         "uq_tenants_parent_tenant_id:true",
         1,
         1,
-        "demo_space_from_parent,tenant_isolation",
+        "demo_space_from_parent,platform_only,tenant_isolation",
         False,
         True,
     )
@@ -1535,3 +1535,59 @@ def test_la_0035_deja_a_todos_sin_segundo_factor_y_se_deshace(create_database):
     assert asyncio.run(_owner_sql(db, (scopes, {}))) == [("login_email",)]
     assert asyncio.run(_owner_sql(db, ("SELECT id FROM users", {}))) == [(user,)]
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+
+
+@pytest.mark.req("RF-SA-06")
+def test_la_0036_se_deshace_con_datos_de_la_plataforma(create_database):
+    """Las cuentas de cortesía quedan como normales, y su registro no se puede conservar."""
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    tenant, admin = uuid4(), uuid4()
+    asyncio.run(
+        _owner_sql(
+            db,
+            (
+                "SELECT operator_create_admin(:a, 'a@example.com', 'x', '\\x00', 1)",
+                {"a": admin},
+            ),
+            (
+                (
+                    "SELECT operator_create_courtesy_account(:t, gen_random_uuid(), "
+                    "'c@example.com', 'x')"
+                ),
+                {"t": tenant},
+            ),
+            ("SELECT operator_change_account_limit(:t, 5)", {"t": tenant}),
+            ("SELECT operator_allow_email(gen_random_uuid(), 'b@example.com')", {}),
+            ("SELECT operator_activate_model('modelo-1', '4', '20', '5', '0.2')", {}),
+            (
+                (
+                    "INSERT INTO auth_throttles (scope, email_hash, ip_hash, attempts, updated_at) "
+                    "VALUES ('platform_code', 'x', '', ARRAY[now()], now())"
+                ),
+                {},
+            ),
+        )
+    )
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0035_segundo_factor")))
+    kept = asyncio.run(
+        _owner_sql(
+            db,
+            (
+                (
+                    "SELECT (SELECT kind FROM tenants WHERE id = :t), "
+                    "(SELECT claude_model FROM platform_settings), "
+                    "(SELECT count(*) FROM platform_audit_events), "
+                    "(SELECT count(*) FROM auth_throttles)"
+                ),
+                {"t": tenant},
+            ),
+        )
+    )
+    assert kept == [("standard", "modelo-1", 0, 0)]
+
+    # Al volver, el modelo que estaba en uso entra en la lista permitida.
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    allowed = "SELECT allowed_models -> 'modelo-1' ->> 'allowed' FROM platform_settings"
+    assert asyncio.run(_owner_sql(db, (allowed, {}))) == [("true",)]

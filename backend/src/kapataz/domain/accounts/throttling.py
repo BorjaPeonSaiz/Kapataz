@@ -28,10 +28,24 @@ class ThrottleScope(StrEnum):
     # Aparte: registrar un email ajeno no gasta los enlaces de recuperación de su dueño.
     REGISTER_EMAIL = "register_email"
     RECOVERY_EMAIL = "recovery_email"
+    # La zona de superadministración (ADR-031): aparte de los de los clientes, aunque sea
+    # la misma persona. El último, para el código que confirma un cambio (K22).
+    PLATFORM_IP = "platform_ip"
+    PLATFORM_EMAIL = "platform_email"
+    PLATFORM_EMAIL_IP = "platform_email_ip"
+    PLATFORM_CODE = "platform_code"
 
 
 # Los que no se borran al recuperar la contraseña: quien solo tenga el correo ganaría intentos.
-CODE_SCOPES = frozenset({ThrottleScope.SECOND_FACTOR, ThrottleScope.SECOND_FACTOR_ALERT})
+KEPT_ON_RECOVERY = frozenset(
+    {
+        ThrottleScope.SECOND_FACTOR,
+        ThrottleScope.SECOND_FACTOR_ALERT,
+        ThrottleScope.PLATFORM_EMAIL,
+        ThrottleScope.PLATFORM_EMAIL_IP,
+        ThrottleScope.PLATFORM_CODE,
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)

@@ -127,7 +127,7 @@ No abras el 8443 en el router: no se reenvía ningún puerto a internet.
 1. **Cuenta de prueba.** El registro está cerrado (RN-13), así que se crea con `kapataz-admin`, con un email sintético. Se lanza desde PowerShell, que pide la contraseña con una terminal real:
 
    ```powershell
-   docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml run --rm --no-deps kapataz-tools kapataz-admin create-user --email demo@example.com
+   docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml run --rm --no-deps kapataz-operator kapataz-admin create-user --email demo@example.com
    ```
 
 2. **Desde el portátil:** abre `https://<IP>:8443` en Chrome o Edge.

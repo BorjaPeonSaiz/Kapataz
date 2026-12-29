@@ -126,7 +126,7 @@ class DemoSpaceAlreadyExistsError(DomainError):
 
 
 class InvalidDemoParentError(DomainError):
-    """Solo una cuenta normal tiene espacio de demostración."""
+    """Solo una cuenta normal o de cortesía tiene espacio de demostración."""
 
     slug = "espacio-de-demostracion-no-admite-otro"
 

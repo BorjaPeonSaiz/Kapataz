@@ -40,13 +40,16 @@ BACKEND: Final = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(BACKEND / "tools"))
 
 from kapataz import bootstrap  # noqa: E402
-from kapataz.application.use_cases.admin.create_courtesy_account import (  # noqa: E402
-    CreateCourtesyAccount,
-)
+from kapataz.application.use_cases.platform.administer import AdministerPlatform  # noqa: E402
 from kapataz.domain.accounts.email_address import EmailAddress  # noqa: E402
+from kapataz.domain.platform.admin import ServerAuthor  # noqa: E402
+from kapataz.domain.platform.settings import PlatformSetting  # noqa: E402
 from kapataz.infrastructure.email.smtp_email import SmtpEmail  # noqa: E402
 from kapataz.infrastructure.llm.fake_llm import FakeReply, FakeToolCall  # noqa: E402
 from kapataz.infrastructure.persistence.database import create_engine  # noqa: E402
+from kapataz.infrastructure.persistence.platform_changes import (  # noqa: E402
+    SqlPlatformOperator,
+)
 from kapataz.infrastructure.persistence.unit_of_work import (  # noqa: E402
     SqlAlchemyUnitOfWorkFactory,
 )
@@ -59,6 +62,9 @@ from tests.browser.scripted_llm import ScriptedLlm  # noqa: E402
 # El PostgreSQL desechable de estas pruebas: el mismo en local y en el CI.
 DATABASE_URL: Final = "postgresql+asyncpg://kapataz_app:app-ci@127.0.0.1:55442/kapataz_e2e"
 MIGRATION_URL: Final = "postgresql+asyncpg://kapataz_owner:owner-ci@127.0.0.1:55442/kapataz_e2e"
+OPERATOR_URL: Final = (
+    "postgresql+asyncpg://kapataz_operator:operator-ci@127.0.0.1:55442/kapataz_e2e"
+)
 APP_PORT: Final = 8010
 SUPPORT_PORT: Final = 8011
 # Después de la facturación de ejemplo de la demostración (julio de 2026).
@@ -127,7 +133,6 @@ def _settings(files: Path) -> Settings:
         secret_key=SecretStr(secrets.token_hex(32)),
         pending_action_secret=SecretStr(secrets.token_hex(32)),
         public_base_url=f"http://127.0.0.1:{APP_PORT}",
-        registration_open=True,
         cookie_secure=False,
         llm_backend="fake",
         email_backend="fake",
@@ -142,7 +147,8 @@ def _settings(files: Path) -> Settings:
 def build_support(mailbox: Mailbox, clock: RunningClock) -> FastAPI:
     app = FastAPI()
     uow_factory = SqlAlchemyUnitOfWorkFactory(create_engine(DATABASE_URL))
-    accounts = CreateCourtesyAccount(uow_factory, Argon2PasswordHasher(), clock)
+    operator = SqlPlatformOperator(create_engine(OPERATOR_URL))
+    accounts = AdministerPlatform(operator, Argon2PasswordHasher())
 
     @app.get("/emails/{address}")
     def emails(address: str) -> list[dict[str, str]]:
@@ -162,7 +168,7 @@ def build_support(mailbox: Mailbox, clock: RunningClock) -> FastAPI:
         """Una cuenta verificada, con los datos de ejemplo del electricista."""
         email = f"demo-{secrets.token_hex(6)}@example.com"
         password = secrets.token_urlsafe(16)
-        await accounts.execute(email, password)
+        await accounts.create_courtesy_account(ServerAuthor(), email, password)
         # Sin el histórico importado: estas pruebas no lo miran y cargarlo tarda más.
         await seed_demo(uow_factory, clock, account=email, trade=Trade.ELECTRICIAN)
         return {"email": email, "password": password, "customer": CUSTOMER}
@@ -178,8 +184,17 @@ async def _reset_attempts() -> None:
     await engine.dispose()
 
 
+async def _open_registration() -> None:
+    """Nace cerrado (RN-13), y estas pruebas se registran."""
+    operator = SqlPlatformOperator(create_engine(OPERATOR_URL))
+    await AdministerPlatform(operator, Argon2PasswordHasher()).change_setting(
+        ServerAuthor(), PlatformSetting.REGISTRATION_OPEN, "true", legal_closed=True
+    )
+
+
 async def serve(settings: Settings, mailbox: Mailbox, clock: RunningClock, files: Path) -> None:
     await _reset_attempts()
+    await _open_registration()
     servers = [
         uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
         for app, port in (

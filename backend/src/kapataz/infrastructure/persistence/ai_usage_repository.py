@@ -18,8 +18,9 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kapataz.application.ports.ai_usage import AiUsageEntry, AiUsageStatus, AiUsageTotals
-from kapataz.domain.ai_usage.model import TokenCount
-from kapataz.infrastructure.persistence.tables import AiUsageRow, TenantRow
+from kapataz.domain.ai_usage.model import AiLimits, TokenCount
+from kapataz.infrastructure.persistence.platform_repository import model_prices
+from kapataz.infrastructure.persistence.tables import AiUsageRow, PlatformSettingsRow, TenantRow
 from kapataz.infrastructure.persistence.tenant_scope import TenantScope
 
 # Una consulta literal: ningún trozo del SQL se construye en tiempo de ejecución.
@@ -34,6 +35,25 @@ class SqlAiUsageRepository:
     def __init__(self, session: AsyncSession, scope: TenantScope) -> None:
         self._session = session
         self._scope = scope
+
+    async def limits(self) -> AiLimits:
+        own = select(TenantRow.ai_token_limit).where(TenantRow.id == self._scope.tenant_id)
+        limit, default, platform, prices = (
+            await self._session.execute(
+                select(
+                    own.scalar_subquery(),
+                    PlatformSettingsRow.ai_account_token_limit,
+                    PlatformSettingsRow.ai_global_token_limit,
+                    PlatformSettingsRow.allowed_models[PlatformSettingsRow.claude_model],
+                ).where(PlatformSettingsRow.id == 1)
+            )
+        ).one()
+        return AiLimits.of(
+            own=limit,
+            default=default,
+            platform=platform,
+            prices=None if prices is None else model_prices(prices),
+        )
 
     async def lock_account(self) -> None:
         # FOR NO KEY UPDATE sobre la fila de la cuenta: las peticiones de la

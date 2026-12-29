@@ -88,10 +88,12 @@ def test_en_local_sin_clave_sale_de_secret_key_y_sobrevive_a_un_reinicio():
         build_second_factor_codes(make_settings()).decrypt(sealed, ANA)
 
 
-def test_en_produccion_es_obligatoria():
-    with pytest.raises(ValidationError, match="SECOND_FACTOR_KEY"):
-        make_settings(app_env="production", second_factor_key=None)
-    assert make_settings(app_env="production").second_factor_key is not None
+def test_en_produccion_es_obligatoria_en_la_api_y_no_en_el_worker():
+    """S10-36: quien no la usa no la recibe, así que no puede ser obligatoria al leer."""
+    without_key = make_settings(app_env="production", second_factor_key=None)
+    with pytest.raises(ValueError, match="SECOND_FACTOR_KEY"):
+        build_second_factor_codes(without_key)
+    assert build_second_factor_codes(make_settings(app_env="production"))
 
 
 @pytest.mark.parametrize("key", ["corta", TEST_SECRET_KEY, TEST_PENDING_ACTION_SECRET])

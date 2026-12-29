@@ -35,6 +35,7 @@ from kapataz.application.ports.llm import (
     ToolResult,
 )
 from kapataz.application.ports.pdf import DocumentPage, PdfPageText
+from kapataz.application.ports.platform import PublishedModel
 from kapataz.application.ports.pseudonymizer import KnownParty, PartyRole
 from kapataz.application.ports.sanitized_prompt import mint_sanitized_prompt
 from kapataz.application.ports.structured_llm import SystemPrompt
@@ -84,6 +85,8 @@ from kapataz.domain.documents.source_document import (
     SourceDocument,
     TextSource,
 )
+from kapataz.domain.platform.admin import PlatformAdmin, PlatformAdminId
+from kapataz.domain.platform.settings import KnownModel
 from kapataz.domain.purchases.ids import SupplierId
 from kapataz.domain.purchases.supplier import Supplier, SupplierTaxId
 from kapataz.domain.redaction import ELLIPSIS, masked_repr, redacted
@@ -141,6 +144,8 @@ NOT_PERSONAL: dict[tuple[type, str], str] = {
     (ToolDefinition, "name"): "nombre de una herramienta del catálogo, no de una persona",
     (ToolCallRequested, "name"): "nombre de la herramienta que pide el modelo, no de una persona",
     (ToolSpec, "name"): "nombre de una herramienta del catálogo del dominio (ToolName)",
+    (KnownModel, "name"): "nombre de un modelo de Claude (RF-SA-02), no de una persona",
+    (PublishedModel, "name"): "nombre de un modelo de Claude (ADR-005), no de una persona",
 }
 
 # Muestras inventadas, con valores que no se confunden con el resto del repr.
@@ -193,6 +198,13 @@ def _source_document() -> SourceDocument:
 
 
 SAMPLES: tuple[object, ...] = (
+    PlatformAdmin(
+        id=PlatformAdminId(UUID(int=8)),
+        email=EMAIL,
+        password_hash=PASSWORD_HASH,
+        encrypted_secret=b"secreto-cifrado",
+        last_used_step=1,
+    ),
     TaxId(NIF),
     EmailAddress(EMAIL),
     PhoneNumber("+34612345678"),

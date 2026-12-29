@@ -22,10 +22,9 @@ from kapataz.api.routers.chat import (
 )
 from kapataz.api.sse import ASSISTANT_LIMIT_REACHED
 from kapataz.application.ai_usage.chat_admission import ChatAdmissionGate
-from kapataz.application.ai_usage.metering import AiUsageMeter
+from kapataz.application.ai_usage.metering import AiUsageMeter, AiUsagePolicy
 from kapataz.application.ports.ai_usage import AiUsageEntry, AiUsageStatus
 from kapataz.application.ports.structured_llm import AiRouteSettings, Effort, LlmRoute
-from kapataz.bootstrap import build_ai_usage_policy
 from kapataz.domain.accounts.errors import NotAuthenticatedError
 from kapataz.domain.accounts.model import (
     AuthenticatedUser,
@@ -352,12 +351,13 @@ def _spend(factory: MemoryUnitOfWorkFactory, tenant: TenantId, input_tokens: int
 @pytest.mark.req("RN-10")
 def test_la_cuenta_sin_cupo_no_empieza_el_turno_y_la_otra_cuenta_sigue():
     llm = RecordingLlm()
-    settings = make_settings(ai_monthly_token_limit=1_000)
+    settings = make_settings()
     factory = MemoryUnitOfWorkFactory()
+    factory.set_platform(account_token_limit=1_000)
     meter = AiUsageMeter(
         factory,
         FrozenClock(START),
-        build_ai_usage_policy(settings),
+        AiUsagePolicy(),
         StaticAiSettings({LlmRoute.CHAT: AiRouteSettings(model="fake-llm", effort=Effort.LOW)}),
     )
     gate = ChatAdmissionGate(meter=meter)

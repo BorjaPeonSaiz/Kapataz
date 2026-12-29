@@ -60,8 +60,8 @@ def test_tenants_tiene_rls_y_politica(database):
         await engine.dispose()
         return bool(rls), int(policies or 0)
 
-    # tenant_isolation (0001) y demo_space_from_parent, solo INSERT (0004).
-    assert asyncio.run(check()) == (True, 2)
+    # tenant_isolation (0001), demo_space_from_parent (0004) y platform_only (0036), solo INSERT.
+    assert asyncio.run(check()) == (True, 3)
 
 
 @pytest.mark.req("RNF-13")

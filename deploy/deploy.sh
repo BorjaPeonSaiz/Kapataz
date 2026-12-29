@@ -15,7 +15,8 @@
 #   3. Copia cifrada de la base de datos (deploy/backup-db.sh), si ya existe.
 #   4. Roles de PostgreSQL (deploy/postgres-init/10-roles.sh dentro de
 #      kapataz-db: crea los que falten, como kapataz_voice en un volumen
-#      anterior al Bloque 9, y no toca los que existen) y migraciones con
+#      anterior al Bloque 9 o kapataz_operator en uno anterior al 10, y no toca
+#      los que existen) y migraciones con
 #      alembic upgrade head (servicio kapataz-migrate, el único con la URL del
 #      rol propietario).
 #   5. up -d de kapataz, kapataz-worker y kapataz-voz y espera a que estén sanos.

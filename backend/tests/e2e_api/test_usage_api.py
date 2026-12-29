@@ -11,7 +11,8 @@ from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.ai_usage.model import TokenCount
 from tests.demo_support import enter_demo
 from tests.documents_api_support import log_in, switch_to
-from tests.support import Harness, harness, make_settings
+from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
+from tests.support import Harness, harness
 
 pytestmark = [pytest.mark.req("RF-UC-01"), pytest.mark.owasp("LLM10")]
 
@@ -42,12 +43,14 @@ async def consume(h: Harness, tenant_id: TenantId, tokens: TokenCount) -> None:
         await uow.commit()
 
 
-def _settings():
-    return make_settings(ai_monthly_token_limit=1_000)
+def _uow() -> MemoryUnitOfWorkFactory:
+    factory = MemoryUnitOfWorkFactory()
+    factory.set_platform(account_token_limit=1_000)
+    return factory
 
 
 def test_sin_consumo_da_cero_el_limite_y_cuando_se_renueva():
-    with harness(_settings()) as h:
+    with harness(uow_factory=_uow()) as h:
         log_in(h, "ana@example.com")
         body = h.client.get(PATH).json()
 
@@ -62,7 +65,7 @@ def test_sin_consumo_da_cero_el_limite_y_cuando_se_renueva():
 
 
 def test_cuenta_como_el_limite_con_los_pesos_del_coste():
-    with harness(_settings()) as h:
+    with harness(uow_factory=_uow()) as h:
         tenant_id = log_in(h, "ana@example.com")
         # La salida pesa cinco veces la entrada (CostWeights): 330 + 5 × 100.
         asyncio.run(consume(h, tenant_id, TokenCount(input_tokens=330, output_tokens=100)))
@@ -73,7 +76,7 @@ def test_cuenta_como_el_limite_con_los_pesos_del_coste():
 
 
 def test_al_llegar_al_limite_lo_dice():
-    with harness(_settings()) as h:
+    with harness(uow_factory=_uow()) as h:
         tenant_id = log_in(h, "ana@example.com")
         asyncio.run(consume(h, tenant_id, TokenCount(input_tokens=1_100)))
         body = h.client.get(PATH).json()
@@ -83,7 +86,7 @@ def test_al_llegar_al_limite_lo_dice():
 
 @pytest.mark.req("RF-CF-04")
 def test_la_cuenta_y_su_demostracion_ensenan_el_mismo_consumo():
-    with harness(_settings()) as h:
+    with harness(uow_factory=_uow()) as h:
         tenant_id = log_in(h, "ana@example.com")
         asyncio.run(consume(h, tenant_id, TokenCount(input_tokens=200)))
         demo_id = enter_demo(h, tenant_id)
@@ -99,7 +102,7 @@ def test_la_cuenta_y_su_demostracion_ensenan_el_mismo_consumo():
 @pytest.mark.req("RN-10")
 @pytest.mark.owasp("A01")
 def test_no_cuenta_lo_que_gasta_otra_cuenta():
-    with harness(_settings()) as h:
+    with harness(uow_factory=_uow()) as h:
         other = log_in(h, "otra@example.com")
         asyncio.run(consume(h, other, TokenCount(input_tokens=900)))
         switch_to(h, "ana@example.com")

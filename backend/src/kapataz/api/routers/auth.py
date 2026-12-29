@@ -71,7 +71,7 @@ async def csrf(request: Request, tokens: Csrf, cookies: Cookies) -> Response:
     description="Lo que dice la página de registro. Es igual para todos.",
 )
 async def registration(services: Services) -> RegistrationOut:
-    return RegistrationOut(open=services.register_account.is_open)
+    return RegistrationOut(open=await services.register_account.is_open())
 
 
 @router.post(

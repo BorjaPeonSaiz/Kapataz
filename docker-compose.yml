@@ -52,7 +52,8 @@ x-kapataz-app: &kapataz-app
 # .env. Solo la recibe kapataz-migrate, que la compone abajo para Alembic. Aquí
 # se vacía también, por si un .env antiguo aún la trae: kapataz,
 # kapataz-worker y kapataz-tools nunca la reciben. Lo comprueba
-# deploy/check-compose-env.sh en el CI y en cada despliegue.
+# deploy/check-compose-env.sh en el CI y en cada despliegue. Lo mismo con la
+# del operador (kapataz_operator, ADR-031): solo la usa kapataz-operator.
 #
 # APP_ENV es obligatoria y la app no tiene valor por defecto (F-08): sin ella
 # en el .env, Compose no arranca nada en vez de arrancar en modo local.
@@ -73,6 +74,7 @@ x-kapataz-app-environment: &kapataz-app-environment
   KAPATAZ_OWNER_DB_PASSWORD: ""
   KAPATAZ_APP_DB_PASSWORD: ""
   KAPATAZ_VOICE_DB_PASSWORD: ""
+  KAPATAZ_OPERATOR_DB_PASSWORD: ""
   DATABASE_MIGRATION_URL: ""
   EMBEDDINGS_MODEL_DIR: /opt/kapataz/models/embeddings
   HF_HUB_OFFLINE: "1"
@@ -169,6 +171,8 @@ services:
     command: ["python", "-m", "kapataz.worker"]
     environment:
       <<: *kapataz-app-environment
+      # Solo la necesitan la api y kapataz-operator (S10-36).
+      SECOND_FACTOR_KEY: ""
     depends_on:
       kapataz-db:
         condition: service_healthy
@@ -277,10 +281,11 @@ services:
         reservations:
           memory: 128m
 
-  # Herramientas de operador con la misma imagen (kapataz-admin). No arranca
-  # con «up»; se usa con «run --rm». Solo ve la base de datos, con el rol de
-  # la app (kapataz_app, sujeto a RLS), como la api y el worker. No ejecuta
-  # migraciones: eso es kapataz-migrate.
+  # Mantenimiento con la misma imagen (kapataz-admin: reindexado, cadena de
+  # facturación y ajustes en uso). No arranca con «up»; se usa con «run --rm».
+  # Solo ve la base de datos, con el rol de la app (kapataz_app, sujeto a RLS),
+  # como la api y el worker: no puede cambiar nada de la plataforma. Eso es
+  # kapataz-operator, y las migraciones, kapataz-migrate.
   kapataz-tools:
     <<: *kapataz-app
     restart: "no"
@@ -289,6 +294,11 @@ services:
     command: ["kapataz-admin", "--help"]
     environment:
       <<: *kapataz-app-environment
+      # Solo la necesitan la api y kapataz-operator (S10-36).
+      SECOND_FACTOR_KEY: ""
+    # show-settings enseña los emails habilitados: solo en la terminal (ADR-015).
+    logging:
+      driver: "none"
     depends_on:
       kapataz-db:
         condition: service_healthy
@@ -298,6 +308,41 @@ services:
       disable: true
     deploy:
       resources: *kapataz-worker-resources
+
+  # Superadministración desde el servidor (kapataz-admin; ADR-031, K28): alta y
+  # recuperación del superadministrador, ajustes, modelo, cuentas de cortesía y
+  # retirada de un segundo factor. No recibe el .env ni el volumen de ficheros:
+  # solo la URL con su propio rol, kapataz_operator, que no lee ninguna tabla y
+  # solo ejecuta funciones que registran cada cambio, y la clave con la que la
+  # api leerá el segundo factor del superadministrador. No arranca con «up»; se
+  # usa con «run --rm». Lo comprueba deploy/check-compose-env.sh.
+  kapataz-operator:
+    <<: *kapataz-image
+    restart: "no"
+    profiles: ["tools"]
+    working_dir: /app
+    command: ["kapataz-admin", "--help"]
+    environment:
+      DATABASE_URL: "postgresql+asyncpg://kapataz_operator:${KAPATAZ_OPERATOR_DB_PASSWORD:?Falta KAPATAZ_OPERATOR_DB_PASSWORD}@kapataz-db:5432/kapataz"
+      # Sin ella en el .env, la orden falla y lo dice.
+      SECOND_FACTOR_KEY: "${SECOND_FACTOR_KEY:-}"
+    # Enseña una vez la clave del segundo factor: que Docker no la guarde en el
+    # disco. «run» la muestra igual en la terminal (S10-41).
+    logging:
+      driver: "none"
+    depends_on:
+      kapataz-db:
+        condition: service_healthy
+    networks:
+      - kapataz-internal
+    healthcheck:
+      disable: true
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024m
+          pids: 128
 
   # Migraciones (alembic upgrade head). Es el único contenedor con la URL del
   # rol propietario (kapataz_owner, no sujeto a RLS; ADR-024), que
@@ -334,6 +379,7 @@ services:
       KAPATAZ_OWNER_DB_PASSWORD: ${KAPATAZ_OWNER_DB_PASSWORD:?Falta KAPATAZ_OWNER_DB_PASSWORD}
       KAPATAZ_APP_DB_PASSWORD: ${KAPATAZ_APP_DB_PASSWORD:?Falta KAPATAZ_APP_DB_PASSWORD}
       KAPATAZ_VOICE_DB_PASSWORD: ${KAPATAZ_VOICE_DB_PASSWORD:?Falta KAPATAZ_VOICE_DB_PASSWORD}
+      KAPATAZ_OPERATOR_DB_PASSWORD: ${KAPATAZ_OPERATOR_DB_PASSWORD:?Falta KAPATAZ_OPERATOR_DB_PASSWORD}
     volumes:
       - kapataz-db-data:/var/lib/postgresql/data
       - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro

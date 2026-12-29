@@ -249,7 +249,7 @@ from kapataz.domain.accounts.model import (  # noqa: E402
     User,
     UserId,
 )
-from kapataz.domain.ai_usage.model import MonthlyTokenLimit  # noqa: E402
+from kapataz.domain.ai_usage.model import AiLimits, MonthlyTokenLimit  # noqa: E402
 from kapataz.domain.assistant.policy import AgentRoute  # noqa: E402
 from kapataz.domain.assistant.tools import TOOL_CATALOG, ToolKind, ToolName  # noqa: E402
 from kapataz.domain.documents.content_hash import ContentHash  # noqa: E402
@@ -879,7 +879,7 @@ async def run_conversation(
     meter = AiUsageMeter(
         factory,
         clock,
-        AiUsagePolicy(limit=MonthlyTokenLimit(EVAL_USAGE_LIMIT)),
+        AiUsagePolicy(fixed_limits=AiLimits(account=MonthlyTokenLimit(EVAL_USAGE_LIMIT))),
         harness.settings,
     )
     orchestrator = AgentOrchestrator(

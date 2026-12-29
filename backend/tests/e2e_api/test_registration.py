@@ -1,12 +1,26 @@
 """Registro con verificación de email (RF-AC-01) y registro cerrado (RN-13)."""
 
 from datetime import timedelta
+from uuid import uuid4
 
 import pytest
 
+from kapataz.application.ports.platform import AllowedEmail
 from kapataz.application.ports.security import PasswordHasherBusyError
+from kapataz.domain.platform.settings import PlatformSettings
+from kapataz.infrastructure.persistence.tables import PlatformSettingsRow
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
-from tests.support import STRONG_PASSWORD, fast_hasher, harness, make_settings
+from tests.support import START, STRONG_PASSWORD, fast_hasher, harness
+
+
+def _closed_registration(*allowed: str) -> MemoryUnitOfWorkFactory:
+    """RN-13: cerrado, salvo para los emails habilitados en la zona (RF-SA-07)."""
+    factory = MemoryUnitOfWorkFactory()
+    factory.set_platform(registration_open=False)
+    for email in allowed:
+        row = AllowedEmail(uuid4(), email, START)
+        factory.state.allowed_emails[row.id] = row
+    return factory
 
 
 def _register(h, email: str, password: str = STRONG_PASSWORD):
@@ -17,9 +31,8 @@ def _register(h, email: str, password: str = STRONG_PASSWORD):
 @pytest.mark.owasp("A07")
 def test_registro_cerrado_responde_igual_al_no_habilitado_y_no_le_envia_nada():
     """F-03: la respuesta no dice qué emails están en la lista."""
-    factory = MemoryUnitOfWorkFactory()
-    settings = make_settings(registration_open=False, registration_allowlist="luis@example.com")
-    with harness(settings, uow_factory=factory) as h:
+    factory = _closed_registration("luis@example.com")
+    with harness(uow_factory=factory) as h:
         unlisted = _register(h, "ana@example.com")
         listed = _register(h, "luis@example.com")
         sent = h.deliver_emails()
@@ -35,8 +48,9 @@ def test_registro_cerrado_responde_igual_al_no_habilitado_y_no_le_envia_nada():
 @pytest.mark.req("RN-13")
 @pytest.mark.parametrize("is_open", [True, False])
 def test_la_pagina_de_registro_sabe_si_esta_abierto(is_open):
-    settings = make_settings(registration_open=is_open, registration_allowlist="ana@example.com")
-    with harness(settings) as h:
+    factory = _closed_registration("ana@example.com")
+    factory.set_platform(registration_open=is_open)
+    with harness(uow_factory=factory) as h:
         response = h.client.get("/api/auth/registration")
 
     assert response.status_code == 200
@@ -46,10 +60,7 @@ def test_la_pagina_de_registro_sabe_si_esta_abierto(is_open):
 
 @pytest.mark.req("RN-13")
 def test_registro_cerrado_admite_email_de_la_lista():
-    settings = make_settings(
-        registration_open=False, registration_allowlist="otro@example.com, Ana@Example.com"
-    )
-    with harness(settings) as h:
+    with harness(uow_factory=_closed_registration("otro@example.com", "ana@example.com")) as h:
         response = _register(h, "  ana@EXAMPLE.com ")
         sent_emails = h.deliver_emails()
 
@@ -59,14 +70,13 @@ def test_registro_cerrado_admite_email_de_la_lista():
 
 @pytest.mark.req("RN-13")
 def test_registro_cerrado_por_defecto():
-    settings = make_settings()
-    defaults = type(settings).model_fields["registration_open"].default
-    assert defaults is False
+    assert PlatformSettings().registration_open is False
+    assert PlatformSettingsRow.__table__.c.registration_open.server_default.arg.text == "false"
 
 
 @pytest.mark.req("RF-AC-01")
 def test_registro_abierto_envia_enlace_de_verificacion():
-    with harness(make_settings(registration_open=True)) as h:
+    with harness() as h:
         response = _register(h, "ana@example.com")
         # La petición no espera al SMTP (F-03): sale después, por la cola.
         assert h.email.sent == []

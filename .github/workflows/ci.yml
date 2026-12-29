@@ -118,7 +118,7 @@ jobs:
         # docker compose config en modo local y producción, con las plantillas:
         # kapataz, kapataz-worker y kapataz-tools sin DATABASE_MIGRATION_URL ni
         # contraseñas de PostgreSQL; kapataz-migrate con la URL del
-        # propietario y nada más. Reglas en deploy/check_compose_env.py, con
+        # propietario y nada más, y kapataz-operator con la suya. Reglas en deploy/check_compose_env.py, con
         # el python3 del runner (en el servidor, el de la imagen).
         run: python3 --version && sh deploy/check-compose-env.sh
       - name: actionlint
@@ -268,6 +268,7 @@ jobs:
       TEST_DATABASE_URL: postgresql+asyncpg://kapataz_app:app-ci@localhost:5432/kapataz_test
       TEST_DATABASE_MIGRATION_URL: postgresql+asyncpg://kapataz_owner:owner-ci@localhost:5432/kapataz_test
       TEST_DATABASE_VOICE_URL: postgresql+asyncpg://kapataz_voice:voice-ci@localhost:5432/kapataz_test
+      TEST_DATABASE_OPERATOR_URL: postgresql+asyncpg://kapataz_operator:operator-ci@localhost:5432/kapataz_test
       LLM_BACKEND: fake
       EMAIL_BACKEND: fake
       # Las pruebas de OCR y de RNF-17 con escaneados corren siempre en CI: si
@@ -293,7 +294,7 @@ jobs:
           sudo apt-get install --yes --no-install-recommends tesseract-ocr tesseract-ocr-spa
           tesseract --version
           tesseract --list-langs | grep -qx spa
-      - name: Roles de PostgreSQL (kapataz_owner, kapataz_app y kapataz_voice)
+      - name: Roles de PostgreSQL (kapataz_owner, kapataz_app, kapataz_voice y kapataz_operator)
         env:
           PGHOST: localhost
           PGPORT: "5432"
@@ -303,6 +304,7 @@ jobs:
           KAPATAZ_OWNER_DB_PASSWORD: owner-ci
           KAPATAZ_APP_DB_PASSWORD: app-ci
           KAPATAZ_VOICE_DB_PASSWORD: voice-ci
+          KAPATAZ_OPERATOR_DB_PASSWORD: operator-ci
         # Dos veces: la segunda no debe fallar ni tocar nada (deploy.sh y
         # local-up.sh lo repiten en cada arranque).
         run: |
@@ -514,7 +516,7 @@ jobs:
             --env POSTGRES_USER=postgres --env POSTGRES_PASSWORD=postgres-ci \
             --env POSTGRES_DB=kapataz_e2e \
             --env KAPATAZ_OWNER_DB_PASSWORD=owner-ci --env KAPATAZ_APP_DB_PASSWORD=app-ci \
-            --env KAPATAZ_VOICE_DB_PASSWORD=voice-ci \
+            --env KAPATAZ_VOICE_DB_PASSWORD=voice-ci --env KAPATAZ_OPERATOR_DB_PASSWORD=operator-ci \
             --volume "$PWD/deploy/postgres-init/10-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro" \
             "$POSTGRES_IMAGE"
           # Por TCP: el servidor temporal de initdb solo escucha en su socket.
@@ -592,7 +594,26 @@ jobs:
             echo "::error::kapataz-voz no se conecta con el rol kapataz_voice"
             status=1
           fi
+          # La clave del segundo factor, solo en la api y en kapataz-operator (S10-36).
+          id=$(docker compose --env-file .env.local \
+            -f docker-compose.yml -f docker-compose.local.yml ps -q kapataz-worker)
+          if [ -n "$id" ] && docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$id" \
+              | grep -qE '^SECOND_FACTOR_KEY=.'; then
+            echo "::error::kapataz-worker recibe la clave del segundo factor"
+            status=1
+          fi
           exit "$status"
+      - name: kapataz-operator administra la plataforma con su rol (ADR-031)
+        # Cambia un ajuste con kapataz_operator y lo lee con kapataz_app.
+        env:
+          KAPATAZ_IMAGE_TAG: ${{ env.IMAGE_TAG }}
+        run: |
+          run() {
+            docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml \
+              --profile tools run --rm --no-deps --no-TTY "$@"
+          }
+          run kapataz-operator kapataz-admin set grace_days 15
+          run kapataz-tools kapataz-admin show-settings | grep -x 'grace_days=15'
       - name: Logs de Compose si algo falla
         # Si el job cae antes del arranque (Trivy, por ejemplo), .env.local
         # aún no existe y Compose no llegó a levantar nada.

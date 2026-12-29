@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from kapataz.application.ports.second_factor import SecondFactorKeyError
 from kapataz.domain.accounts.model import UserId
+from kapataz.domain.platform.admin import PlatformAdminId
 
 ISSUER: Final = "Kapataz"
 STEP_SECONDS: Final = 30
@@ -37,11 +38,11 @@ class TotpSecondFactorCodes:
     def new_secret(self) -> str:
         return pyotp.random_base32()
 
-    def encrypt(self, secret: str, user_id: UserId) -> bytes:
+    def encrypt(self, secret: str, user_id: UserId | PlatformAdminId) -> bytes:
         nonce = secrets.token_bytes(_NONCE_BYTES)
         return nonce + self._cipher.encrypt(nonce, secret.encode("ascii"), user_id.bytes)
 
-    def decrypt(self, encrypted: bytes, user_id: UserId) -> str:
+    def decrypt(self, encrypted: bytes, user_id: UserId | PlatformAdminId) -> str:
         nonce, sealed = encrypted[:_NONCE_BYTES], encrypted[_NONCE_BYTES:]
         try:
             return self._cipher.decrypt(nonce, sealed, user_id.bytes).decode("ascii")

@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Protocol
 
 from kapataz.domain.accounts.model import UserId
+from kapataz.domain.platform.admin import PlatformAdminId
 
 
 class SecondFactorKeyError(Exception):
@@ -17,11 +18,11 @@ class SecondFactorCodes(Protocol):
         """En base 32, como la escriben las apps de códigos."""
         ...
 
-    def encrypt(self, secret: str, user_id: UserId) -> bytes:
+    def encrypt(self, secret: str, user_id: UserId | PlatformAdminId) -> bytes:
         """Atado al usuario: copiado a otro, no se descifra."""
         ...
 
-    def decrypt(self, encrypted: bytes, user_id: UserId) -> str:
+    def decrypt(self, encrypted: bytes, user_id: UserId | PlatformAdminId) -> str:
         """Lanza ``SecondFactorKeyError`` si no se cifró con esta clave para ese usuario."""
         ...
 
