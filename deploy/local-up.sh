@@ -238,7 +238,9 @@ main() {
     # Bloque 9, kapataz_operator en uno anterior al 10) sin tocar los que
     # existen; el mismo paso que deploy.sh.
     kapataz_log "roles de PostgreSQL (los que falten)"
-    local_compose exec -T kapataz-db sh /docker-entrypoint-initdb.d/10-roles.sh
+    # Con «sh -c»: Git Bash convertiría la ruta suelta en una de Windows
+    # (C:/Program Files/Git/...), que no existe en el contenedor.
+    local_compose exec -T kapataz-db sh -c 'sh /docker-entrypoint-initdb.d/10-roles.sh'
     kapataz_log "aplicando migraciones"
     local_compose run --rm --no-deps kapataz-migrate
     kapataz_log "arrancando kapataz, kapataz-worker y kapataz-voz"
