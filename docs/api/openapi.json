@@ -714,6 +714,66 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Vacía la demostración y vuelve a la cuenta propia",
+        "description": "Borra todos los datos de ejemplo, también las facturas emitidas en la demostración, y saca de ella a todas las sesiones de la cuenta (RF-CF-04). Los datos propios no se tocan, y el uso de IA de la demostración sigue contando en el límite del mes. No se puede deshacer. 404 `/problemas/demostracion-no-disponible` si no hay datos de ejemplo; 409 `/problemas/demostracion-en-uso` si se cruza varias veces con otra escritura en ellos.",
+        "operationId": "empty_demo_space_api_auth_space_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/auth/ai-notice": {
@@ -3911,6 +3971,81 @@
           },
           "404": {
             "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "documentos"
+        ],
+        "summary": "Borra un documento descartado o fallido, con su PDF",
+        "description": "No se puede deshacer (S4-11). En cualquier otro estado responde 409 `/problemas/cambio-de-estado-de-documento-no-permitido`: uno aprobado o en revisión se excluye (RN-08). El mismo PDF se puede volver a subir.",
+        "operationId": "delete_document_api_documents__document_id__delete",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
             "content": {
               "application/problem+json": {
                 "schema": {

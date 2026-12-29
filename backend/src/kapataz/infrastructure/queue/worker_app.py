@@ -41,7 +41,9 @@ Los emails de la cuenta (cola «correo», ``SendAccountEmail``, ADR-025) los
 atiende el mismo proceso con otro worker aparte, para que un enlace no espere a
 que acabe un PDF con OCR. La tarea de limpieza del acceso (cola
 «mantenimiento», cada hora) borra las peticiones y los contadores de más de 24
-horas (``PurgeAccessData``).
+horas (``PurgeAccessData``). Y otra, también cada hora, borra las carpetas de las
+cuentas borradas que el disco no dejó borrar en su momento (``PurgeAccountFiles``,
+ADR-039).
 
 Los logs llevan la cuenta, el documento, el intento, el resultado y la
 duración; nunca el nombre del fichero ni nada del contenido (ADR-015). De un
@@ -71,6 +73,7 @@ from kapataz.application.use_cases.ingest_document import (
 )
 from kapataz.application.use_cases.platform.check_newest_opus import CheckNewestOpus
 from kapataz.application.use_cases.purge_access_data import PurgeAccessData
+from kapataz.application.use_cases.purge_account_files import PurgeAccountFiles
 from kapataz.application.use_cases.purge_expired_conversations import PurgeExpiredConversations
 from kapataz.application.use_cases.quotes.expire_quotes import ExpireQuotes
 from kapataz.application.use_cases.search.index_document import (
@@ -141,6 +144,10 @@ SEND_EMAIL_CONTEXT_KEY = "send_account_email"
 PURGE_ACCESS_CONTEXT_KEY = "purge_access_data"
 PURGE_ACCESS_TASK = "kapataz.purge_access_data"
 PURGE_ACCESS_CRON = "23 * * * *"
+# Carpetas de cuentas ya borradas (ADR-039): lo que no se pudo borrar al momento.
+PURGE_FILES_CONTEXT_KEY = "purge_account_files"
+PURGE_FILES_TASK = "kapataz.purge_account_files"
+PURGE_FILES_CRON = "53 * * * *"
 # Si hay un Opus nuevo (ADR-005): una vez al día, a las 6:47 UTC. No gasta tokens.
 CHECK_OPUS_CONTEXT_KEY = "check_newest_opus"
 CHECK_OPUS_TASK = "kapataz.check_newest_opus"
@@ -347,6 +354,14 @@ def build_procrastinate_app(conninfo: str, *, connection_options: str = "") -> p
             queueing_lock=PURGE_ACCESS_TASK,
             pass_context=True,
         )(purge_access_data_task)
+    )
+    app.periodic(cron=PURGE_FILES_CRON, periodic_id="carpetas-de-cuentas-borradas")(
+        app.task(
+            name=PURGE_FILES_TASK,
+            queue=MAINTENANCE_QUEUE,
+            queueing_lock=PURGE_FILES_TASK,
+            pass_context=True,
+        )(purge_account_files_task)
     )
     app.periodic(cron=CHECK_OPUS_CRON, periodic_id="opus-nuevo")(
         app.task(
@@ -745,6 +760,21 @@ async def purge_access_data_task(context: procrastinate.JobContext, timestamp: i
         log.info("limpieza_acceso", peticiones=purged.requests, contadores=purged.counters)
 
 
+async def purge_account_files_task(context: procrastinate.JobContext, timestamp: int) -> None:
+    """Las carpetas de cuentas borradas que siguen en el disco (ADR-039). Al log, solo números."""
+    del timestamp
+    purge: PurgeAccountFiles | None = context.additional_context.get(PURGE_FILES_CONTEXT_KEY)
+    log = _log.bind(use_case="PurgeAccountFiles", job_id=context.job.id)
+    if purge is None:
+        log.error("carpetas_sin_configurar")
+        return
+    result = await purge.execute()
+    if result.failed:
+        log.error("carpetas_sin_borrar", borradas=result.removed, sin_borrar=result.failed)
+    elif result.removed:
+        log.info("carpetas_borradas", borradas=result.removed)
+
+
 async def check_newest_opus_task(context: procrastinate.JobContext, timestamp: int) -> None:
     """Apunta el Opus más nuevo para que la zona avise (ADR-005). Sin clave de Claude, nada.
 
@@ -877,6 +907,7 @@ async def run_worker(
     sweep_photos: SweepOrphanPhotos | None = None,
     send_email: SendAccountEmail | None = None,
     purge_access: PurgeAccessData | None = None,
+    purge_files: PurgeAccountFiles | None = None,
     check_newest_opus: CheckNewestOpus | None = None,
 ) -> None:
     """Procesa la cola hasta SIGTERM (o, con ``wait=False``, hasta vaciarla).
@@ -910,6 +941,7 @@ async def run_worker(
                 PURGE_TRANSCRIPTIONS_CONTEXT_KEY: purge_transcriptions,
                 SWEEP_PHOTOS_CONTEXT_KEY: sweep_photos,
                 PURGE_ACCESS_CONTEXT_KEY: purge_access,
+                PURGE_FILES_CONTEXT_KEY: purge_files,
                 CHECK_OPUS_CONTEXT_KEY: check_newest_opus,
             },
             install_signal_handlers=install_signal_handlers,

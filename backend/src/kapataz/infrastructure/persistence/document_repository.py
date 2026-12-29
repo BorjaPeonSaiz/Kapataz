@@ -82,20 +82,22 @@ class SqlSourceDocumentRepository:
         # ON CONFLICT DO NOTHING sobre la restricción única (cuenta, hash): con
         # dos subidas a la vez, la segunda espera a que la primera confirme y
         # no inserta nada (RF-IN-07). Sin error, la transacción sigue viva para
-        # leer el documento que ya estaba.
-        inserted = await self._session.scalar(
-            pg_insert(SourceDocumentRow)
-            .values(**_document_values(document), filename=document.filename)
-            .on_conflict_do_nothing(constraint=_HASH_CONSTRAINT)
-            .returning(SourceDocumentRow.id)
-        )
-        if inserted is not None:
-            return
-        existing = await self.find_by_hash(document.content_hash)
-        if existing is None:  # pragma: no cover - solo si lo borran entre las dos sentencias
-            msg = "El documento duplicado ya no existe."
-            raise RuntimeError(msg)
-        raise DuplicateDocumentError(existing.id, existing.uploaded_at)
+        # leer el documento que ya estaba. Si lo borran entre las dos sentencias
+        # (S4-11), ya no hay duplicado y se da de alta a la segunda.
+        for _ in range(2):
+            inserted = await self._session.scalar(
+                pg_insert(SourceDocumentRow)
+                .values(**_document_values(document), filename=document.filename)
+                .on_conflict_do_nothing(constraint=_HASH_CONSTRAINT)
+                .returning(SourceDocumentRow.id)
+            )
+            if inserted is not None:
+                return
+            existing = await self.find_by_hash(document.content_hash)
+            if existing is not None:
+                raise DuplicateDocumentError(existing.id, existing.uploaded_at)
+        msg = "El documento duplicado ya no existe."  # pragma: no cover - dos borrados seguidos
+        raise RuntimeError(msg)  # pragma: no cover
 
     async def get(self, document_id: SourceDocumentId) -> SourceDocument | None:
         return await self._load(SourceDocumentRow.id == document_id, for_update=False)
@@ -130,6 +132,20 @@ class SqlSourceDocumentRepository:
             .limit(1)
         )
         return _document_id(found)
+
+    async def delete(self, document_id: SourceDocumentId) -> None:
+        deleted = await self._session.scalar(
+            delete(SourceDocumentRow)
+            .where(
+                SourceDocumentRow.tenant_id == self._scope.tenant_id,
+                SourceDocumentRow.id == document_id,
+            )
+            .returning(SourceDocumentRow.id)
+        )
+        if deleted is None:
+            # La política only_never_approved (0038) no deja ver al DELETE los demás estados.
+            msg = "El documento no existe en la cuenta o no se puede borrar."
+            raise LookupError(msg)
 
     async def save(self, document: SourceDocument) -> None:
         self._scope.check(document.tenant_id)

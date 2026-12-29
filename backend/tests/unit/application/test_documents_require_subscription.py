@@ -1,6 +1,6 @@
 """RN-12 en la ingesta: sin suscripción activa se ven los documentos, pero no se cambia nada.
 
-Corregir, aprobar, excluir, reabrir, reintentar y rescatar responden
+Corregir, aprobar, excluir, reabrir, reintentar, rescatar y borrar responden
 ``SubscriptionInactiveError`` antes de abrir la transacción: el documento, el
 histórico, los clientes y la cola quedan como estaban. Cada caso se repite con
 la suscripción activa para comprobar que el rechazo viene de RN-12 y no del
@@ -21,6 +21,7 @@ from kapataz.application.use_cases.documents.correct_extraction import (
     ExtractionCorrection,
     PartyCorrection,
 )
+from kapataz.application.use_cases.documents.delete_document import DeleteDocument
 from kapataz.application.use_cases.documents.exclude_document import ExcludeDocument
 from kapataz.application.use_cases.documents.reclassify_document import ReclassifyDocument
 from kapataz.application.use_cases.documents.reopen_document import ReopenDocument
@@ -36,12 +37,13 @@ from kapataz.domain.documents.source_document import (
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from tests.billing_support import save_issuer
+from tests.fakes.file_storage import MemoryFileStorage
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.unit.domain.document_factories import LATER, in_review, read
 
 type Run = Callable[
     [MemoryUnitOfWorkFactory, FakeSubscriptions, TenantId, SourceDocument],
-    Awaitable[SourceDocument],
+    Awaitable[SourceDocument | None],
 ]
 
 
@@ -83,6 +85,11 @@ async def _reclassify(factory, subscriptions, tenant_id, document):
     return await use_case.execute(tenant_id, document.id, DocumentKind.INVOICE)
 
 
+async def _delete(factory, subscriptions, tenant_id, document):
+    use_case = DeleteDocument(factory, MemoryFileStorage(), subscriptions)
+    await use_case.execute(tenant_id, document.id)
+
+
 CASES = [
     pytest.param(
         Case(in_review, _correct),
@@ -114,6 +121,11 @@ CASES = [
         id="rescatar",
         marks=[pytest.mark.req("RF-IN-02")],
     ),
+    pytest.param(
+        Case(lambda: read().fail(FailureReason.ENCRYPTED), _delete),
+        id="borrar",
+        marks=[pytest.mark.req("RN-08")],
+    ),
 ]
 
 
@@ -136,7 +148,8 @@ def test_sin_suscripcion_no_se_cambia_ningun_documento(case: Case) -> None:
     assert factory.state == before
     # Con la suscripción activa, lo mismo sale bien: el rechazo era por RN-12.
     changed = asyncio.run(_awaited(case.run(factory, FakeSubscriptions(), tenant_id, document)))
-    assert factory.state.documents[document.id] == changed != document
+    # Borrado, ya no está: ``None`` en los dos lados.
+    assert factory.state.documents.get(document.id) == changed != document
 
 
 @pytest.mark.req("RN-12")

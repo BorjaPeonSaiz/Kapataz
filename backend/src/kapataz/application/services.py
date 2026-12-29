@@ -26,6 +26,7 @@ from kapataz.application.use_cases.customers.update_customer import UpdateCustom
 from kapataz.application.use_cases.documents.approve_document import ApproveDocument
 from kapataz.application.use_cases.documents.check_photo_notice import CheckPhotoNotice
 from kapataz.application.use_cases.documents.correct_extraction import CorrectExtraction
+from kapataz.application.use_cases.documents.delete_document import DeleteDocument
 from kapataz.application.use_cases.documents.exclude_document import ExcludeDocument
 from kapataz.application.use_cases.documents.get_document import GetDocument
 from kapataz.application.use_cases.documents.get_document_file import GetDocumentFile
@@ -40,6 +41,7 @@ from kapataz.application.use_cases.documents.retry_document import RetryDocument
 from kapataz.application.use_cases.documents.watch_document_progress import (
     WatchDocumentProgress,
 )
+from kapataz.application.use_cases.empty_demo_space import EmptyDemoSpace
 from kapataz.application.use_cases.invoices.corrections import (
     CorrectOverbilling,
     CreateCorrection,
@@ -151,6 +153,7 @@ class AppServices:
     change_second_factor: ChangeSecondFactor
     switch_account_space: SwitchAccountSpace
     get_space_status: GetSpaceStatus
+    empty_demo_space: EmptyDemoSpace
     accept_ai_notice: AcceptAiNotice
     monthly_usage: MonthlyUsageReader
     stream_chat_reply: StreamChatReply
@@ -164,6 +167,7 @@ class AppServices:
     correct_extraction: CorrectExtraction
     approve_document: ApproveDocument
     exclude_document: ExcludeDocument
+    delete_document: DeleteDocument
     reopen_document: ReopenDocument
     retry_document: RetryDocument
     reclassify_document: ReclassifyDocument

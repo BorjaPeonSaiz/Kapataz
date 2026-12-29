@@ -136,6 +136,10 @@ class SourceDocumentRepository(Protocol):
         """
         ...
 
+    async def delete(self, document_id: SourceDocumentId) -> None:
+        """Borra un documento descartado o fallido (S4-11). Los demás, la base de datos no deja."""
+        ...
+
     async def save(self, document: SourceDocument) -> None:
         """Guarda el estado. Si la extracción vigente es nueva, la inserta con sus campos.
 

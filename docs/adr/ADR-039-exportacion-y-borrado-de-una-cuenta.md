@@ -6,7 +6,7 @@
 - **Requisitos relacionados:** RF-CF-03, RF-CF-04, RF-AC-06, RF-PG-03, RF-SA-05, RN-08, RN-10, RN-12, RN-13, RN-F-02, RN-F-07 (ADR-012, ADR-016, ADR-024, ADR-035, ADR-038)
 - **Se cierra en:** Bloque 10: la exportación en la fase 7 y el borrado en la fase 8
 
-> Recoge las decisiones D2 (cerrar la cuenta no es cancelar la suscripción), D3 (los eventos se borran con la cuenta) y D4 (contenido de la exportación) de la [propuesta 04](../propuestas/04-bloque-10-cuenta-pwa-y-produccion.md), aprobadas por Borja el 27/12/2026. Lo que no venía en la propuesta está en «Confirmado por Borja» y se revisa al programarlo.
+> Recoge las decisiones D2 (cerrar la cuenta no es cancelar la suscripción), D3 (los eventos se borran con la cuenta) y D4 (contenido de la exportación) de la [propuesta 04](../propuestas/04-bloque-10-cuenta-pwa-y-produccion.md), aprobadas por Borja el 27/12/2026. Lo que no venía en la propuesta está en «Confirmado por Borja» y se revisa al programarlo. Lo que ya existe en el código, en «Precisiones de la fase 8».
 
 ## Contexto
 
@@ -129,6 +129,22 @@ Fijado al escribir este ADR; el número es el de `docs/11-diseno-cuenta-y-plataf
 - **K24:** una cuenta que nunca llega a pagar se borra a los 30 días.
 - **K28:** el rol `kapataz_operator`.
 - **K25:** RN-F-02 dice que «ningún camino del código permite `UPDATE` ni `DELETE`» sobre una factura emitida, y este borrado es uno. Se le añade «La única excepción es borrar la cuenta entera (RF-AC-06, RN-12) o su espacio de demostración (RF-CF-04)».
+
+## Precisiones de la fase 8 (29/12/2026)
+
+La fase 8 se ha hecho sin el cierre de cuenta (propuesta 05). Migración 0038.
+
+- **De momento, `delete_account_data` solo borra una demostración** cuya cuenta padre sea la fijada. Los otros casos llegan con sus fechas de borrado. Cualquier otra cuenta, exista o no, da el mismo error, `KZD01`, para no decir si existe.
+- **El consumo no se borra: pasa a la cuenta.** La demostración comparte con su cuenta el límite mensual de IA (ADR-028) y el tope diario de dictado (S9-03). Si `ai_usage` y `transcriptions` se borraran, vaciarla devolvería el límite, y se podría repetir sin fin. Pasan las cifras y las fechas, nunca el texto dictado. Una petición de IA en curso cuenta por lo que había reservado, porque ya nadie podrá cerrarla; un dictado en curso queda cancelado, y su audio lo borra la tarea de transcribir, que por eso no se quita de la cola. Al borrar una cuenta entera no hay a quién pasarlo y se borra.
+- **Los eventos de una demostración ya no se pueden borrar fuera de la función.** Hasta la 0037, el trigger de `audit_events` dejaba al propietario.
+- **Las sesiones que estaban dentro vuelven a la cuenta**, en la misma transacción.
+- **La carpeta se intenta borrar al momento.** Si el disco falla, el vaciado se da por hecho igualmente, porque los datos ya no están, y la tarea `kapataz.purge_account_files` lo repite cada hora. Mientras, volver a cargarla falla con `DemoSpaceBeingEmptiedError`; la ruta de carga, que llega en la fase 9, responderá `409 demostracion-vaciandose`.
+- **Una ingesta en curso** no guarda nada en una demostración vaciada: al ver que el documento ya no existe, borra los ficheros que haya dejado.
+- **El propietario de las tablas** podría apuntarse él mismo el permiso y borrar una fila suelta. No gana nada nuevo, porque ya puede desactivar los triggers; ninguno de los roles con los que corre la aplicación puede escribir `account_deletions`.
+- **La 0038 no se deshace con carpetas pendientes**: se perdería qué ficheros faltan por borrar.
+- **Si se cruza con otra escritura en la demostración** (un documento que se está leyendo, una factura que se está emitiendo), PostgreSQL corta una de las dos transacciones. El vaciado se intenta hasta tres veces y, si no puede, responde `409 demostracion-en-uso`; la otra, si es la cortada, falla entera.
+- **Vaciar no pide la suscripción activa** (no crea nada ni usa la IA). Borrar un documento descartado, sí (RN-12).
+- **Documentos descartados:** el rol de la aplicación gana `DELETE` sobre `source_documents`, y una política restrictiva solo le deja borrar los descartados y los fallidos. Un excluido no se borra: puede volver a revisión. Los ficheros se borran antes de confirmar: si el disco falla, el documento sigue en la lista y se puede repetir.
 
 ## Consecuencias
 

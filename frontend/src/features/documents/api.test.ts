@@ -10,6 +10,7 @@ const fetchMock = vi.hoisted(() => {
 import { PROBLEM } from "@/api/problem";
 import {
   approveDocument,
+  deleteDocument,
   getDocumentFile,
   listDocuments,
   parsePendingReasons,
@@ -49,6 +50,22 @@ describe("cliente de documentos", () => {
     const url = new URL(lastRequest().url);
     expect(url.searchParams.getAll("status")).toEqual(["needs_review", "ready"]);
     expect(url.searchParams.get("cursor")).toBe("abc");
+  });
+
+  it("borrar da el 204 por bueno y conserva el motivo de un rechazo req('RN-08')", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    expect(await deleteDocument(ID)).toEqual({ ok: true, data: null });
+    expect(lastRequest().method).toBe("DELETE");
+    expect(new URL(lastRequest().url).pathname).toBe(`/api/documents/${ID}`);
+
+    fetchMock.mockResolvedValueOnce(
+      json({ type: PROBLEM.documentStateChange }, 409, "application/problem+json"),
+    );
+    expect(await deleteDocument(ID)).toMatchObject({
+      ok: false,
+      status: 409,
+      type: PROBLEM.documentStateChange,
+    });
   });
 
   it("la subida es multipart con un campo files por PDF req('RF-IN-01')", async () => {

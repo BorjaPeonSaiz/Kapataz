@@ -86,6 +86,7 @@ from kapataz.application.use_cases.customers.update_customer import UpdateCustom
 from kapataz.application.use_cases.documents.approve_document import ApproveDocument
 from kapataz.application.use_cases.documents.check_photo_notice import CheckPhotoNotice
 from kapataz.application.use_cases.documents.correct_extraction import CorrectExtraction
+from kapataz.application.use_cases.documents.delete_document import DeleteDocument
 from kapataz.application.use_cases.documents.exclude_document import ExcludeDocument
 from kapataz.application.use_cases.documents.get_document import GetDocument
 from kapataz.application.use_cases.documents.get_document_file import GetDocumentFile
@@ -101,6 +102,7 @@ from kapataz.application.use_cases.documents.sweep_orphan_photos import SweepOrp
 from kapataz.application.use_cases.documents.watch_document_progress import (
     WatchDocumentProgress,
 )
+from kapataz.application.use_cases.empty_demo_space import EmptyDemoSpace
 from kapataz.application.use_cases.import_document import ImportDocument
 from kapataz.application.use_cases.ingest_document import IngestDocument
 from kapataz.application.use_cases.invoices.corrections import (
@@ -168,6 +170,7 @@ from kapataz.application.use_cases.professional.save_professional import SavePro
 from kapataz.application.use_cases.purchases.list_purchases import ListPurchases
 from kapataz.application.use_cases.purchases.search_suppliers import SearchSuppliers
 from kapataz.application.use_cases.purge_access_data import PurgeAccessData
+from kapataz.application.use_cases.purge_account_files import PurgeAccountFiles
 from kapataz.application.use_cases.purge_expired_conversations import PurgeExpiredConversations
 from kapataz.application.use_cases.queries.usual_price import GetUsualPrice
 from kapataz.application.use_cases.quotes.accept_quote import AcceptQuote
@@ -371,6 +374,7 @@ def build_services(
         get_space_status=GetSpaceStatus(
             uow_factory, real_invoicing=settings.real_invoicing_enabled
         ),
+        empty_demo_space=EmptyDemoSpace(uow_factory, PurgeAccountFiles(uow_factory, storage)),
         accept_ai_notice=AcceptAiNotice(uow_factory, clock),
         monthly_usage=monthly_usage,
         stream_chat_reply=StreamChatReply(
@@ -388,6 +392,7 @@ def build_services(
         correct_extraction=CorrectExtraction(uow_factory, clock, subscriptions),
         approve_document=ApproveDocument(uow_factory, clock, subscriptions),
         exclude_document=ExcludeDocument(uow_factory, subscriptions),
+        delete_document=DeleteDocument(uow_factory, storage, subscriptions),
         reopen_document=ReopenDocument(uow_factory, subscriptions),
         retry_document=RetryDocument(uow_factory, subscriptions),
         reclassify_document=ReclassifyDocument(uow_factory, subscriptions),
@@ -909,6 +914,7 @@ async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEART
             sweep_photos=SweepOrphanPhotos(storage, SystemClock()),
             send_email=build_send_account_email(settings, SqlAlchemyUnitOfWorkFactory(engine)),
             purge_access=PurgeAccessData(SqlAlchemyUnitOfWorkFactory(engine), SystemClock()),
+            purge_files=PurgeAccountFiles(SqlAlchemyUnitOfWorkFactory(engine), storage),
             check_newest_opus=build_check_newest_opus(
                 settings, SqlAlchemyUnitOfWorkFactory(engine)
             ),

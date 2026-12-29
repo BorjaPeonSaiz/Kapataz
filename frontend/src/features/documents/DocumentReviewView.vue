@@ -94,7 +94,7 @@ const tab = ref<"data" | "document">("data");
 const page = ref(1);
 const activePath = ref<string | null>(null);
 
-type Busy = "save" | "approve" | "exclude" | "reopen" | "retry" | "reclassify" | null;
+type Busy = "save" | "approve" | "exclude" | "delete" | "reopen" | "retry" | "reclassify" | null;
 const busy = ref<Busy>(null);
 type Message = {
   tone: "success" | "info" | "danger";
@@ -109,6 +109,7 @@ const blockedEl = ref<HTMLElement | null>(null);
 const titleEl = ref<HTMLElement | null>(null);
 
 const showExclude = ref(false);
+const showDelete = ref(false);
 const showLeave = ref(false);
 const question = leaveQuestion(() => {
   showLeave.value = true;
@@ -118,6 +119,8 @@ const status = computed<DocumentStatus | null>(() => detail.value?.status ?? nul
 const editable = computed(() => status.value === "needs_review" || status.value === "ready");
 // RN-12: sin suscripción activa se puede mirar, pero no cambiar nada.
 const locked = computed(() => documents.readOnly);
+// S4-11: uno que nunca ha contado para nada se puede borrar; los demás se excluyen (RN-08).
+const deletable = computed(() => status.value === "discarded" || status.value === "failed");
 const readonlyForm = computed(() => !editable.value || locked.value);
 const extraction = computed(() => detail.value?.extraction ?? null);
 const kindDirty = computed(() => kindChoice.value !== savedKind.value);
@@ -389,7 +392,7 @@ async function approve() {
 }
 
 async function run(
-  kind: Exclude<Busy, null | "save" | "approve">,
+  kind: Exclude<Busy, null | "save" | "approve" | "delete">,
   action: () => Promise<ApiResult<DocumentDetail>>,
   ok: Message,
 ) {
@@ -424,6 +427,24 @@ function doExclude() {
     text: t("documents.action.excluded"),
     undo: true,
   });
+}
+async function doDelete() {
+  showDelete.value = false;
+  if (busy.value) return;
+  busy.value = "delete";
+  const target = id.value;
+  message.value = null;
+  try {
+    const r = await documents.remove(target);
+    if (target !== id.value) return;
+    // `replace`: «Atrás» no vuelve a un documento que ya no existe.
+    if (r.ok) await router.replace(backTo.value);
+    else if (!handleFailure(r)) networkError();
+  } catch {
+    if (target === id.value) networkError();
+  } finally {
+    busy.value = null;
+  }
 }
 const reopen = () => run("reopen", () => documents.reopen(id.value), null);
 // Las dos vuelven a leer el documento con Claude.
@@ -913,6 +934,14 @@ onBeforeUnmount(() => documents.disconnect());
                 {{ t("documents.action.exclude") }}
               </BaseButton>
               <BaseButton
+                v-if="deletable && !locked"
+                variant="danger"
+                :loading="busy === 'delete'"
+                @click="showDelete = true"
+              >
+                {{ t("documents.action.delete") }}
+              </BaseButton>
+              <BaseButton
                 v-if="detail.status === 'excluded' && !locked"
                 :loading="busy === 'reopen'"
                 @click="reopen"
@@ -967,6 +996,16 @@ onBeforeUnmount(() => documents.disconnect());
       :cancel-label="t('documents.exclude.cancel')"
       @confirm="doExclude"
       @cancel="showExclude = false"
+    />
+    <ConfirmSheet
+      v-if="showDelete"
+      danger
+      :title="t('documents.delete.title')"
+      :body="t('documents.delete.body')"
+      :confirm-label="t('documents.delete.confirm')"
+      :cancel-label="t('documents.delete.cancel')"
+      @confirm="doDelete"
+      @cancel="showDelete = false"
     />
     <ConfirmSheet
       v-if="showLeave"

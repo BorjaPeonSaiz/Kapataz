@@ -10,13 +10,9 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 ## Bloque del botón «Cargar datos de ejemplo» (RF-CF-04)
 
 - `gen_synthetic` exporta el contenido de la demo a un JSON empaquetado con la app y un adaptador lo carga sin Faker (Borja, 20/11/2026).
-- El endpoint. Además de `LoadDemoSpace`, tiene que llamar a `issue_demo_billing` (`tools/seed_demo.py`), que emite las facturas de la serie `FK` y registra sus cobros, cada factura en su propia transacción, porque el trigger admite una sola emisión por transacción. Si una emisión falla, el espacio queda cargado sin parte de la facturación; la función de vaciado tiene que poder borrar también las emitidas de una demo (RN-13). Origen: fase 2.3 del Bloque 6, `qa-testing`, 08/12/2026.
+- El endpoint. Además de `LoadDemoSpace`, tiene que llamar a `issue_demo_billing` (`tools/seed_demo.py`), que emite las facturas de la serie `FK` y registra sus cobros, cada factura en su propia transacción, porque el trigger admite una sola emisión por transacción. Si una emisión falla, el espacio queda cargado sin parte de la facturación; hay que vaciarlo (`EmptyDemoSpace`) y ofrecer repetir la carga. Origen: fase 2.3 del Bloque 6, `qa-testing`, 08/12/2026.
 - La demo lleva ofertas de proveedor (Borja, 27/12/2026). Hoy carga por oficio una factura y un albarán sin valorar (`tools/demo_history.py`), así que `precio_de_coste` solo enseña precios pagados. Punto de partida: los presupuestos y tarifas de `samples/purchases/`, que la demo no lee.
-- La función de vaciado: borra todo lo ligado al id (ficheros, `audit_events`, cola); `professional.tenant_id` no tiene `ON DELETE CASCADE`.
-- Espacio de demostración (RN-13): los triggers impiden borrar sus facturas emitidas; la función de mantenimiento necesitará una excepción controlada.
-- Los fragmentos de las facturas de la demo se enlazan sin clave foránea (ADR-007, «Bloque 8»): la función de vaciado los borra aparte.
 - `seed_demo` lanzado en el host guarda los PDF del histórico en el `UPLOADS_DIR` del host, no en el volumen `kapataz-uploads`; para que la app los vea hay que ejecutarlo en `kapataz-tools` con `samples/` y `evals/` montados en solo lectura (`plataforma-entrega`).
-- S7-04 (revisión de seguridad del Bloque 7, `seguridad-ia`, 15/12/2026, media): `KZQ02` impide borrar las versiones enviadas de un presupuesto y sus líneas, también en una demo, así que el vaciado fallaría en cuanto hubiera una. Necesita la misma excepción controlada que las facturas emitidas, con una prueba del vaciado con presupuestos enviados. Para el borrado de una cuenta, Bloque 10.
 
 ## Bloque 10 (cuenta, pagos, PWA y operación)
 
@@ -63,7 +59,8 @@ Qué fase resuelve cada entrada, en la propuesta 04, §5; el orden de las fases,
 - Observaciones de la revisión de seguridad del Bloque 9 (`seguridad-ia`, 23/12/2026; reparto de Borja, mismo día), con el borrado de cuenta (RF-AC-06) y el RGPD:
   - `fk_transcriptions_tenant_id_tenants` no tiene `ON DELETE`: el borrado de cuenta tiene que borrar antes sus transcripciones (son de vida corta, pero las del día siguen ahí para el tope diario);
   - el audio dictado es un dato personal (la voz) aunque solo viva unos segundos en un tmpfs y no se use para identificar a nadie: recogerlo en el RAT y en la EIPD, y confirmar con la asesoría que basta con decirlo así en la política de privacidad.
-- S4-11 (RGPD, con RF-AC-06): no se pueden borrar los documentos descartados o excluidos ni su PDF; borrarlos si no tienen histórico, y que el cierre de cuenta elimine `<UPLOADS_DIR>/<tenant>/`. Los plazos de conservación, con la asesoría.
+- S4-11 (RGPD, con RF-AC-06): que el cierre de cuenta elimine `<UPLOADS_DIR>/<tenant>/` (`PurgeAccountFiles` ya lo hace con la demostración). Los plazos de conservación, con la asesoría.
+- Cierre de cuenta (RF-AC-06, RN-12, ADR-039): lo que la fase 8 reducida dejó fuera. Las fechas de borrado y su trigger, los casos de `delete_account_data` para una cuenta normal, lo que no lleva `tenant_id` (usuario, sesiones, contadores), la repetición del borrado por el operador y la tarea diaria.
 - RN-12 en la revisión: la sesión no dice si la suscripción está activa, así que la pantalla solo pasa a solo lectura tras el primer `suscripcion-inactiva`. Llevar el estado de la suscripción en la sesión.
 - Botón «Parar» en el chat para cortar una respuesta en curso, pensado para respuestas largas con mala cobertura (D4 de `docs/06-diseno-chat.md`; Borja, 08/12/2026).
 - Límites del chat en la prueba de carga con k6 (RNF-16; Borja, 09/12/2026). Se quedan sin tope global: 1 turno en curso y 10 por minuto por cuenta (`ChatLimitsMiddleware`), 10 s de seudonimización y 5000 documentos sumados. El riesgo está en el ejecutor de spaCy, de un solo hilo: con 100 cuentas a la vez, la cola podría pasar de los 10 s (`unavailable`) o incumplir RNF-04. Medirlo, y si no llega, valorar 2 hilos (con la memoria de la api) o un tope global de turnos.

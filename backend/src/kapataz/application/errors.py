@@ -95,3 +95,12 @@ class AuditLogAppendOnlyError(DatabaseRuleError):
     """``KZA01``: el registro de eventos solo admite inserciones (ADR-035)."""
 
     slug = "registro-de-eventos-inmutable"
+
+
+class AccountInUseError(ApplicationError):
+    """Otra transacción escribe en la cuenta que se borra y la base de datos ha cortado esta.
+
+    No queda nada a medias: se puede repetir (ADR-039).
+    """
+
+    slug = "demostracion-en-uso"

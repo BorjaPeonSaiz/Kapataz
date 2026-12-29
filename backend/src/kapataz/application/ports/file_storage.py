@@ -41,7 +41,18 @@ class StoredFileAlreadyExistsError(Exception):
     """Ya hay un fichero con esa clave: un fichero guardado no se sobrescribe."""
 
 
-class FileStoragePort(Protocol):
+class AccountFilesPort(Protocol):
+    """La carpeta entera de una cuenta que ya no existe en la base de datos (ADR-039)."""
+
+    async def delete_account(self, tenant_id: TenantId) -> None:
+        """Borra todos los ficheros de la cuenta. Si no tiene, no hace nada.
+
+        Lanza ``OSError`` si alguno no se deja borrar; se puede repetir.
+        """
+        ...
+
+
+class FileStoragePort(AccountFilesPort, Protocol):
     async def save(self, key: FileKey, content: bytes) -> None:
         """Guarda el fichero de forma atómica: o entero o nada.
 

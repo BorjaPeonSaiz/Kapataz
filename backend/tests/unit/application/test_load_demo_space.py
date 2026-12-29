@@ -27,10 +27,13 @@ from kapataz.application.use_cases.admin.load_demo_space_for_account_id import (
     LoadDemoSpaceForAccountId,
 )
 from kapataz.application.use_cases.demo_space import DemoContent
+from kapataz.application.use_cases.empty_demo_space import EmptyDemoSpace
 from kapataz.application.use_cases.load_demo_space import LoadDemoSpace
+from kapataz.application.use_cases.purge_account_files import PurgeAccountFiles
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.errors import (
     DemoSpaceAlreadyExistsError,
+    DemoSpaceBeingEmptiedError,
     InvalidDemoParentError,
     InvalidEmailError,
     TenantNotFoundError,
@@ -54,6 +57,7 @@ from kapataz.domain.customers.model import Customer, CustomerId
 from kapataz.domain.settings.professional import Professional
 from kapataz.infrastructure.clock import FrozenClock
 from tests.billing_support import ISSUER_TAX_ID, RECIPIENT_TAX_ID
+from tests.fakes.file_storage import MemoryFileStorage
 from tests.fakes.memory_uow import MemoryAccounts, MemoryUnitOfWorkFactory
 
 NOW = datetime(2026, 11, 20, 10, 0, tzinfo=UTC)
@@ -235,6 +239,27 @@ def test_una_segunda_carga_falla_sin_escribir_nada():
         asyncio.run(s.use_case.execute(s.user, _content))
 
     assert s.factory.state == before
+
+
+@pytest.mark.req("RF-CF-04")
+def test_no_se_vuelve_a_cargar_hasta_que_no_queda_ningun_fichero_de_la_anterior():
+    """ADR-039: el espacio tiene siempre el mismo id, y el reintento borraría los nuevos."""
+    s = Scenario()
+    storage = MemoryFileStorage()
+    storage.fail_on_delete = True
+    purge = PurgeAccountFiles(s.factory, storage)
+    asyncio.run(s.use_case.execute(s.user, _content))
+    asyncio.run(EmptyDemoSpace(s.factory, purge).execute(s.user))
+    before = s.factory.state.copy()
+
+    with pytest.raises(DemoSpaceBeingEmptiedError):
+        asyncio.run(s.use_case.execute(s.user, _content))
+    assert s.factory.state == before
+
+    storage.fail_on_delete = False
+    asyncio.run(purge.execute())
+    again = asyncio.run(s.use_case.execute(s.user, _content))
+    assert again.demo_tenant_id == demo_tenant_id(s.parent)
 
 
 @pytest.mark.req("RF-CF-04")

@@ -34,6 +34,7 @@ from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
 from tests.billing_support import SEED_AT, create_account
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
 from tests.integration.persistence.conftest import run_sql
+from tests.integration.persistence.sql_support import attempt
 from tests.quote_support import (
     add_named_customer,
     add_quote,
@@ -195,7 +196,7 @@ def test_el_registro_de_eventos_solo_admite_inserciones(app_factory, database):
 
 @pytest.mark.req("RF-FA-08")
 @pytest.mark.req("RF-CF-04")
-def test_los_eventos_de_un_espacio_de_demostracion_se_borran(app_factory, database):
+def test_los_eventos_de_un_espacio_de_demostracion_solo_los_borra_su_vaciado(app_factory, database):
     parent, _ = _account(app_factory)
     demo = uuid4()
     run_sql(
@@ -208,8 +209,13 @@ def test_los_eventos_de_un_espacio_de_demostracion_se_borran(app_factory, databa
     )
     _insert_event(database, demo, uuid4())
 
-    # La función de mantenimiento (propietario) vacía el espacio de demostración.
-    run_sql(database, OWNER_ROLE, "DELETE FROM audit_events WHERE tenant_id = :d", {"d": demo})
+    # Desde la 0038 (ADR-039), ni el propietario los borra por su cuenta.
+    rejected = attempt(
+        database, OWNER_ROLE, [("DELETE FROM audit_events WHERE tenant_id = :d", {"d": demo})]
+    )
+    assert rejected is not None
+    assert rejected.sqlstate == "KZA01"
+    run_sql(database, APP_ROLE, "SELECT delete_account_data(:d)", {"d": demo}, tenant_id=parent)
     assert run_sql(
         database, OWNER_ROLE, "SELECT count(*) FROM audit_events WHERE tenant_id = :d", {"d": demo}
     ) == [(0,)]

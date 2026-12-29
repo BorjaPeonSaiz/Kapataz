@@ -43,6 +43,8 @@ from typing import Final
 
 from kapataz.application.photo_bundle import unpack_photos
 from kapataz.application.ports.file_storage import (
+    FileKey,
+    FileNamespace,
     FileStoragePort,
     StoredFileAlreadyExistsError,
     StoredFileNotFoundError,
@@ -155,7 +157,7 @@ class IngestDocument:
         document = await self._load(tenant_id, document_id)
         if document is None or document.status not in _PENDING:
             # Otra cuenta (no se ve), borrado o ya procesado: nada que hacer.
-            return _result(document)
+            return await self._stopped(document, tenant_id, document_id)
         try:
             text = await self._text(document)
             if document.status is DocumentStatus.UPLOADED:
@@ -167,7 +169,7 @@ class IngestDocument:
                     lambda current: current.mark_read(source),
                 )
                 if document is None or document.status is not DocumentStatus.READ:
-                    return _result(document)
+                    return await self._stopped(document, tenant_id, document_id)
             interpretation = await self._interpreter.interpret(document, text)
         except (_IngestionFailedError, InterpretationFailedError) as failure:
             if failure.reason.is_retried_automatically and not final_attempt:
@@ -215,13 +217,30 @@ class IngestDocument:
             await uow.set_tenant(tenant_id)
             current = await uow.documents.get_for_update(document_id)
             if current is None or current.status not in _PENDING:
-                return _result(current)
+                return await self._stopped(current, tenant_id, document_id)
             if current.origin is DocumentOrigin.PHOTO:
                 reason = await self._discard_photos(current, reason)
             failed = current.fail(reason)
             await uow.documents.save(failed)
             await uow.commit()
         return _result(failed)
+
+    async def _stopped(
+        self,
+        document: SourceDocument | None,
+        tenant_id: TenantId,
+        document_id: SourceDocumentId,
+    ) -> IngestionResult:
+        """La tarea no tiene nada que hacer. Si el documento ya no existe, borra sus ficheros.
+
+        Al vaciar la demostración (ADR-039), esta tarea puede guardar el PDF de unas
+        fotos después de borrarse la carpeta, y nadie más sabría que está ahí.
+        """
+        if document is None:
+            for namespace in FileNamespace:
+                with contextlib.suppress(OSError):
+                    await self._storage.delete(FileKey(tenant_id, namespace, document_id))
+        return _result(document)
 
     async def _discard_photos(
         self, document: SourceDocument, reason: FailureReason

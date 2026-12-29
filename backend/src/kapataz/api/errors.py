@@ -103,6 +103,14 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     # Espacio de demostración y emisión (Bloque 8, docs/08 §2 y §6).
     "espacio-cambiado": (409, "Has cambiado de espacio en otra pestaña. Recarga la página."),
     "demostracion-no-disponible": (404, "Todavía no hay datos de ejemplo en tu cuenta."),
+    "demostracion-vaciandose": (
+        409,
+        "Todavía se están borrando los datos de ejemplo anteriores. Prueba en unos minutos.",
+    ),
+    "demostracion-en-uso": (
+        409,
+        "Se está trabajando con los datos de ejemplo. Vuelve a intentarlo en un momento.",
+    ),
     "emision-solo-en-demostracion": (
         403,
         "Todavía no se pueden emitir facturas reales. Puedes probarlo en la demostración.",

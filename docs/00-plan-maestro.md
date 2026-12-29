@@ -1416,7 +1416,7 @@ Excepción aprobada por Borja el 27/12/2026: el bloque se cierra sin la medida c
 - [x] **Fase 5. Superadministración, servidor:** rol y sesión, modelo y `effort`, aviso de un Opus nuevo, límites, plazos, registro, dirección de soporte, cuentas de cortesía, costes y registro de cambios (RF-SA, RN-13, ADR-031). Desbloquea la campaña de evaluación de pago.
 - [ ] **Fase 6. Superadministración, pantallas** (RF-SA).
 - [ ] **Fase 7. Exportación de datos y gestión de proveedores** (RF-CF-03, RF-CM-02, ADR-039).
-- [ ] **Fase 8. Borrado:** función de mantenimiento, cierre de cuenta, vaciado de la demostración y documentos descartados (RF-AC-06, RN-12, ADR-039).
+- [ ] **Fase 8. Borrado:** función de mantenimiento, cierre de cuenta, vaciado de la demostración y documentos descartados (RF-AC-06, RN-12, ADR-039). Hecha la parte reducida, sin el cierre de cuenta, que va tras el cierre de portafolio (propuesta 05).
 - [ ] **Fase 9. Demostración:** cargarla y vaciarla desde la app, con ofertas de proveedor (RF-CF-04, RN-13).
 
 **C · Pago y arranque**

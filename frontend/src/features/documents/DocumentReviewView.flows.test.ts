@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   correctExtraction: vi.fn(),
   approveDocument: vi.fn(),
   excludeDocument: vi.fn(),
+  deleteDocument: vi.fn(),
   reopenDocument: vi.fn(),
   retryDocument: vi.fn(),
   reclassifyDocument: vi.fn(),
@@ -24,7 +25,7 @@ vi.mock("./api", async (importOriginal) => ({
 
 import DocumentReviewView from "./DocumentReviewView.vue";
 import { useDocumentsStore } from "@/stores/documents";
-import { detail, DOC_ID, reason } from "./testing";
+import { detail, DOC_ID, reason, summary } from "./testing";
 import type { DocumentDetail } from "./api";
 
 let wrapper: VueWrapper | null = null;
@@ -332,6 +333,74 @@ describe("DocumentReviewView: excluir", () => {
 
     expect(w.find('[role="dialog"]').exists()).toBe(false);
     expect(api.excludeDocument).toHaveBeenCalledOnce();
+  });
+});
+
+describe("DocumentReviewView: borrar", () => {
+  const discarded = () => detail({ status: "discarded", discarded_as: "parte_de_trabajo" });
+  const confirm = async (w: VueWrapper) => {
+    await button(w, "Borrar documento")!.trigger("click");
+    await w.get('[data-testid="sheet-confirm"]').trigger("click");
+    await flushPromises();
+  };
+
+  it("un descartado pide confirmación, se borra y vuelve a la lista req('RN-08') req('RF-IN-02')", async () => {
+    const { w, router } = await open(discarded());
+    const store = useDocumentsStore();
+    store.items = [summary(DOC_ID), summary("otro")];
+    api.deleteDocument.mockResolvedValue({ ok: true, data: null });
+
+    await button(w, "Borrar documento")!.trigger("click");
+    expect(w.get('[role="dialog"]').text()).toContain(
+      "Se borran el documento y su PDF. No se puede deshacer.",
+    );
+    await button(w, "Cancelar")!.trigger("click");
+    expect(w.find('[role="dialog"]').exists()).toBe(false);
+    expect(api.deleteDocument).not.toHaveBeenCalled();
+
+    await confirm(w);
+    expect(api.deleteDocument).toHaveBeenCalledExactlyOnceWith(DOC_ID);
+    expect(router.currentRoute.value.name).toBe("documents");
+    expect(store.items.map((d) => d.id)).toEqual(["otro"]);
+  });
+
+  it("solo se ofrece en un descartado o un fallido, y no en solo lectura req('RN-08') req('RN-12')", async () => {
+    for (const status of ["needs_review", "ready", "approved", "excluded"] as const) {
+      const { w } = await open(detail({ status }));
+      expect(button(w, "Borrar documento"), status).toBeUndefined();
+      w.unmount();
+    }
+    const { w } = await open(detail({ status: "failed", failure: "encrypted" }));
+    expect(button(w, "Borrar documento")).toBeDefined();
+    useDocumentsStore().readOnly = true;
+    await flushPromises();
+    expect(button(w, "Borrar documento")).toBeUndefined();
+  });
+
+  it("si falla, sigue en la ficha y lo dice req('RN-08')", async () => {
+    const { w, router } = await open(discarded());
+    api.deleteDocument.mockRejectedValue(new TypeError("sin red"));
+
+    await confirm(w);
+
+    expect(router.currentRoute.value.name).toBe("document-review");
+    expect(w.text()).toContain("No se ha podido completar la acción");
+    expect(button(w, "Borrar documento")).toBeDefined();
+  });
+
+  it("si en otra pestaña ha vuelto a leerse, enseña cómo está ahora req('RN-08')", async () => {
+    const { w } = await open(discarded());
+    api.deleteDocument.mockResolvedValue({
+      ok: false,
+      status: 409,
+      type: PROBLEM.documentStateChange,
+    });
+    api.getDocument.mockResolvedValue({ ok: true, data: detail({ status: "ready" }) });
+
+    await confirm(w);
+
+    expect(button(w, "Borrar documento")).toBeUndefined();
+    expect(button(w, "Aprobar")).toBeDefined();
   });
 });
 

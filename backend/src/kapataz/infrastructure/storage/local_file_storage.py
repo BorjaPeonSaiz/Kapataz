@@ -19,6 +19,7 @@ usuario de la app (10001), que es el mismo en la api y en el worker.
 
 import asyncio
 import os
+import shutil
 import tempfile
 from datetime import datetime
 from pathlib import Path
@@ -31,6 +32,7 @@ from kapataz.application.ports.file_storage import (
     StoredFileNotFoundError,
     SweepResult,
 )
+from kapataz.domain.accounts.model import TenantId
 
 _DIRECTORY_MODE = 0o750
 
@@ -53,6 +55,10 @@ class LocalFileStorage:
 
     async def delete(self, key: FileKey) -> None:
         await asyncio.to_thread(self._path(key).unlink, missing_ok=True)
+
+    async def delete_account(self, tenant_id: TenantId) -> None:
+        # Reconstruido desde su tipo, como en ``_path``: nunca sale de la base.
+        await asyncio.to_thread(self._delete_folder, self._base / str(UUID(str(tenant_id))))
 
     async def sweep(self, namespace: FileNamespace, older_than: datetime) -> SweepResult:
         return await asyncio.to_thread(self._sweep, namespace, older_than.timestamp())
@@ -89,6 +95,15 @@ class LocalFileStorage:
         finally:
             Path(temporary).unlink(missing_ok=True)
         _sync_directory(path.parent)
+
+    @staticmethod
+    def _delete_folder(folder: Path) -> None:
+        try:
+            shutil.rmtree(folder)
+        except FileNotFoundError:
+            # No tenía ficheros, o el barrido de fotos ha borrado uno entre medias.
+            if folder.exists():
+                raise
 
     def _sweep(self, namespace: FileNamespace, cutoff: float) -> SweepResult:
         removed = failed = 0

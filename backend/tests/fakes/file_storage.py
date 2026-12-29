@@ -5,6 +5,7 @@ from kapataz.application.ports.file_storage import (
     StoredFileAlreadyExistsError,
     StoredFileNotFoundError,
 )
+from kapataz.domain.accounts.model import TenantId
 
 
 class MemoryFileStorage:
@@ -43,3 +44,10 @@ class MemoryFileStorage:
             msg = "El disco no deja borrar (simulado)."
             raise OSError(msg)
         self.files.pop(key, None)
+
+    async def delete_account(self, tenant_id: TenantId) -> None:
+        if self.fail_on_delete:
+            msg = "El disco no deja borrar (simulado)."
+            raise OSError(msg)
+        for key in [key for key in self.files if key.tenant_id == tenant_id]:
+            del self.files[key]

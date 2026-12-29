@@ -32,7 +32,9 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
+from sqlalchemy.dialects.postgresql.base import ischema_names
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.types import UserDefinedType
 
 from kapataz.domain.billing.money import Money
 from kapataz.domain.documents.unit_price import UnitPrice
@@ -56,6 +58,8 @@ GLOBAL_TABLES_WITHOUT_RLS = frozenset(
         "password_resets",
         "login_challenges",
         "auth_throttles",
+        "account_deletions",
+        "account_file_purges",
         "subscriptions",
         "payment_events",
         "platform_settings",
@@ -65,6 +69,19 @@ GLOBAL_TABLES_WITHOUT_RLS = frozenset(
         "platform_audit_events",
     }
 )
+
+
+class Xid8(UserDefinedType[str]):
+    """Número de transacción de PostgreSQL (``xid8``). La app no lo lee."""
+
+    cache_ok = True
+
+    def get_col_spec(self, **_: object) -> str:
+        return "XID8"
+
+
+# SQLAlchemy no lo conoce: sin esto, comparar los modelos con la base de datos avisa.
+ischema_names["xid8"] = Xid8
 
 
 class Base(DeclarativeBase):
@@ -261,6 +278,26 @@ class PlatformSessionRow(Base):
     )
     expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now() + interval '8 hours'")
+    )
+
+
+class AccountDeletionRow(Base):
+    """El permiso de ``delete_account_data``, solo durante su transacción (migración 0038)."""
+
+    __tablename__ = "account_deletions"
+
+    tenant_id: Mapped[UUID] = mapped_column(primary_key=True)
+    xact_id: Mapped[str] = mapped_column(Xid8())
+
+
+class AccountFilePurgeRow(Base):
+    """Carpetas de cuentas borradas que siguen en el disco (migración 0038, ADR-039)."""
+
+    __tablename__ = "account_file_purges"
+
+    tenant_id: Mapped[UUID] = mapped_column(primary_key=True)
+    requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
     )
 
 

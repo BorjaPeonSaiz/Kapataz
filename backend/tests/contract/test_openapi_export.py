@@ -47,6 +47,7 @@ _DOCUMENT_ROUTES = {
     ("get", "/api/documents"),
     ("get", "/api/documents/events"),
     ("get", "/api/documents/{document_id}"),
+    ("delete", "/api/documents/{document_id}"),
     ("get", "/api/documents/{document_id}/file"),
     ("get", "/api/documents/{document_id}/customer-candidates"),
     ("get", "/api/documents/{document_id}/supplier-candidates"),
@@ -97,6 +98,7 @@ _QUOTE_ROUTES = {
 
 _BILLING_ROUTES = {
     ("put", "/api/auth/space"),
+    ("delete", "/api/auth/space"),
     ("get", "/api/professional"),
     ("put", "/api/professional"),
     ("get", "/api/customers/{customer_id}"),

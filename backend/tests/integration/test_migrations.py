@@ -1591,3 +1591,35 @@ def test_la_0036_se_deshace_con_datos_de_la_plataforma(create_database):
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
     allowed = "SELECT allowed_models -> 'modelo-1' ->> 'allowed' FROM platform_settings"
     assert asyncio.run(_owner_sql(db, (allowed, {}))) == [("true",)]
+
+
+@pytest.mark.req("RF-CF-04")
+@pytest.mark.req("RN-F-02")
+def test_la_0038_da_el_permiso_a_seis_triggers_y_al_deshacerla_a_ninguno(create_database):
+    db = create_database()
+    with_permit = (
+        "SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace "
+        "AND prorettype = 'trigger'::regtype AND prosrc LIKE '%account_deletions%'"
+    )
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0038_borrado_de_una_cuenta")))
+
+    assert {name for (name,) in asyncio.run(_owner_sql(db, (with_permit, {})))} == {
+        "audit_events_append_only",
+        "billing_records_append_only",
+        "invoice_children_immutable_when_issued",
+        "invoices_immutable_when_issued",
+        "quote_lines_check_sent",
+        "quote_versions_check_change",
+    }
+
+    # Con una carpeta pendiente no se deshace: nada recordaría que sigue en el disco.
+    pending = "INSERT INTO account_file_purges (tenant_id) VALUES (gen_random_uuid())"
+    asyncio.run(_owner_sql(db, (pending, {})))
+    with pytest.raises(DBAPIError, match="carpetas de cuentas borradas"):
+        asyncio.run(
+            run_alembic(db, lambda c: command.downgrade(c, "0037_codigo_al_subir_un_limite"))
+        )
+    asyncio.run(_owner_sql(db, ("DELETE FROM account_file_purges", {})))
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0037_codigo_al_subir_un_limite")))
+    assert asyncio.run(_owner_sql(db, (with_permit, {}))) == []
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))

@@ -53,8 +53,8 @@ envío; si el worker lo procesa después, vuelve a escribir lo mismo.
 - La carga, en una sola transacción: o se carga todo o nada. La emisión va
   después, una transacción por factura, como en la app (una sola emisión por
   transacción, ``docs/pendientes.md``). Si falla, el espacio queda cargado
-  sin toda su facturación y la orden sale con error; vaciarlo será tarea de
-  la función de mantenimiento, que aún no existe.
+  sin toda su facturación y la orden sale con error: hay que vaciarlo
+  (``EmptyDemoSpace``) antes de repetirla.
 - Si la cuenta ya tiene espacio de demostración, falla sin escribir nada.
 - Los ficheros del histórico se guardan antes de confirmar y se borran si la
   carga falla.

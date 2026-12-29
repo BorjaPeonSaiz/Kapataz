@@ -76,6 +76,9 @@ export default {
       conversationNotFound:
         "No encontramos esa conversación. Las conversaciones se borran a los 90 días; empieza una nueva.",
       emailTaken: "Ese correo ya tiene una cuenta. Entra con él o usa otro.",
+      demoBeingEmptied:
+        "Aún estamos borrando los datos de ejemplo anteriores. Inténtalo dentro de un rato.",
+      demoInUse: "Se está trabajando con los datos de ejemplo. Vuelve a intentarlo en un momento.",
       documentNotFound: "No encontramos ese documento.",
       documentInvalid: "El documento no es válido.",
       documentDuplicate: "Este PDF ya estaba importado.",
@@ -851,6 +854,7 @@ export default {
       backToList: "Volver a la lista",
       exclude: "Excluir",
       excluded: "Excluido. No cuenta para nada.",
+      delete: "Borrar documento",
       undo: "Deshacer",
       reopen: "Volver a revisar",
       retry: "Reintentar",
@@ -863,6 +867,12 @@ export default {
       cancel: "Cancelar",
     },
     excluded: { note: "Este documento no cuenta para nada." },
+    delete: {
+      title: "Borrar el documento",
+      body: "Se borran el documento y su PDF. No se puede deshacer.",
+      confirm: "Borrar documento",
+      cancel: "Cancelar",
+    },
     approvedOn: "Aprobado el {date}",
     approve: {
       blocked: {
