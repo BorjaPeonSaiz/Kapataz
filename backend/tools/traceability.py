@@ -137,8 +137,8 @@ PARTIAL_COVERAGE: Final[Mapping[str, str]] = {
         "de datos llegan en el Bloque 6"
     ),
     "RF-CF-04": (
-        "solo la regla del espacio de demostración (seed_demo y RLS); el botón, la "
-        "entrada en el espacio y el vaciado llegan en su bloque"
+        "la regla del espacio, entrar, salir y vaciarlo por la API; cargarlo desde la "
+        "app y el botón de vaciar llegan en la fase 9 del Bloque 10"
     ),
     "RNF-10": (
         "solo roles, etiquetas y foco en pruebas de componentes; los contrastes "

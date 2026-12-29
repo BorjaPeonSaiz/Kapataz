@@ -628,8 +628,7 @@ def test_documentos_cumplen_el_contrato_en_su_camino_feliz(
     assert call(bought, "POST", "/exclude")["status"] == "excluded"
 
     failed = upload()
-    failure = InterpretationFailedError(FailureReason.INVALID_EXTRACTION)
-    process(h, tenant_id, failed, failure)
+    process(h, tenant_id, failed, InterpretationFailedError(FailureReason.INVALID_EXTRACTION))
     assert call(failed, "POST", "/retry")["status"] == "uploaded"
 
     discarded = upload()
@@ -637,9 +636,23 @@ def test_documentos_cumplen_el_contrato_en_su_camino_feliz(
     rescued = call(discarded, "POST", "/reclassify", body={"kind": "factura"})
     assert rescued["status"] == "read"
 
+    unwanted = upload()
+    process(h, tenant_id, unwanted, DiscardAsOther(OtherDocumentKind.WORK_REPORT))
+    call(unwanted, "DELETE")
+
     page = _call(api_schema, session, "GET", "/api/documents", query={"limit": 1})
     assert page["next_cursor"] is not None
     _call(api_schema, session, "GET", "/api/documents", query={"cursor": page["next_cursor"]})
+
+
+@pytest.mark.req("RF-CF-04")
+def test_vaciar_la_demostracion_cumple_el_contrato(
+    api_schema: Any, app_harness: tuple[Any, _Session, Harness]
+) -> None:
+    _, session, h = app_harness
+    with _in_demo(api_schema, session, h) as call:
+        emptied = call("DELETE", "/api/auth/space")
+    assert (emptied["space"], emptied["demo_available"]) == ("own", False)
 
 
 DEMO = "demo"

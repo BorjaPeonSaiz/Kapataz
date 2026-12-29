@@ -344,3 +344,29 @@ def test_la_tarea_con_otra_cuenta_no_toca_el_documento_ni_sus_fotos():
     assert setup.photos_left
     assert setup.converter.received == []
     assert setup.stored.status is DocumentStatus.UPLOADED
+
+
+class VanishingConverter(FakePhotoConverter):
+    """Mientras convierte las fotos, alguien borra el documento y sus ficheros (ADR-039)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setup: Setup | None = None
+
+    async def to_pdf(self, photos):
+        pdf = await super().to_pdf(photos)
+        assert self.setup is not None
+        self.setup.factory.state.documents.clear()
+        self.setup.storage.files.clear()
+        return pdf
+
+
+@pytest.mark.req("RF-CF-04")
+def test_si_el_documento_se_borra_a_mitad_no_queda_el_pdf_que_acaba_de_guardar():
+    converter = VanishingConverter()
+    setup = converter.setup = Setup(converter=converter)
+
+    assert setup.run() == IngestionResult(status=None)
+    assert setup.converter.received == [PHOTOS]
+    assert setup.interpreter.calls == []
+    assert setup.storage.files == {}

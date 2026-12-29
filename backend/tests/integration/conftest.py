@@ -219,9 +219,24 @@ $$
 )
 
 
+# Y con la 0038: no se deshace con carpetas de cuentas borradas pendientes.
+_DROP_FILE_PURGES_OF_0038 = text(
+    """
+DO $$
+BEGIN
+    IF to_regclass('public.account_file_purges') IS NOT NULL THEN
+        DELETE FROM public.account_file_purges;
+    END IF;
+END
+$$
+"""
+)
+
+
 async def _downgrade_to_base(database: TestDatabase) -> None:
     engine = database.engine(OWNER_ROLE)
     async with engine.begin() as connection:
+        await connection.execute(_DROP_FILE_PURGES_OF_0038)
         await connection.execute(_DROP_SUPPLIER_DOCUMENTS_OF_0030)
         await connection.execute(_FAIL_UNREAD_PHOTOS_OF_0029)
         await connection.execute(_DROP_DRAFTS_WITHOUT_RECIPIENT)

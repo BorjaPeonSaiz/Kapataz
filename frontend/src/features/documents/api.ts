@@ -2,6 +2,7 @@
 // generado desde docs/api/openapi.json; aquí no se redeclara nada del contrato.
 import { api } from "@/api/client";
 import { PROBLEM, problemType } from "@/api/problem";
+import { empty } from "@/api/result";
 import type { components } from "@/api/schema";
 
 type S = components["schemas"];
@@ -236,6 +237,13 @@ export async function excludeDocument(id: string): Promise<ApiResult<DocumentDet
     await api.POST("/api/documents/{document_id}/exclude", {
       params: { path: { document_id: id } },
     }),
+  );
+}
+
+/** Solo un descartado o un fallido, y con él su PDF: no se puede deshacer (S4-11). */
+export async function deleteDocument(id: string): Promise<ApiResult<null>> {
+  return empty(() =>
+    api.DELETE("/api/documents/{document_id}", { params: { path: { document_id: id } } }),
   );
 }
 

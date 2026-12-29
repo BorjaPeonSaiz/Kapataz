@@ -7,6 +7,7 @@ import {
   listDocuments,
   openDocumentEvents,
   approveDocument,
+  deleteDocument,
   excludeDocument,
   getDocument,
   reclassifyDocument,
@@ -284,22 +285,37 @@ export const useDocumentsStore = defineStore("documents", () => {
     else items.value.splice(idx, 1);
   }
 
-  async function act(
-    run: () => Promise<ApiResult<DocumentDetail>>,
-  ): Promise<ApiResult<DocumentDetail>> {
+  async function act<T>(
+    run: () => Promise<ApiResult<T>>,
+    apply: (data: T) => void,
+  ): Promise<ApiResult<T>> {
     const r = await run();
-    if (r.ok) applyDetail(r.data);
+    if (r.ok) apply(r.data);
     else if (r.status === 401) useSessionStore().clear();
     else if (r.type === PROBLEM.subscriptionInactive) readOnly.value = true;
     return r;
   }
 
+  /** Quita de memoria un documento borrado; el SSE no avisa de los borrados. */
+  function forget(id: string) {
+    items.value = items.value.filter((d) => d.id !== id);
+    delete batch.value[id];
+    delete aiFailures.value[id];
+  }
+
   /** 409 `aprobacion-bloqueada`: el resultado trae `pendingReasons`; se reintenta con `acknowledged`. */
-  const approve = (id: string, body: ApproveBody = {}) => act(() => approveDocument(id, body));
-  const exclude = (id: string) => act(() => excludeDocument(id));
-  const reopen = (id: string) => act(() => reopenDocument(id));
-  const retry = (id: string) => act(() => retryDocument(id));
-  const reclassify = (id: string, kind: DocumentKind) => act(() => reclassifyDocument(id, kind));
+  const approve = (id: string, body: ApproveBody = {}) =>
+    act(() => approveDocument(id, body), applyDetail);
+  const exclude = (id: string) => act(() => excludeDocument(id), applyDetail);
+  const remove = (id: string) =>
+    act(
+      () => deleteDocument(id),
+      () => forget(id),
+    );
+  const reopen = (id: string) => act(() => reopenDocument(id), applyDetail);
+  const retry = (id: string) => act(() => retryDocument(id), applyDetail);
+  const reclassify = (id: string, kind: DocumentKind) =>
+    act(() => reclassifyDocument(id, kind), applyDetail);
 
   function handleEvent(ev: SseEvent): "ready" | null {
     switch (ev.event) {
@@ -444,6 +460,7 @@ export const useDocumentsStore = defineStore("documents", () => {
     applyDetail,
     approve,
     exclude,
+    remove,
     reopen,
     retry,
     reclassify,

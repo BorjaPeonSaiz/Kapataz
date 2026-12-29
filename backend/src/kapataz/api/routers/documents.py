@@ -450,6 +450,22 @@ async def exclude_document(
     return await _detail(services, user, document_id)
 
 
+@router.delete(
+    "/{document_id}",
+    status_code=204,
+    summary="Borra un documento descartado o fallido, con su PDF",
+    description=(
+        "No se puede deshacer (S4-11). En cualquier otro estado responde 409 "
+        "`/problemas/cambio-de-estado-de-documento-no-permitido`: uno aprobado o en revisión se "
+        "excluye (RN-08). El mismo PDF se puede volver a subir."
+    ),
+    responses=problem_openapi_responses(401, 403, 404, 409, 422),
+)
+async def delete_document(document_id: UUID, user: CurrentUser, services: Services) -> None:
+    _bind("delete_document")
+    await services.delete_document.execute(user.tenant_id, SourceDocumentId(document_id))
+
+
 @router.post(
     "/{document_id}/reopen",
     response_model=DocumentDetailOut,

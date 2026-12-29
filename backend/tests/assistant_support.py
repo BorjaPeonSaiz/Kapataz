@@ -124,9 +124,17 @@ def user_statement(tenant_id: TenantId, user_id: UserId, at: datetime = SEED_AT)
 
 
 def add_agent_rows(
-    database: TestDatabase, tenant_id: TenantId, *, at: datetime = SEED_AT
+    database: TestDatabase,
+    tenant_id: TenantId,
+    *,
+    at: datetime = SEED_AT,
+    user_of: TenantId | None = None,
 ) -> AgentRows:
-    """Usuario, conversación con pregunta y respuesta, turno, paso y propuesta pendiente."""
+    """Usuario, conversación con pregunta y respuesta, turno, paso y propuesta pendiente.
+
+    ``user_of`` es la cuenta del usuario, si no es ``tenant_id``: en una
+    demostración actúa el de su cuenta padre.
+    """
     user_id = UserId(uuid4())
     conversation_id = ConversationId(uuid4())
     run_id = AgentRunId(uuid4())
@@ -138,7 +146,7 @@ def add_agent_rows(
         {"desde": "2026-01-01", "hasta": "2026-11-30", "agrupar_por": "mes"},
     )
     statements: list[Statement] = [
-        user_statement(tenant_id, user_id, at),
+        user_statement(user_of or tenant_id, user_id, at),
         (INSERT_CONVERSATION, {**base, "id": conversation_id, "user": user_id}),
         (
             INSERT_RUN,

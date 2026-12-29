@@ -550,6 +550,35 @@ def test_un_descartado_se_excluye_y_al_reabrirlo_vuelve_a_descartado():
 
 
 @pytest.mark.req("RN-08")
+@pytest.mark.req("RF-IN-02")
+def test_borrar_un_descartado_quita_tambien_su_pdf_y_deja_volver_a_subirlo():
+    with harness() as h:
+        tenant_id = log_in(h, EMAIL)
+        content = pdf_bytes()
+        document_id = upload_one(h, content=content)
+        url = f"/api/documents/{document_id}"
+        waiting = h.client.delete(url, headers=h.write_headers())
+        process(h, tenant_id, document_id, outcome=DiscardAsOther(OtherDocumentKind.WORK_REPORT))
+        without_csrf = h.client.delete(url)
+        still_there = _detail(h, document_id)
+        deleted = h.client.delete(url, headers=h.write_headers())
+        files = dict(h.memory_storage.files)
+        gone = [h.client.get(url), h.client.delete(url, headers=h.write_headers())]
+        listed = h.client.get("/api/documents").json()["items"]
+        uploaded_again = upload_one(h, content=content)
+
+    assert waiting.status_code == 409
+    assert waiting.json()["type"] == "/problemas/cambio-de-estado-de-documento-no-permitido"
+    assert without_csrf.status_code == 403
+    assert still_there["status"] == "discarded"
+    assert (deleted.status_code, deleted.content) == (204, b"")
+    assert files == {}
+    assert [response.status_code for response in gone] == [404, 404]
+    assert listed == []
+    assert uploaded_again != document_id
+
+
+@pytest.mark.req("RN-08")
 def test_un_documento_que_aun_esta_en_la_cola_no_se_excluye():
     with harness() as h:
         log_in(h, EMAIL)
@@ -696,13 +725,14 @@ def _routes(document_id):
         ("POST", f"/api/documents/{document_id}/reopen", None),
         ("POST", f"/api/documents/{document_id}/retry", None),
         ("POST", f"/api/documents/{document_id}/reclassify", {"kind": "factura"}),
+        ("DELETE", f"/api/documents/{document_id}", None),
     ]
 
 
 @pytest.mark.req("RN-10")
 @pytest.mark.req("RN-08")
 @pytest.mark.owasp("A01")
-def test_un_fallido_de_otra_cuenta_no_se_excluye_ni_se_reabre():
+def test_un_fallido_de_otra_cuenta_no_se_excluye_ni_se_reabre_ni_se_borra():
     encrypted = InterpretationFailedError(FailureReason.ENCRYPTED)
     with harness() as h:
         tenant_id = log_in(h, EMAIL)
@@ -710,6 +740,7 @@ def test_un_fallido_de_otra_cuenta_no_se_excluye_ni_se_reabre():
         process(h, tenant_id, document_id, outcome=encrypted)
         switch_to(h, OTHER_EMAIL)
         foreign_exclude = h.post(f"/api/documents/{document_id}/exclude")
+        foreign_delete = h.client.delete(f"/api/documents/{document_id}", headers=h.write_headers())
         _back_to(h, EMAIL)
         h.post(f"/api/documents/{document_id}/exclude")
         _back_to(h, OTHER_EMAIL)
@@ -720,6 +751,8 @@ def test_un_fallido_de_otra_cuenta_no_se_excluye_ni_se_reabre():
 
     assert foreign_exclude.status_code == 404
     assert foreign_exclude.json()["type"] == "/problemas/documento-no-encontrado"
+    assert foreign_delete.status_code == 404
+    assert foreign_delete.json()["type"] == "/problemas/documento-no-encontrado"
     assert foreign_reopen.status_code == 404
     assert foreign_reopen.json()["type"] == "/problemas/documento-no-encontrado"
     assert foreign_list["items"] == []

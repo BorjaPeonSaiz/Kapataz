@@ -314,6 +314,24 @@ async def switch_space(
     return await _me(await session_user(request, services, recheck=True), services)
 
 
+@router.delete(
+    "/space",
+    response_model=MeResponse,
+    summary="Vacía la demostración y vuelve a la cuenta propia",
+    description=(
+        "Borra todos los datos de ejemplo, también las facturas emitidas en la demostración, y "
+        "saca de ella a todas las sesiones de la cuenta (RF-CF-04). Los datos propios no se "
+        "tocan, y el uso de IA de la demostración sigue contando en el límite del mes. No se "
+        "puede deshacer. 404 `/problemas/demostracion-no-disponible` si no hay datos de ejemplo; "
+        "409 `/problemas/demostracion-en-uso` si se cruza varias veces con otra escritura en ellos."
+    ),
+    responses=problem_openapi_responses(401, 403, 404, 409),
+)
+async def empty_demo_space(request: Request, user: SwitchingUser, services: Services) -> MeResponse:
+    await services.empty_demo_space.execute(user)
+    return await _me(await session_user(request, services, recheck=True), services)
+
+
 @router.put(
     "/ai-notice",
     response_model=MeResponse,

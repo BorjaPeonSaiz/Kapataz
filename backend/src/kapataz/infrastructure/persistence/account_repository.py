@@ -3,14 +3,19 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import delete, func, select, text, update
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kapataz.application.errors import AccountInUseError
 from kapataz.domain.accounts.ai_notice import AiNoticeAcceptance
 from kapataz.domain.accounts.device import Device
 from kapataz.domain.accounts.email_address import EmailAddress
-from kapataz.domain.accounts.errors import EmailAlreadyRegisteredError, TenantAlreadyExistsError
+from kapataz.domain.accounts.errors import (
+    DemoSpaceUnavailableError,
+    EmailAlreadyRegisteredError,
+    TenantAlreadyExistsError,
+)
 from kapataz.domain.accounts.model import (
     AccountSpace,
     EmailVerification,
@@ -24,7 +29,9 @@ from kapataz.domain.accounts.model import (
     UserId,
 )
 from kapataz.domain.accounts.second_factor import LoginChallenge, SecondFactor
+from kapataz.infrastructure.persistence.sql_errors import sqlstate_of
 from kapataz.infrastructure.persistence.tables import (
+    AccountFilePurgeRow,
     EmailVerificationRow,
     LoginChallengeRow,
     PasswordResetRow,
@@ -36,6 +43,10 @@ from kapataz.infrastructure.persistence.tables import (
 _EMAIL_UNIQUE_CONSTRAINT = "uq_users_email"
 # La clave primaria o el espacio de demostración único por cuenta (migración 0004).
 _TENANT_UNIQUE_CONSTRAINTS = ("pk_tenants", "uq_tenants_parent_tenant_id")
+# Migración 0038: esa cuenta no se puede borrar, o no existe (no se distingue).
+_NOT_DELETABLE = "KZD01"
+_DEADLOCK_DETECTED = "40P01"
+_DELETE_ACCOUNT_DATA = text("SELECT public.delete_account_data(:tenant_id)")
 
 
 class SqlAccountRepository:
@@ -404,6 +415,43 @@ class SqlAccountRepository:
             select(UserRow.tenant_id).distinct().order_by(UserRow.tenant_id)
         )
         return tuple(TenantId(tenant_id) for tenant_id in rows)
+
+    async def delete_account_data(self, tenant_id: TenantId) -> None:
+        try:
+            await self._session.execute(_DELETE_ACCOUNT_DATA, {"tenant_id": tenant_id})
+        except DBAPIError as error:
+            sqlstate = sqlstate_of(error)
+            if sqlstate == _DEADLOCK_DETECTED:
+                # Quien escribía tenía su fila y espera a la de la cuenta, que tiene esta.
+                msg = "Otra escritura en la cuenta se ha cruzado con su borrado."
+                raise AccountInUseError(msg) from None
+            if sqlstate != _NOT_DELETABLE:
+                raise
+            # Otra petición la ha vaciado mientras esta esperaba.
+            msg = "La cuenta no tiene datos de ejemplo."
+            raise DemoSpaceUnavailableError(msg) from None
+
+    async def pending_file_purges(self) -> tuple[TenantId, ...]:
+        rows = await self._session.scalars(
+            select(AccountFilePurgeRow.tenant_id).order_by(
+                AccountFilePurgeRow.requested_at, AccountFilePurgeRow.tenant_id
+            )
+        )
+        return tuple(TenantId(tenant_id) for tenant_id in rows)
+
+    async def has_pending_file_purge(self, tenant_id: TenantId) -> bool:
+        found = await self._session.scalar(
+            select(AccountFilePurgeRow.tenant_id).where(AccountFilePurgeRow.tenant_id == tenant_id)
+        )
+        return found is not None
+
+    async def finish_file_purge(self, tenant_id: TenantId) -> bool:
+        removed = await self._session.scalar(
+            delete(AccountFilePurgeRow)
+            .where(AccountFilePurgeRow.tenant_id == tenant_id)
+            .returning(AccountFilePurgeRow.tenant_id)
+        )
+        return removed is not None
 
 
 def _to_email_verification(row: EmailVerificationRow) -> EmailVerification:

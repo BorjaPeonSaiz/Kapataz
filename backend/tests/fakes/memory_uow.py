@@ -113,7 +113,11 @@ from kapataz.application.ports.search import Chunk, IndexingQueue, SearchIndexRe
 from kapataz.application.ports.speech import TranscriptionQueue, TranscriptionRepository
 from kapataz.domain.accounts.ai_notice import AiNoticeAcceptance
 from kapataz.domain.accounts.email_address import EmailAddress
-from kapataz.domain.accounts.errors import EmailAlreadyRegisteredError, TenantAlreadyExistsError
+from kapataz.domain.accounts.errors import (
+    DemoSpaceUnavailableError,
+    EmailAlreadyRegisteredError,
+    TenantAlreadyExistsError,
+)
 from kapataz.domain.accounts.model import (
     AccountSpace,
     EmailVerification,
@@ -197,7 +201,11 @@ from kapataz.domain.purchases.totals import PurchaseTotals, purchase_totals
 from kapataz.domain.settings.professional import Professional
 from kapataz.domain.speech.errors import TranscriptionInProgressError
 from kapataz.domain.speech.ids import TranscriptionId
-from kapataz.domain.speech.transcription import Transcription, TranscriptionFailure
+from kapataz.domain.speech.transcription import (
+    Transcription,
+    TranscriptionFailure,
+    TranscriptionStatus,
+)
 from tests.fakes.billing_queries import ScriptedBillingQueries
 from tests.fakes.conversation_retention import ScriptedConversationRetention
 from tests.fakes.memory_platform import MemoryPlatform, memory_limits
@@ -268,6 +276,8 @@ class MemoryState:
     transcriptions: dict[TranscriptionId, Transcription] = field(default_factory=dict)
     # Transcripciones encoladas, en orden: (cuenta, transcripción).
     queued_transcriptions: dict[int, tuple[TenantId, TranscriptionId]] = field(default_factory=dict)
+    # Carpetas de cuentas borradas que siguen en el disco (0038).
+    file_purges: dict[TenantId, None] = field(default_factory=dict)
 
     def copy(self) -> "MemoryState":
         # Las entidades son inmutables: basta con copiar los diccionarios.
@@ -551,6 +561,71 @@ class MemoryAccounts:
     async def tenant_ids_with_users(self) -> tuple[TenantId, ...]:
         return tuple(sorted({user.tenant_id for user in self._s.users.values()}))
 
+    async def delete_account_data(self, tenant_id: TenantId) -> None:
+        # Como delete_account_data (0038).
+        account = self._uow.tenant_id
+        tenant = self._s.tenants.get(tenant_id)
+        if account is None or tenant is None or not tenant.is_demo_of(account):
+            msg = "La cuenta no tiene datos de ejemplo."
+            raise DemoSpaceUnavailableError(msg)
+        for session_id, (session, token_hash) in self._s.sessions.items():
+            if self._s.users[session.user_id].tenant_id == account:
+                left = replace(session, space=AccountSpace.OWN)
+                self._s.sessions[session_id] = (left, token_hash)
+        for entry_id, row in self._s.ai_usage.items():
+            if row.tenant_id == tenant_id:
+                self._s.ai_usage[entry_id] = _moved_usage(row, account)
+        for transcription_id, dictated in self._s.transcriptions.items():
+            if dictated.tenant_id == tenant_id:
+                self._s.transcriptions[transcription_id] = _moved_dictation(dictated, account)
+        for document_id in [d.id for d in self._s.documents.values() if d.tenant_id == tenant_id]:
+            _delete_extractions(self._s, document_id)
+        for rows in vars(self._s).values():
+            for key in [key for key, row in rows.items() if tenant_id in _tenants_of(key, row)]:
+                del rows[key]
+        self._s.file_purges[tenant_id] = None
+
+    async def pending_file_purges(self) -> tuple[TenantId, ...]:
+        return tuple(self._s.file_purges)
+
+    async def has_pending_file_purge(self, tenant_id: TenantId) -> bool:
+        return tenant_id in self._s.file_purges
+
+    async def finish_file_purge(self, tenant_id: TenantId) -> bool:
+        if tenant_id not in self._s.file_purges:
+            return False
+        del self._s.file_purges[tenant_id]
+        return True
+
+
+def _tenants_of(key: object, row: object) -> tuple[object, ...]:
+    """Las cuentas que nombra una fila del estado: en su clave, en sus partes o en su campo."""
+    keys = key if isinstance(key, tuple) else (key,)
+    parts = row if isinstance(row, tuple) else ()
+    return (*keys, *parts, getattr(row, "tenant_id", None))
+
+
+def _moved_usage(row: "AiUsageRecord", account: TenantId) -> "AiUsageRecord":
+    entry = replace(row.entry, tenant_id=account, source_document_id=None, agent_run_id=None)
+    if row.status is not AiUsageStatus.PENDING:
+        return replace(row, entry=entry)
+    # PostgreSQL no cuenta las abandonadas; aquí no hay hora de la base de datos y cuentan todas.
+    reserved = TokenCount(input_tokens=row.entry.reserved_tokens)
+    return AiUsageRecord(entry, AiUsageStatus.FAILED, None, reserved, row.entry.started_at)
+
+
+def _moved_dictation(dictated: Transcription, account: TenantId) -> Transcription:
+    moved = replace(dictated, tenant_id=account, text=None)
+    if moved.finished_at is not None:
+        return moved
+    return replace(moved, status=TranscriptionStatus.CANCELLED, finished_at=moved.created_at)
+
+
+def _delete_extractions(state: MemoryState, document_id: SourceDocumentId) -> None:
+    for extraction_id, (owner, _) in list(state.extractions.items()):
+        if owner == document_id:
+            del state.extractions[extraction_id]
+
 
 class MemoryAuthThrottles:
     def __init__(self, state: MemoryState) -> None:
@@ -736,6 +811,23 @@ class MemoryDocuments(_Scoped):
         if extraction is not None and extraction.id not in self._s.extractions:
             self._s.extractions[extraction.id] = (document.id, extraction)
         self._s.documents[document.id] = document
+
+    async def delete(self, document_id: SourceDocumentId) -> None:
+        # Como la política only_never_approved (0038).
+        document = await self.get(document_id)
+        if document is None or document.status not in {
+            DocumentStatus.DISCARDED,
+            DocumentStatus.FAILED,
+        }:
+            msg = "El documento no existe en la cuenta o no se puede borrar."
+            raise LookupError(msg)
+        _delete_extractions(self._s, document_id)
+        # ON DELETE SET NULL: su uso de IA sigue contando, sin el documento.
+        for entry_id, row in self._s.ai_usage.items():
+            if row.entry.source_document_id == document_id:
+                entry = replace(row.entry, source_document_id=None)
+                self._s.ai_usage[entry_id] = replace(row, entry=entry)
+        del self._s.documents[document_id]
 
     async def progress(
         self, document_ids: Collection[SourceDocumentId]

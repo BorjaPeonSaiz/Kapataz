@@ -201,6 +201,29 @@ class AccountRepository(Protocol):
         """
         ...
 
+    async def delete_account_data(self, tenant_id: TenantId) -> None:
+        """Borra la cuenta entera y apunta su carpeta para borrarla después (ADR-039).
+
+        De momento, solo el espacio de demostración de la cuenta fijada: con
+        cualquier otra, ``DemoSpaceUnavailableError``. Su uso de IA y su audio
+        del día pasan a la cuenta, y las sesiones que estaban dentro salen.
+        ``AccountInUseError`` si se cruza con otra escritura en ella.
+        """
+        ...
+
+    async def pending_file_purges(self) -> tuple[TenantId, ...]:
+        """Las cuentas borradas cuya carpeta sigue en el disco, de la más antigua a la última."""
+        ...
+
+    async def has_pending_file_purge(self, tenant_id: TenantId) -> bool: ...
+
+    async def finish_file_purge(self, tenant_id: TenantId) -> bool:
+        """Quita la carpeta de las pendientes y la bloquea hasta el final de la transacción.
+
+        ``False`` si no estaba o si otro la ha borrado mientras se esperaba.
+        """
+        ...
+
 
 class UnitOfWork(Protocol):
     """Una transacción. Sin ``commit()`` explícito, todo se deshace al salir.

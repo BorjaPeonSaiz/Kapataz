@@ -117,12 +117,18 @@ class TenantNotFoundError(DomainError):
 
 
 class DemoSpaceAlreadyExistsError(DomainError):
-    """La cuenta ya tiene su espacio de demostración (RF-CF-04).
-
-    Vaciarlo o sustituirlo es tarea de la función de mantenimiento.
-    """
+    """La cuenta ya tiene su espacio de demostración (RF-CF-04): antes hay que vaciarlo."""
 
     slug = "espacio-de-demostracion-ya-existe"
+
+
+class DemoSpaceBeingEmptiedError(DomainError):
+    """Los ficheros de la demostración anterior aún no se han borrado del disco (ADR-039).
+
+    Cargarla ahora expondría los nuevos a ese borrado: el espacio tiene siempre el mismo id.
+    """
+
+    slug = "demostracion-vaciandose"
 
 
 class InvalidDemoParentError(DomainError):

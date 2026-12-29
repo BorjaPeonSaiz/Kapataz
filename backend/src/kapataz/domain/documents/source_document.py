@@ -642,6 +642,13 @@ class SourceDocument:
         status = DocumentStatus.NEEDS_REVIEW if self.review_reasons else DocumentStatus.READY
         return replace(self, status=status)
 
+    def ensure_deletable(self) -> None:
+        """Solo se borra un descartado o un fallido: nunca han tenido histórico ni compra (S4-11).
+
+        Los demás se excluyen (RN-08).
+        """
+        self._require(DocumentStatus.DISCARDED, DocumentStatus.FAILED)
+
     @property
     def counts_for_queries(self) -> bool:
         """RN-08: solo lo revisado y aprobado cuenta para consultas, precios y búsquedas."""

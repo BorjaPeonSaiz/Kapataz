@@ -26,8 +26,8 @@ importado; las compras no se indexan.
 
 Una sola transacción, que confirma este núcleo: si algo falla, no queda nada,
 y los PDF ya guardados se borran. Si la cuenta ya tiene espacio, falla sin
-escribir nada: vaciarlo o sustituirlo es la función de mantenimiento
-(arquitectura §5.4).
+escribir nada: antes hay que vaciarlo (``EmptyDemoSpace``). Tampoco se carga
+mientras queden en el disco los ficheros de la anterior (ADR-039).
 """
 
 from dataclasses import replace
@@ -50,6 +50,7 @@ from kapataz.application.use_cases.documents.approve_document import approve_pur
 from kapataz.application.use_cases.import_document import source_file_key
 from kapataz.domain.accounts.errors import (
     DemoSpaceAlreadyExistsError,
+    DemoSpaceBeingEmptiedError,
     TenantAlreadyExistsError,
     TenantNotFoundError,
 )
@@ -111,9 +112,13 @@ async def _load(
         await uow.accounts.add_tenant(demo)
     except TenantAlreadyExistsError:
         raise DemoSpaceAlreadyExistsError(
-            "La cuenta ya tiene un espacio de demostración. Vaciarlo o sustituirlo es tarea "
-            "de la función de mantenimiento."
+            "La cuenta ya tiene un espacio de demostración: antes hay que vaciarlo."
         ) from None
+    # Después del alta, no antes: si alguien lo vacía mientras tanto, aquí ya se ve.
+    if await uow.accounts.has_pending_file_purge(demo.id):
+        raise DemoSpaceBeingEmptiedError(
+            "Aún se están borrando los ficheros de la demostración anterior."
+        )
     # Desde aquí, todo en el espacio de demostración.
     await uow.set_tenant(demo.id)
     content = build(demo.id)

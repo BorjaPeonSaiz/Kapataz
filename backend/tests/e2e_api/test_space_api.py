@@ -11,9 +11,11 @@ from uuid import uuid4
 
 import pytest
 
+from kapataz.application.errors import AccountInUseError
 from kapataz.domain.accounts.model import AccountSpace, AuthenticatedUser, TenantId, demo_tenant_id
 from tests.demo_support import add_demo_space, enter_demo
 from tests.documents_api_support import log_in, pdf_bytes, switch_to
+from tests.fakes.memory_uow import MemoryAccounts
 from tests.support import Harness, harness
 
 pytestmark = pytest.mark.req("RF-CF-04")
@@ -121,12 +123,73 @@ def test_una_pestana_que_cree_estar_en_su_cuenta_no_escribe_en_la_demostracion(s
         h.space = "demo"
         customers, documents = _customers(h), h.client.get("/api/documents").json()["items"]
 
-    # Una ruta que no existe con ese método no llega a la sesión.
-    for response in responses[:4]:
+    for response in responses:
         _assert_problem(response, 409, "espacio-cambiado")
-    assert responses[4].status_code in {405, 409}
     assert read.status_code == 200
     assert (customers, documents) == ([], [])
+
+
+@pytest.mark.req("RN-10")
+@pytest.mark.req("RN-F-02")
+def test_vaciarla_vuelve_a_la_cuenta_y_no_toca_sus_datos():
+    with harness() as h:
+        account = log_in(h, EMAIL)
+        h.post("/api/customers", {"name": "Cliente Real"})
+        before = _me(h)
+        demo_id = enter_demo(h, account)
+        h.post("/api/customers", {"name": "Cliente Inventado"})
+        # No hace falta la suscripción activa: no crea nada.
+        h.subscriptions.deactivate(account)
+        emptied = h.client.delete(SWITCH, headers=h.write_headers())
+        h.space = "own"
+        customers = _customers(h)
+        again = h.client.delete(SWITCH, headers=h.write_headers())
+        enter = h.put(SWITCH, {"space": "demo"})
+        tenants = set(h.memory_uow.state.tenants)
+
+    assert emptied.status_code == 200, emptied.text
+    assert emptied.json() == before
+    assert customers == ["Cliente Real"]
+    _assert_problem(again, 404, "demostracion-no-disponible")
+    _assert_problem(enter, 404, "demostracion-no-disponible")
+    assert demo_id not in tenants
+
+
+def test_si_se_sigue_escribiendo_en_ella_pide_repetirlo(monkeypatch):
+    async def always_in_use(self: MemoryAccounts, tenant_id: TenantId) -> None:
+        raise AccountInUseError
+
+    with harness() as h:
+        enter_demo(h, log_in(h, EMAIL))
+        monkeypatch.setattr(MemoryAccounts, "delete_account_data", always_in_use)
+        response = h.client.delete(SWITCH, headers=h.write_headers())
+        after = _me(h)
+
+    _assert_problem(response, 409, "demostracion-en-uso")
+    assert after["space"] == "demo"
+
+
+@pytest.mark.req("RN-10")
+@pytest.mark.owasp("A01")
+def test_vaciar_exige_sesion_y_csrf_y_nunca_toca_la_de_otra_cuenta():
+    with harness() as h:
+        without_session = h.client.delete(SWITCH, headers=h.write_headers())
+        other = log_in(h, "otra@example.com")
+        other_demo = asyncio.run(add_demo_space(h.uow_factory, other))
+        switch_to(h, EMAIL)
+        without_csrf = h.client.delete(SWITCH)
+        with_id = h.client.request(
+            "DELETE",
+            f"{SWITCH}?tenant_id={other_demo}",
+            json={"tenant_id": str(other_demo)},
+            headers=h.write_headers(),
+        )
+        tenants = set(h.memory_uow.state.tenants)
+
+    _assert_problem(without_session, 401, "no-autenticado")
+    _assert_problem(without_csrf, 403, "csrf-no-valido")
+    _assert_problem(with_id, 404, "demostracion-no-disponible")
+    assert other_demo in tenants
 
 
 @pytest.mark.req("RN-13")
