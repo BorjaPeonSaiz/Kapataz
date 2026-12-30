@@ -4,9 +4,9 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10 en curso: fases 1 a 5 y 8 reducida, integradas; la 9, cerrada en local y sin push.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10 en curso: fases 1 a 5, 8 reducida y 9, integradas; toca la 14 (PWA).** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
-**Meta: el cierre de portafolio**, en local y sin servidor. Orden: 8 reducida (hecha), 9 (en local), 14, 15, 19 reducida y 20; lo último, de pago, el piloto y la demo en local con Claude real.
+**Meta: el cierre de portafolio**, en local y sin servidor. Orden: 8 reducida y 9 (hechas), 14, 15, 19 reducida y 20; lo último, de pago, el piloto y la demo en local con Claude real.
 
 | Bloque | PR y commit en `main` | Dónde está el detalle |
 |---|---|---|
@@ -24,7 +24,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 4, sesiones y segundo factor | #36 (`cfee64d`) | `docs/11` §5.4 y §5.5; ADR-025, «Precisiones de la fase 4» |
 | 10, fase 5, superadministración en el servidor | #38 (`babc13c`) | `docs/02` §5.3; ADR-031, «Cómo queda en la fase 5»; `despliegue.md` §4.5 a §4.8 |
 | 10, fase 8 reducida, borrado | #39 (`cf1bdb7`) | ADR-039, «Precisiones de la fase 8»; `docs/02` §5.4 |
-| 10, fase 9, demostración desde la app | Rama `bloque-10-fase-9-demostracion`, sin push | `docs/11` §7; ADR-020 y ADR-024, «Precisiones de la fase 9» |
+| 10, fase 9, demostración desde la app | #41 (`903df99`) | `docs/11` §7; ADR-020 y ADR-024, «Precisiones de la fase 9» |
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 | Aviso de IA, texto nuevo (`2026-12-30`) | #40 (`5787ad2`) | `docs/02`, «Microcopias clave» |
 
@@ -41,12 +41,12 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Fase 9:** pedir a Borja el permiso para el push y el PR de `bloque-10-fase-9-demostracion`. El PR señala como lectura suya la migración 0039, el permiso nuevo de `kapataz_app` y `set_up_demo_space.py`. Sin dependencias nuevas.
-2. Integrada, y tras un `/clear`, la **fase 14** (PWA; plan maestro, §7). La 6 (pantallas de superadministración) va tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
+1. **Fase 14** (PWA; plan maestro, §7), en la rama `bloque-10-fase-14-pwa`, ya creada desde `main` con el PR #41 dentro. La 6 (pantallas de superadministración) va tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
+2. Si Borja encuentra algo al probar la fase 9, se arregla antes, en su propia rama.
 
 ## Espera a Borja
 
-- **Probar la fase 9 en local** (unos 10 minutos): cargar, entrar, vaciar y volver a cargar.
+- **Probar la fase 9 en local**, ya integrada (unos 10 minutos; la imagen local ya la lleva): cargar, entrar, vaciar y volver a cargar.
 - **Confirmar las ofertas de la demo:** salen de `samples/purchases/`, que el 26/12/2026 se dejó solo para evaluación (ADR-020, «Precisiones de la fase 9»).
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).
 - Ya después del cierre de portafolio, antes de la fase 10, una cuenta de Stripe en modo de pruebas con PayPal activado (comprobar en su panel que admite cobros recurrentes en una cuenta española). Antes de la fase 20, un Android y un iPhone.
