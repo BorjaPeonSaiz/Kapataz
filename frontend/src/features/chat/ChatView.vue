@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import ChatBubble from "@/components/base/ChatBubble.vue";
+import DemoTryButton from "@/features/demo/DemoTryButton.vue";
 import OverdueNotice from "@/features/invoices/OverdueNotice.vue";
 import { formatDateLong, writtenDay } from "@/lib/format";
 import { useAiNoticeStore } from "@/stores/aiNotice";
@@ -279,7 +280,10 @@ onMounted(() => {
         <template v-if="chat.messages.length === 0 && chat.pending === null">
           <!-- Vencidas, en una línea, donde se abre la app (CA-FA-11). -->
           <OverdueNotice compact class="mt-4" />
-          <p class="py-8 text-center text-muted">{{ t("chat.empty") }}</p>
+          <div class="flex flex-col items-center gap-2 py-8 text-center">
+            <p class="text-muted">{{ t("chat.empty") }}</p>
+            <DemoTryButton />
+          </div>
         </template>
         <!-- Región viva: solo se añaden mensajes completos, así que el lector de pantalla
              los lee una vez y no token a token (el texto en curso va fuera, aria-hidden). -->

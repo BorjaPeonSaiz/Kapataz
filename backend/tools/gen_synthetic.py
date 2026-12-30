@@ -19,6 +19,9 @@ Genera tres lotes, cada uno con su manifiesto:
   proveedores en ``samples/purchases/<profesional>/`` y su verdad de referencia, las
   cuentas y el manifiesto en ``evals/purchases/`` (Bloque 9b, RN-14).
 
+Al final (``--lote demo`` o ``todos``) escribe además los
+datos de ejemplo que lleva la app (``demo_export``), que salen de los dos.
+
 La API de datos pura, para ``seed_demo.py``, es ``synthetic.build.build_dataset``.
 
 ``--check`` regenera en memoria y compara con lo versionado: el manifiesto
@@ -35,6 +38,7 @@ import sys
 import time
 from pathlib import Path
 
+from demo_export import check_demo, write_demo
 from synthetic.build import DEFAULT_SEED, build_dataset
 from synthetic.holdout import HOLDOUT_SEED, build_holdout
 from synthetic.output import (
@@ -51,7 +55,7 @@ from synthetic.output import (
 from synthetic.purchases import build_purchases
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-_LOTS = ("ajuste", "reserva", "compras", "todos")
+_LOTS = ("ajuste", "reserva", "compras", "demo", "todos")
 
 
 def _outputs(lot: str, seed: int, holdout_seed: int) -> list[LotOutput]:
@@ -101,6 +105,18 @@ def main(argv: list[str] | None = None) -> int:
         write_lot(root, out)
         size = sum(len(item.pdf) for item in out.rendered)
         print(f"{name}: {len(out.rendered)} documentos, {size / 1_000_000:.2f} MB de PDF.")
+    # Salen de los otros dos lotes, ya en el disco.
+    if args.lote in {"demo", "todos"}:
+        dataset = build_dataset(args.seed)
+        if args.check:
+            problems = check_demo(root, dataset)
+            for problem in problems:
+                print(problem, file=sys.stderr)
+            print(f"Datos de ejemplo de la app: {len(problems)} diferencias.")
+            failed |= bool(problems)
+        else:
+            write_demo(root, dataset)
+            print("Datos de ejemplo de la app.")
     if not args.check:
         print(f"En {time.perf_counter() - started:.1f} s.")
     return 1 if failed else 0

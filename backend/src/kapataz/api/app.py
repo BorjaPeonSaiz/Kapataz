@@ -68,6 +68,7 @@ from kapataz.api.schemas.documents import DocumentProgressOut
 from kapataz.api.schemas.quotes import MissingSendDataProblem
 from kapataz.api.spa import DEFAULT_STATIC_DIR, install_spa
 from kapataz.application.services import AppServices
+from kapataz.application.use_cases.demo_space import MAX_DEMO_LOADS_PER_MINUTE
 from kapataz.domain.accounts.model import AuthenticatedUser
 from kapataz.domain.assistant.pending_action import MAX_DECISIONS_PER_MINUTE
 from kapataz.domain.speech.errors import AudioTooLargeError
@@ -155,6 +156,9 @@ def create_app(
     app.state.decision_limit = UserRateLimit(MAX_DECISIONS_PER_MINUTE)
     # Subidas de audio, por usuario (D7, ``VoiceUser``).
     app.state.voice_limit = UserRateLimit(transcriptions.MAX_TRANSCRIPTIONS_PER_MINUTE)
+
+    # Cargas de los datos de ejemplo, por usuario (``DemoLoadingUser``).
+    app.state.demo_load_limit = UserRateLimit(MAX_DEMO_LOADS_PER_MINUTE)
 
     # El último que se añade es el más externo:
     # cabeceras > contexto > CSRF > tamaño > puerta de la plataforma > huecos de las

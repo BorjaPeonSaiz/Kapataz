@@ -201,6 +201,14 @@ class AccountRepository(Protocol):
         """
         ...
 
+    async def finish_demo_load(self, tenant_id: TenantId, since: datetime) -> bool:
+        """Marca entero el espacio de demostración fijado; desde ahí se puede entrar en él.
+
+        ``since`` es el comienzo de la carga que termina: ``False``, sin tocar
+        nada, si el espacio ya no está o es el de otra carga.
+        """
+        ...
+
     async def delete_account_data(self, tenant_id: TenantId) -> None:
         """Borra la cuenta entera y apunta su carpeta para borrarla después (ADR-039).
 

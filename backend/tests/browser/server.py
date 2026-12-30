@@ -66,6 +66,8 @@ OPERATOR_URL: Final = (
     "postgresql+asyncpg://kapataz_operator:operator-ci@127.0.0.1:55442/kapataz_e2e"
 )
 APP_PORT: Final = 8010
+IMAGE_DEMO_FILES: Final = Path("/opt/kapataz/demo")
+REPO_DEMO_FILES: Final = BACKEND.parent / "samples"
 SUPPORT_PORT: Final = 8011
 # Después de la facturación de ejemplo de la demostración (julio de 2026).
 START: Final = datetime(2026, 11, 12, 9, 0, tzinfo=UTC)
@@ -141,6 +143,8 @@ def _settings(files: Path) -> Settings:
         anthropic_api_key=None,
         uploads_dir=files,
         voice_audio_dir=files,
+        # En el CI, los que lleva la imagen; en local, los del repositorio.
+        demo_files_dir=IMAGE_DEMO_FILES if IMAGE_DEMO_FILES.is_dir() else REPO_DEMO_FILES,
     )
 
 
@@ -164,13 +168,14 @@ def build_support(mailbox: Mailbox, clock: RunningClock) -> FastAPI:
         return pyotp.TOTP(secret).at(clock.now(), counter_offset=1)
 
     @app.post("/accounts")
-    async def account() -> dict[str, str]:
-        """Una cuenta verificada, con los datos de ejemplo del electricista."""
+    async def account(*, demo: bool = True) -> dict[str, str]:
+        """Una cuenta verificada; con ``demo``, con los datos de ejemplo del electricista."""
         email = f"demo-{secrets.token_hex(6)}@example.com"
         password = secrets.token_urlsafe(16)
         await accounts.create_courtesy_account(ServerAuthor(), email, password)
         # Sin el histórico importado: estas pruebas no lo miran y cargarlo tarda más.
-        await seed_demo(uow_factory, clock, account=email, trade=Trade.ELECTRICIAN)
+        if demo:
+            await seed_demo(uow_factory, clock, account=email, trade=Trade.ELECTRICIAN)
         return {"email": email, "password": password, "customer": CUSTOMER}
 
     return app

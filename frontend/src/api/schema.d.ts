@@ -251,7 +251,11 @@ export interface paths {
          * @description Cambia toda la sesión, también en las demás pestañas. Cada escritura posterior manda en `X-Kapataz-Space` el espacio que la pestaña cree tener (`own`, el valor si falta, o `demo`); si no es el de la sesión, 409 `/problemas/espacio-cambiado`. 404 `/problemas/demostracion-no-disponible` si no hay datos de ejemplo. Cada inicio de sesión empieza en la cuenta propia.
          */
         put: operations["switch_space_api_auth_space_put"];
-        post?: never;
+        /**
+         * Carga los datos de ejemplo en la demostración
+         * @description Crea la demostración de la cuenta con un profesional inventado: clientes, catálogo, presupuestos, facturas, cobros, compras y ofertas de proveedor (RF-CF-04). Tarda unos segundos y no entra en ella: eso lo hace `PUT`. Si algo falla, no queda nada y se puede repetir: 503 `/problemas/demostracion-no-cargada`. 409 `/problemas/espacio-de-demostracion-ya-existe` si ya la hay, `/problemas/demostracion-cargandose` si se está cargando, `/problemas/demostracion-vaciandose` si aún se borran los ficheros de la anterior y `/problemas/demostracion-en-uso` si no se puede vaciar una que se quedó a medias. La búsqueda encuentra los documentos un poco después, cuando se indexan. 429 `/problemas/demasiadas-peticiones` con `Retry-After`: más de 5 cargas por minuto.
+         */
+        post: operations["set_up_demo_space_api_auth_space_post"];
         /**
          * Vacía la demostración y vuelve a la cuenta propia
          * @description Borra todos los datos de ejemplo, también las facturas emitidas en la demostración, y saca de ella a todas las sesiones de la cuenta (RF-CF-04). Los datos propios no se tocan, y el uso de IA de la demostración sigue contando en el límite del mes. No se puede deshacer. 404 `/problemas/demostracion-no-disponible` si no hay datos de ejemplo; 409 `/problemas/demostracion-en-uso` si se cruza varias veces con otra escritura en ellos.
@@ -2462,6 +2466,17 @@ export interface components {
              * @description El `lock_version` que se leyó.
              */
             lock_version: number;
+        };
+        /**
+         * DemoLoadRequest
+         * @description De qué oficio son los datos de ejemplo. La cuenta es la de la sesión (S3-R-03).
+         */
+        DemoLoadRequest: {
+            /**
+             * Trade
+             * @enum {string}
+             */
+            trade: "electricista" | "albanil";
         };
         /**
          * DocumentCardOut
@@ -6598,6 +6613,93 @@ export interface operations {
             };
             /** @description Datos no válidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_up_demo_space_api_auth_space_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DemoLoadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeResponse"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Demasiadas peticiones; vuelve a intentarlo tras Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

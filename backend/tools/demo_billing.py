@@ -1,8 +1,9 @@
 """Facturación de ejemplo del espacio de demostración: emitidas, cobros y presupuestos enviados.
 
-Lo usan ``seed_demo.py``, que la carga con los casos de uso y el dominio de la
-app, y ``agent_dataset.py``, que calcula con ella las cifras del dataset del
-agente (docs/04-evaluacion-ia.md §4.4). Decisión de Borja del 08/12/2026:
+Lo usan ``demo_export.py``, que la escribe en los datos de ejemplo de la app
+(la emiten sus casos de uso, ``demo_space_billing``), y ``agent_dataset.py``,
+que calcula con ella las cifras del dataset del agente
+(docs/04-evaluacion-ia.md §4.4). Decisión de Borja del 08/12/2026:
 ampliar la demo con facturas emitidas, cobros y presupuestos enviados, emitidos
 como los emitiría la app, nunca con SQL ni con filas montadas a mano.
 
@@ -37,7 +38,7 @@ precio habitual (``price_samples``).
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 from decimal import ROUND_DOWN, Decimal
 from typing import Final
 from uuid import UUID
@@ -46,15 +47,13 @@ from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.calculation import InvoiceTotals
 from kapataz.domain.billing.codes import RecipientType
 from kapataz.domain.billing.ids import InvoiceId
-from kapataz.domain.billing.invoice import Invoice
-from kapataz.domain.billing.line_item import LineItem
-from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.payment import PaymentMethod
-from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.billing.quote import QuoteStatus
-from kapataz.domain.billing.tax import TaxRate, VatTreatment
+from kapataz.domain.billing.tax import VatTreatment
 from kapataz.domain.customers.model import CustomerId
+from kapataz.infrastructure.demo.content import RATES_BY_PERCENT, draft_invoice
+from kapataz.infrastructure.demo.json_fields import Json
 from synthetic.build import QUOTE_VALIDITY_DAYS
 from synthetic.fiscal import applies_reverse_charge, line_rate, withholding_rate, works_rate
 from synthetic.model import (
@@ -76,9 +75,8 @@ PAYMENT_TERM_DAYS: Final = 30
 _SATURDAY: Final = 5
 _WHOLE_EURO: Final = Decimal(1)
 _CENT: Final = Decimal("0.01")
-# Ids y fecha de un borrador que solo sirve para calcular importes (``amounts``).
+# Id de un borrador que solo sirve para calcular importes (``amounts``).
 _NIL: Final = UUID(int=0)
-_EPOCH: Final = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -103,7 +101,7 @@ class IssuedInvoiceData:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class DemoBilling:
+class BillingPlan:
     """La facturación de ejemplo de un profesional."""
 
     invoices: tuple[IssuedInvoiceData, ...]
@@ -243,7 +241,7 @@ _PLANS: Final = {
 # ------------------------------------------------------------------ construcción
 
 
-def demo_billing(data: ProfessionalDataset) -> DemoBilling:
+def demo_billing(data: ProfessionalDataset) -> BillingPlan:
     """La facturación de ejemplo del profesional de ``data`` (sin azar)."""
     plan = _PLANS[data.professional.trade]
     start = _next_business_day(_last_document_day(data))
@@ -286,7 +284,7 @@ def demo_billing(data: ProfessionalDataset) -> DemoBilling:
         _quote(data, job, customers.pick(job), _quote_number(first_quote, offset), day)
         for offset, (job, day) in enumerate(zip(plan.quotes, (days[1], days[4]), strict=True))
     )
-    return DemoBilling(invoices=issued, sent_quotes=quotes)
+    return BillingPlan(invoices=issued, sent_quotes=quotes)
 
 
 def _last_document_day(data: ProfessionalDataset) -> date:
@@ -468,46 +466,49 @@ def treatment(invoice: InvoiceData) -> VatTreatment:
         msg = f"{invoice.number}: la app emite un solo tipo de IVA por factura (RN-F-13)."
         raise ValueError(msg)
     (rate,) = rates
-    by_percent = {tax.percent: tax for tax in (TaxRate.general(), TaxRate.reduced())}
-    return VatTreatment.taxed(by_percent[Decimal(str(rate))])
+    return VatTreatment.taxed(RATES_BY_PERCENT[Decimal(str(rate))])
 
 
-def draft_invoice(
-    invoice: InvoiceData,
-    *,
-    invoice_id: InvoiceId,
-    tenant_id: TenantId,
-    customer_id: CustomerId,
-    created_at: datetime,
-) -> Invoice:
-    """El borrador de la app para ``invoice``: lo que se emite (RF-FA-02)."""
-    return Invoice(
-        id=invoice_id,
-        tenant_id=tenant_id,
-        customer_id=customer_id,
-        series=Series(APP_INVOICE_SERIES),
-        treatment=treatment(invoice),
-        lines=tuple(
-            LineItem(
-                description=line.description,
-                quantity=Quantity(line.quantity),
-                unit=line.unit,
-                unit_price=Money(line.unit_price),
-                discount=None if line.discount is None else Percentage(line.discount),
-                is_material=line.is_material,
-                outside_works=line.outside_works,
-            )
-            for line in invoice.lines
-        ),
-        created_at=created_at,
-        description=invoice.subject,
-        recipient_type=invoice.recipient_type,
-        dwelling_over_two_years=invoice.dwelling_over_two_years,
-        withholding_rate=None
-        if invoice.withholding_rate is None
-        else Percentage(invoice.withholding_rate),
-        due_date=invoice.due_date,
-    )
+def invoice_json(item: IssuedInvoiceData) -> Json:
+    """La factura como la llevan los datos de ejemplo de la app (``infrastructure/demo``)."""
+    invoice = item.invoice
+    rate = treatment(invoice).rate
+    return {
+        "number": invoice.number,
+        "customer": invoice.customer_key,
+        "issue_date": invoice.issue_date.isoformat(),
+        "due_date": invoice.due_date.isoformat(),
+        "subject": invoice.subject,
+        "recipient_type": invoice.recipient_type.value,
+        "dwelling_over_two_years": invoice.dwelling_over_two_years,
+        # Sin tipo, inversión del sujeto pasivo.
+        "vat_rate": None if rate is None else str(rate.percent),
+        "withholding_rate": optional_decimal(invoice.withholding_rate),
+        "lines": [{**line_json(line), "unit": line.unit} for line in invoice.lines],
+        "payments": [
+            {
+                "paid_at": payment.paid_at.isoformat(),
+                "amount": str(payment.amount),
+                "method": payment.method.value,
+            }
+            for payment in item.payments
+        ],
+    }
+
+
+def line_json(line: LineData) -> Json:
+    return {
+        "description": line.description,
+        "quantity": str(line.quantity),
+        "unit_price": str(line.unit_price),
+        "discount": optional_decimal(line.discount),
+        "is_material": line.is_material,
+        "outside_works": line.outside_works,
+    }
+
+
+def optional_decimal(value: Decimal | None) -> str | None:
+    return None if value is None else str(value)
 
 
 def collectible(invoice: InvoiceData) -> Decimal:
@@ -523,10 +524,9 @@ def amounts(invoice: InvoiceData) -> tuple[Decimal, Decimal, Decimal]:
 
 def _totals(invoice: InvoiceData) -> InvoiceTotals:
     draft = draft_invoice(
-        invoice,
+        invoice_json(IssuedInvoiceData(invoice=invoice, payments=())),
         invoice_id=InvoiceId(_NIL),
         tenant_id=TenantId(_NIL),
         customer_id=CustomerId(_NIL),
-        created_at=_EPOCH,
     )
     return draft.totals

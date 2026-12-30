@@ -380,7 +380,9 @@ Consecuencia: regenerar en otra plataforma puede cambiar los bytes de algún PDF
 
 ### Cargar la demo
 
-`seed_demo.py` crea el espacio de demostración de una cuenta que ya existe y lo llena con uno de los dos profesionales (RF-CF-04).
+Desde la app: «Más» → «Probar con datos de ejemplo». Se elige el oficio y en unos segundos se entra en la demostración; se vacía desde su banda (RF-CF-04).
+
+`seed_demo.py` la carga desde la terminal, para una cuenta que ya existe. Admite otra semilla y deja la búsqueda indexada.
 
 ```bash
 cd backend
@@ -400,18 +402,19 @@ uv run python tools/seed_demo.py --account-id <uuid> --trade albanil --seed 7 --
 Qué hace:
 
 - Crea el espacio (`tenants.kind = 'demo'`, con `parent_tenant_id` apuntando a la cuenta) y carga con el dominio el profesional, sus clientes, su catálogo y sus presupuestos.
-- Carga como documentos importados (RF-IN-09) los PDF de `samples/`: guarda cada uno en `UPLOADS_DIR`, registra lo impreso según `evals/extraction` y lo lleva con el dominio a su estado. Las facturas que cuadran entran aprobadas, enlazadas con el cliente de su NIF; las de errores sembrados, en «requiere revisión» con los motivos que calcula el dominio (si no coinciden con los esperados, no carga nada), los cuatro documentos de un proveedor (dos por oficio), como compras con su proveedor, aparte de las ventas (RN-14), y los «otros», descartados con su clase. No llama a ninguna IA ni encola nada. Las trampas de inyección no entran, y los presupuestos de `samples/` ya están como presupuestos de la app.
+- Carga como documentos importados (RF-IN-09) los PDF de `samples/`: guarda cada uno en `UPLOADS_DIR`, registra lo impreso según `evals/extraction` y lo lleva con el dominio a su estado. Las facturas que cuadran entran aprobadas, enlazadas con el cliente de su NIF; las de errores sembrados, en «requiere revisión» con los motivos que calcula el dominio (si no coinciden con los esperados, no carga nada), los documentos de un proveedor (por oficio, una factura, un albarán y cuatro ofertas de `samples/purchases/`), como compras con su proveedor, aparte de las ventas (RN-14), y los «otros», descartados con su clase. No llama a ninguna IA. Las trampas de inyección no entran, y los presupuestos de `samples/` ya están como presupuestos de la app.
 - Se conecta con `DATABASE_URL`, con el rol de la app (`kapataz_app`, sin BYPASSRLS). Si el rol conectado es superusuario, tiene BYPASSRLS o es propietario de las tablas, se niega a cargar. Cada escritura pasa por RLS con el espacio fijado en la transacción, así que nada cae en la cuenta padre ni en otra.
 - La base de datos admite un solo espacio por cuenta, y su padre tiene que ser una cuenta normal (migración 0004).
-- Todo ocurre en una sola transacción: se carga todo o nada.
+- Después envía dos presupuestos y emite cuatro facturas de la serie `FK`, con sus cobros, con los casos de uso de la app.
+- El contenido va en una sola transacción: se carga todo o nada. Cada envío y cada emisión van después en la suya; si una falla, la orden sale con error y hay que vaciar la demostración desde la app antes de repetirla.
 - Solo muestra ids y conteos, nunca nombres ni NIF.
 
 Qué no hace:
 
-- **No emite facturas.** El histórico son documentos importados (RF-IN-09, ADR-017). Los PDF de `samples/` entrarán como documentos aprobados con la ingesta del Bloque 4.
+- No emite el histórico: son documentos importados (RF-IN-09, ADR-017).
 - Los PDF del histórico no llevan la marca «Documento de demostración» (RN-F-09): esa marca es para lo que emite la app, y estos PDF simulan documentos de otros programas.
 
-- En el espacio, los presupuestos facturados o facturados en parte quedan como aceptados, porque sus facturas no se cargan.
+- En el espacio, los presupuestos facturados o facturados en parte quedan como aceptados: sus facturas llegan como histórico importado, sin enlazar con ellos.
 
 Códigos de salida: `0` si carga; `1` si la cuenta no existe, **ya tiene espacio de demostración**, el email no es válido, el rol no es seguro o falla la base de datos (sin escribir nada ni mostrar el detalle del error); `2` si los argumentos no son válidos.
 

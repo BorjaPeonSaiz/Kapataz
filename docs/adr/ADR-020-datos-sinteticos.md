@@ -8,6 +8,7 @@
 - **Modificado:** 2026-12-01. Borja aprueba, en el Bloque 5, que la verdad de referencia de `evals/extraction` lleve el asunto del trabajo (`subject`). Lo implementa `qa-testing` (ver «Ajuste del Bloque 5: asunto del trabajo»).
 - **Modificado:** 2026-12-23. Bloque 9b, fase 1: dataset nuevo de compras y fotos, aparte de los 156 documentos, y la nueva clase esperada de los cuatro documentos de proveedor de «Otros». Ver «Ajuste del Bloque 9b». Confirmado por Borja el mismo día.
 - **Modificado:** 2026-12-26. Los cuatro documentos de proveedor de «Otros» entran en la demo como compras aprobadas, con su proveedor (Borja; `demo_history.py`, `seed_demo.py`). El lote de `samples/purchases/` no se carga: es de evaluación.
+- **Modificado:** 2026-12-30. Bloque 10, fase 9: el dataset de la demo va en la app (decisión 7) y carga las ofertas de proveedor del lote de compras (Borja, 27/12/2026). Ver «Precisiones de la fase 9 del Bloque 10».
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-CF-04, RN-F-09, RN-13, RN-05, RNF-06, RNF-07, RNF-17, RF-IN-05; al cerrar, también RF-IN-02, RF-IN-03, RF-IN-09 y RN-F-06
 - **Se cierra en:** Bloque 3. Cerrado el 20/11/2026 (ver «Cierre en el Bloque 3»).
@@ -69,7 +70,7 @@ Se elige la opción 4.
 - `gen_synthetic.py --check` en verde contra lo versionado (ver «Alcance del determinismo»).
 - Contrato de import-linter «La app no importa el generador sintético de tools/»: nada de `kapataz` importa `synthetic`, `gen_synthetic`, `seed_demo` ni `tools` (`backend/pyproject.toml`). Faker y ReportLab, en el grupo `dev`, no llegan a la imagen (decisión 7).
 - Carga de la demo: el espacio se crea con su cuenta padre, carga todo el contenido del dataset, falla sin escribir nada si ya existe y ninguna otra cuenta lo ve (`tests/unit/application/test_load_demo_space.py`, `tests/unit/tools/test_seed_demo.py` y `tests/integration/persistence/test_seed_demo.py`, `req("RF-CF-04")`).
-- Escenario «Primer arranque»: se cargan datos de ejemplo en un espacio separado (`req("RF-CF-04")`). Queda para el bloque que lo exponga en la app.
+- Escenario «Primer arranque»: se cargan datos de ejemplo en un espacio separado (`req("RF-CF-04")`). Desde la fase 9 del Bloque 10, en la app; el asistente, en la 12.
 - Escenario «Extracción que no cuadra» sobre un PDF con total erróneo sembrado (`req("RF-IN-05")`). Bloque 4.
 - gitleaks en CI. La Fase 7 comprueba que los PDF de `samples/` son sintéticos por sus metadatos (decisión 6).
 - Criterio de terminado del Bloque 3: `samples/` y `evals/extraction/` versionados.
@@ -226,7 +227,7 @@ Son provisionales: van a la lista de preguntas para el asesor fiscal. Si alguna 
 ### Queda para su bloque
 
 - **Bloque 4:** cargar los PDF del histórico como documentos aprobados, traducir `total` a los importes del dominio, confirmar `falta_nif_cliente`, valorar un motivo de revisión por contenido sospechoso (toca RF-IN-05) y el escenario «Extracción que no cuadra».
-- **Bloque del botón «Cargar datos de ejemplo»:** el dataset JSON de la demo y su adaptador (decisión 7).
+- **Bloque del botón «Cargar datos de ejemplo»:** el dataset JSON de la demo y su adaptador (decisión 7). Hecho en la fase 9 del Bloque 10.
 - **Fase 7:** comprobar que todo PDF de `samples/` lleva los metadatos del generador.
 - **Asesor fiscal:** las cuatro reglas provisionales.
 - **Abogado:** el riesgo de los DNI sintéticos (R-16).
@@ -241,3 +242,13 @@ Recoge la propuesta 01 (§5, §7 y D8). Lo escribe el hilo principal en la fase 
 - **Fotos reales (D8):** unas 20 que hace Borja con su móvil a documentos sintéticos impresos. Quedan fuera de git, como las grabaciones de la voz: aunque los documentos son sintéticos, las fotos pueden llevar en el EXIF la ubicación y el modelo del móvil. Su verdad es la de los documentos impresos.
 - **Construido en la fase 4 (26/12/2026):** 42 PDF de una página, 21 por profesional, en un lote aparte (`backend/tools/synthetic/purchases.py`, `gen_synthetic.py --lote compras`) con su manifiesto y un presupuesto de tamaño propio (3 MB; ocupa 2). Los 156 PDF son idénticos a los de antes, byte a byte. El NIF-IVA de los proveedores extranjeros lleva mal el dígito de control a propósito, para que no pueda ser el de ninguna empresa, y sus calles son inventadas. Contenido y medidas, en `docs/04-evaluacion-ia.md` §4.8, §7.11 y §7.12.
 - **Medidas** (propuesta 01, §7): campos críticos bien leídos en el texto del OCR de las fotos, en local y sin coste; cero compras guardadas como ventas con el LLM falso; el resto, con Claude real en la campaña de pago.
+
+## Precisiones de la fase 9 del Bloque 10 (30/12/2026)
+
+- **Dónde está el dataset de la demo** (decisión 7). `gen_synthetic.py` escribe un JSON por oficio en `backend/src/kapataz/infrastructure/demo/data/`, también solo con `--lote demo`, y su `--check` compara byte a byte. Lleva el profesional, los clientes, el catálogo, los presupuestos, la facturación de ejemplo y, de cada documento, su PDF, su SHA-256 y lo impreso. Los importes van como texto, nunca como número.
+- **Los PDF siguen solo en `samples/`** (decisión 3). La imagen copia a `/opt/kapataz/demo` (`DEMO_FILES_DIR`) los 111 que se cargan, sin trampas, y el build falla si falta alguno o su huella no coincide. La app la vuelve a comprobar al cargarlos.
+- **Una sola conversión al dominio.** `seed_demo.py` y la app usan la misma (`infrastructure/demo/`); la herramienta la alimenta con el generador, y admite otra semilla.
+- **Ofertas de proveedor.** Del lote de compras se cargan las cuatro ofertas y tarifas de cada oficio (`doc-012` a `doc-015`), como compras aprobadas y con el nombre `oferta-0NN.pdf`. Es una excepción a lo dicho el 26/12/2026; el resto del lote sigue siendo solo de evaluación. Con ellas, el precio de coste enseña lo ofertado además de lo pagado.
+- **Las medidas no cambian.** `measure_agent.py` y `measure_retrieval.py` cargan la demo sin las ofertas, porque las cifras de sus casos se calcularon sin ellas.
+
+**Verificación:** `tests/unit/tools/test_demo_export.py`, `tests/unit/tools/test_demo_history.py` y `tests/unit/infrastructure/demo/test_datos_de_ejemplo.py`.

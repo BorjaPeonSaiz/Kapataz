@@ -138,3 +138,13 @@ async def get_deciding_user(request: Request, user: CurrentUser) -> Authenticate
 
 
 DecidingUser = Annotated[AuthenticatedUser, Depends(get_deciding_user)]
+
+
+async def get_demo_loading_user(request: Request, user: CurrentUser) -> AuthenticatedUser:
+    """El usuario que carga los datos de ejemplo, dentro de su ritmo por minuto."""
+    limit: UserRateLimit = request.app.state.demo_load_limit
+    limit.take(user.user_id)
+    return user
+
+
+DemoLoadingUser = Annotated[AuthenticatedUser, Depends(get_demo_loading_user)]

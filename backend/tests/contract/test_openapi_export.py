@@ -157,6 +157,7 @@ _ACCOUNT_ROUTES = {
     ("post", "/api/auth/second-factor/recovery-codes"),
     ("post", "/api/auth/second-factor/disable"),
     ("get", "/api/auth/sessions"),
+    ("post", "/api/auth/space"),
     ("delete", "/api/auth/sessions/{session_id}"),
     ("post", "/api/auth/sessions/close-others"),
 }

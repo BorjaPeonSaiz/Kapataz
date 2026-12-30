@@ -80,6 +80,17 @@ class SpaceRequest(BaseModel):
     space: SpaceValue
 
 
+DemoTradeValue = Literal["electricista", "albanil"]
+
+
+class DemoLoadRequest(BaseModel):
+    """De qué oficio son los datos de ejemplo. La cuenta es la de la sesión (S3-R-03)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    trade: DemoTradeValue
+
+
 # La versión vigente del aviso, como literal: la SPA no compila si su texto es de otra.
 AiNoticeVersionValue = Literal["2026-12-30"]
 

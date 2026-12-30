@@ -2,13 +2,21 @@
 
 Los comparten las tres entradas de la carga: la de la cuenta de la sesión
 (``LoadDemoSpace``) y las de administración, por id y por email
-(``admin/``). El núcleo que escribe está en ``demo_space_loader``.
+(``admin/``). El núcleo que escribe está en ``demo_space_loader``, y lo que
+viene después, los envíos y las emisiones, en ``demo_space_billing``.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import date, datetime, time
+from enum import StrEnum
+from typing import Final, Protocol
 
 from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.billing.invoice import Invoice
+from kapataz.domain.billing.money import Money
+from kapataz.domain.billing.numbering import DocumentNumber
+from kapataz.domain.billing.payment import PaymentMethod
 from kapataz.domain.billing.quote import Quote
 from kapataz.domain.catalog.model import CatalogItem
 from kapataz.domain.customers.model import Customer, CustomerId
@@ -16,6 +24,14 @@ from kapataz.domain.documents.extraction import Extraction
 from kapataz.domain.documents.source_document import OtherDocumentKind, TextSource
 from kapataz.domain.redaction import name_repr
 from kapataz.domain.settings.professional import Professional
+from kapataz.domain.spain_time import SPAIN_TIMEZONE
+
+
+class DemoTrade(StrEnum):
+    """Los oficios con datos de ejemplo (ADR-020). Los valores viajan en la API."""
+
+    ELECTRICIAN = "electricista"
+    BRICKLAYER = "albanil"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -86,12 +102,50 @@ class DemoImportedDocument:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class DemoPayment:
+    """Un cobro de una factura de ejemplo (RF-FA-06)."""
+
+    paid_at: date
+    amount: Money
+    method: PaymentMethod
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DemoInvoice:
+    """Una factura que emite la app al cargar: su borrador, el número esperado y sus cobros.
+
+    Se emite en la fecha del borrador (``draft.created_at``).
+    """
+
+    draft: Invoice
+    number: DocumentNumber
+    payments: tuple[DemoPayment, ...] = ()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DemoBilling:
+    """Lo que se hace con los casos de uso de la app cuando el contenido ya está cargado.
+
+    ``quotes_to_send`` son borradores de ``DemoContent.quotes``, y cada uno se envía en su fecha
+    (``created_at``). ``invoices`` van por fecha de emisión, el orden en que se numeran.
+    """
+
+    quotes_to_send: tuple[Quote, ...] = ()
+    invoices: tuple[DemoInvoice, ...] = ()
+
+    @property
+    def payment_count(self) -> int:
+        return sum(len(item.payments) for item in self.invoices)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DemoContent:
     """Datos de ejemplo de un profesional, todos de la cuenta del espacio de demostración.
 
     ``history`` son los documentos importados, con su PDF (RF-IN-09): los
     aprobados (el histórico y las compras), los que esperan revisión y los
     descartados. Sin ellos, el espacio no tiene histórico ni compras.
+    ``billing`` no lo escribe el núcleo: lo hace después ``demo_space_billing``.
     """
 
     professional: Professional
@@ -99,10 +153,32 @@ class DemoContent:
     catalog: tuple[CatalogItem, ...]
     quotes: tuple[Quote, ...]
     history: tuple[DemoImportedDocument, ...] = ()
+    billing: DemoBilling = DemoBilling()
 
+
+# Los datos de ejemplo traen días; la hora de todo es las 9:00 en España.
+_START_OF_DAY: Final = time(9)
+
+
+def start_of_day(day: date) -> datetime:
+    return datetime.combine(day, _START_OF_DAY, tzinfo=SPAIN_TIMEZONE)
+
+
+# Cargas por usuario y minuto: cada una son segundos de disco y de base de datos.
+MAX_DEMO_LOADS_PER_MINUTE: Final = 5
+# Cargas a la vez en el proceso: cada una ocupa una conexión mientras guarda los PDF.
+MAX_CONCURRENT_DEMO_LOADS: Final = 2
 
 # Recibe el id del espacio de demostración y devuelve su contenido.
 type DemoContentBuilder = Callable[[TenantId], DemoContent]
+
+
+class DemoDatasetPort(Protocol):
+    """Los datos de ejemplo que lleva la app (ADR-020, decisión 7)."""
+
+    def content(self, trade: DemoTrade, tenant_id: TenantId) -> DemoContent:
+        """El contenido de ese oficio, en ``tenant_id``. Lee ficheros: no en el bucle."""
+        ...
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -113,10 +189,13 @@ class LoadedDemoSpace:
     ``purchases``, los de un proveedor aprobados como compra;
     ``documents_in_review``, los que esperan al usuario (con motivos o sin
     ellos), y ``discarded_documents``, los descartados como «otro».
+    ``billing`` es lo que queda por enviar y emitir, y ``loaded_at``, la hora de
+    la carga, que la distingue de otra del mismo espacio (``finish_demo_load``).
     """
 
     parent_tenant_id: TenantId
     demo_tenant_id: TenantId
+    loaded_at: datetime
     customers: int
     catalog_items: int
     quotes: int
@@ -124,3 +203,4 @@ class LoadedDemoSpace:
     purchases: int = 0
     documents_in_review: int = 0
     discarded_documents: int = 0
+    billing: DemoBilling = field(default=DemoBilling(), repr=False)

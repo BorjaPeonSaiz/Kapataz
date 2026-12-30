@@ -202,9 +202,11 @@ En la ficha de un descartado o fallido, «Borrar documento», con confirmación:
 ## 7. Demostración (RF-CF-04, fase 9)
 
 - «Probar con datos de ejemplo» está en «Más», en el estado vacío del chat y de los listados, y al final del primer arranque.
-- La primera vez carga: «Preparando los datos de ejemplo. Tarda alrededor de un minuto.», con pasos (clientes, presupuestos, facturas, compras). Se elige el oficio (electricista o albañil).
+- La primera vez carga: se elige el oficio (electricista o albañil), «Preparar y entrar» y «Preparando los datos de ejemplo. Tarda unos segundos.» Va en la misma petición, sin pasos: medida en local el 30/12/2026, tarda entre 2 y 3 segundos con unos 55 PDF, no el minuto previsto. Al terminar, entra. La búsqueda encuentra los documentos algo después, cuando el worker los indexa.
+- Con los datos ya cargados, la opción de «Más» se llama «Demostración» y solo entra. Sin suscripción activa, los estados vacíos solo la ofrecen si ya están cargados.
 - **«Vaciar datos de ejemplo»** en la banda de demostración, con una confirmación: «Se borran los datos de ejemplo. Los tuyos no se tocan.» Al terminar vuelve a la cuenta. Después se puede cargar otra vez.
-- Si la carga falla a medias, el espacio se vacía y se ofrece repetirla: nunca queda una demostración a medias.
+- Si la carga falla a medias, el espacio se vacía y se ofrece repetirla: nunca queda una demostración a medias. Si ni eso se puede (se para el servidor), nadie entra en ella y la vacía la siguiente carga, a partir de los 5 minutos.
+- En el móvil, el botón de la banda enseña «Vaciar»; su nombre accesible es el entero.
 
 ## 8. Suscripción y pago (fases 10 y 11)
 

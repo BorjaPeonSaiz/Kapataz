@@ -83,6 +83,7 @@ from kapataz.application.use_cases.customers.create_customer import CreateCustom
 from kapataz.application.use_cases.customers.get_customer import GetCustomer
 from kapataz.application.use_cases.customers.search_customers import SearchCustomers
 from kapataz.application.use_cases.customers.update_customer import UpdateCustomer
+from kapataz.application.use_cases.demo_space_billing import DemoBiller
 from kapataz.application.use_cases.documents.approve_document import ApproveDocument
 from kapataz.application.use_cases.documents.check_photo_notice import CheckPhotoNotice
 from kapataz.application.use_cases.documents.correct_extraction import CorrectExtraction
@@ -130,6 +131,7 @@ from kapataz.application.use_cases.invoices.movements import RegisterMovement, V
 from kapataz.application.use_cases.invoices.quote_billing import CloseQuoteBilling, GetQuoteBilling
 from kapataz.application.use_cases.invoices.update_invoice_draft import UpdateInvoiceDraft
 from kapataz.application.use_cases.issue_invoice import IssueInvoice
+from kapataz.application.use_cases.load_demo_space import LoadDemoSpace
 from kapataz.application.use_cases.log_in import LogIn
 from kapataz.application.use_cases.log_out import LogOut
 from kapataz.application.use_cases.open_sessions import (
@@ -198,6 +200,7 @@ from kapataz.application.use_cases.second_factor import (
 )
 from kapataz.application.use_cases.second_factor_check import SecondFactorCheck
 from kapataz.application.use_cases.send_account_email import SendAccountEmail
+from kapataz.application.use_cases.set_up_demo_space import SetUpDemoSpace
 from kapataz.application.use_cases.speech.cancel_transcription import CancelTranscription
 from kapataz.application.use_cases.speech.get_transcription import GetTranscription
 from kapataz.application.use_cases.speech.purge_transcriptions import (
@@ -217,6 +220,7 @@ from kapataz.domain.clock import Clock
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.speech.quota import VoiceDailyQuota
 from kapataz.infrastructure.clock import SystemClock
+from kapataz.infrastructure.demo.packaged import PackagedDemoDataset
 from kapataz.infrastructure.email.fake_email import FakeEmail
 from kapataz.infrastructure.email.smtp_email import SmtpEmail
 from kapataz.infrastructure.embeddings.local_embeddings import LocalEmbeddings
@@ -343,6 +347,7 @@ def build_services(
     )
     codes = build_second_factor_codes(settings)
     check = SecondFactorCheck(uow_factory, hasher, throttle, codes, clock)
+    empty_demo_space = EmptyDemoSpace(uow_factory, PurgeAccountFiles(uow_factory, storage))
     return AppServices(
         clock=clock,
         platform=PlatformServices(
@@ -374,7 +379,22 @@ def build_services(
         get_space_status=GetSpaceStatus(
             uow_factory, real_invoicing=settings.real_invoicing_enabled
         ),
-        empty_demo_space=EmptyDemoSpace(uow_factory, PurgeAccountFiles(uow_factory, storage)),
+        set_up_demo_space=SetUpDemoSpace(
+            uow_factory,
+            clock,
+            subscriptions,
+            PackagedDemoDataset(settings.demo_files_dir),
+            LoadDemoSpace(uow_factory, clock, storage=storage),
+            DemoBiller(
+                uow_factory=uow_factory,
+                subscriptions=subscriptions,
+                # Nunca el envío de verdad: son facturas inventadas (P-07, S10-44).
+                submission=NullBillingRecordSubmission(),
+                system=build_system_info(settings),
+            ),
+            empty_demo_space,
+        ),
+        empty_demo_space=empty_demo_space,
         accept_ai_notice=AcceptAiNotice(uow_factory, clock),
         monthly_usage=monthly_usage,
         stream_chat_reply=StreamChatReply(

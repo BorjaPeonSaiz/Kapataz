@@ -57,7 +57,7 @@ const items = computed<MenuItem[]>(() => [
   ...inMenu.value.map((s) => ({ key: s.name, label: t(`app.nav.${s.name}`) })),
   space.inDemo.value
     ? { key: "leave-demo", label: t("demo.menuLeave") }
-    : { key: "demo", label: t("demo.menu") },
+    : { key: "demo", label: t(space.demoAvailable.value ? "demo.menu" : "demo.try") },
   { key: "logout", label: t("app.nav.logout") },
 ]);
 

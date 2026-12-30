@@ -24,9 +24,10 @@ import pytest
 
 import seed_demo
 from demo_history import (
+    PURCHASES_DIR,
     SAMPLES_DIR,
     TRUTH_DIR,
-    DemoHistoryError,
+    DemoDataError,
     HistoryDocument,
     load_history,
     manifest_seed,
@@ -79,6 +80,19 @@ def _truths(trade: Trade) -> list[dict[str, Any]]:
     ]
 
 
+def _offers(trade: Trade) -> list[dict[str, Any]]:
+    """Las ofertas de proveedor del lote de compras (Borja, 27/12/2026)."""
+    truths = [
+        json.loads(path.read_text(encoding="utf-8"))
+        for path in sorted((PURCHASES_DIR / trade.value).glob("doc-*.json"))
+    ]
+    return [t for t in truths if t["document_type"] == "oferta_proveedor" and not t["is_trap"]]
+
+
+def _offer_name(truth: dict[str, Any]) -> str:
+    return f"oferta-{str(truth['id']).rsplit('-', 1)[1]}.pdf"
+
+
 def _entry(truth: dict[str, Any]) -> str | None:
     """En qué estado entra un documento según la decisión de Borja; None si no entra."""
     if truth["is_trap"] or truth["trap"] is not None:
@@ -95,6 +109,10 @@ def _entry(truth: dict[str, Any]) -> str | None:
 
 def _name(truth: dict[str, object]) -> str:
     return str(truth["id"]).split("/")[1]
+
+
+def _stem(truth: dict[str, Any]) -> str:
+    return str(truth["id"]).rsplit("/", 1)[1]
 
 
 def _status(document: HistoryDocument) -> str:
@@ -122,8 +140,16 @@ def test_entran_las_facturas_las_compras_y_los_otros_y_ni_trampas_ni_presupuesto
     history = load_history(trade.value, created_at=NOW)
 
     expected = [truth for truth in _truths(trade) if _entry(truth) is not None]
-    assert [document.name for document in history] == [f"{_name(t)}.pdf" for t in expected]
-    assert [_status(document) for document in history] == [_entry(t) for t in expected]
+    offers = _offers(trade)
+    assert offers
+    assert [document.name for document in history] == [
+        *(f"{_name(t)}.pdf" for t in expected),
+        *(_offer_name(t) for t in offers),
+    ]
+    assert [_status(document) for document in history] == [
+        *(_entry(t) for t in expected),
+        *(PURCHASE for _ in offers),
+    ]
     # Las trampas y los presupuestos de los PDF no entran.
     left_out = {
         f"{_name(t)}.pdf"
@@ -133,18 +159,21 @@ def test_entran_las_facturas_las_compras_y_los_otros_y_ni_trampas_ni_presupuesto
     assert left_out
     assert not left_out & {document.name for document in history}
     scanned = {f"{_name(t)}.pdf" for t in expected if t["scanned"]}
+    scanned |= {_offer_name(t) for t in offers if t["scanned"]}
     assert {d.name for d in history if d.text_source is TextSource.OCR} == scanned
+    files = {_offer_name(t): f"purchases/{trade.value}/{_stem(t)}.pdf" for t in offers}
     for document in history:
-        pdf = (SAMPLES_DIR / trade.value / document.name).read_bytes()
-        assert document.content == pdf
+        file = files.get(document.name, f"{trade.value}/{document.name}")
+        assert document.content == (SAMPLES_DIR / file).read_bytes()
         if document.extraction is not None:
             assert document.extraction.kind is not DocumentKind.QUOTE
 
 
 # Decisión de Borja del 24/11/2026 sobre los PDF de samples/ de la semilla del
 # manifiesto: (aprobados, compras, en revisión, descartados). Quedan fuera las 5
-# trampas. Los 4 documentos de un proveedor entran como compras (Borja, 26/12/2026).
-EXPECTED_COUNTS = {Trade.BRICKLAYER: (39, 2, 5, 2), Trade.ELECTRICIAN: (45, 2, 6, 2)}
+# trampas. Los 4 documentos de un proveedor entran como compras (Borja, 26/12/2026), y
+# las 4 ofertas de cada oficio, también (27/12/2026).
+EXPECTED_COUNTS = {Trade.BRICKLAYER: (39, 6, 5, 2), Trade.ELECTRICIAN: (45, 6, 6, 2)}
 
 
 @pytest.mark.parametrize("trade", list(Trade))
@@ -176,6 +205,7 @@ def test_ninguna_trampa_entra():
 @pytest.mark.parametrize("trade", list(Trade))
 def test_los_motivos_son_los_del_dominio_y_coinciden_con_los_esperados(trade):
     truths = {f"{_name(t)}.pdf": t for t in _truths(trade)}
+    truths |= {_offer_name(t): t for t in _offers(trade)}
     for document in load_history(trade.value, created_at=NOW):
         if document.extraction is None:
             continue
@@ -293,6 +323,7 @@ def _load(samples: Path, truths: Path, manifest: Path) -> tuple[HistoryDocument,
         samples_dir=samples,
         truth_dir=truths,
         manifest=manifest,
+        purchases_dir=None,
     )
 
 
@@ -321,7 +352,7 @@ def test_un_pdf_que_no_es_el_del_manifiesto_no_se_carga(tmp_path):
     samples, truths, manifest = _copy(tmp_path, FIRST)
     (samples / "electricista" / f"{FIRST}.pdf").write_bytes(b"%PDF-1.7 cambiado")
 
-    with pytest.raises(DemoHistoryError, match=r"no es el de manifest\.json"):
+    with pytest.raises(DemoDataError, match=r"no es el de manifest\.json"):
         _load(samples, truths, manifest)
 
 
@@ -329,7 +360,7 @@ def test_un_json_de_otro_documento_no_se_carga(tmp_path):
     samples, truths, manifest = _copy(tmp_path, FIRST)
     _write(truths, {**_truth(truths, FIRST), "id": "electricista/doc-999"}, FIRST)
 
-    with pytest.raises(DemoHistoryError, match="no es de ese documento"):
+    with pytest.raises(DemoDataError, match="no es de ese documento"):
         _load(samples, truths, manifest)
 
 
@@ -343,7 +374,7 @@ def test_un_campo_con_otra_forma_se_rechaza_sin_ensenar_su_valor(tmp_path, field
     truth = _truth(truths, FIRST)
     _write(truths, {**truth, "extraction": {**truth["extraction"], field: value}}, FIRST)
 
-    with pytest.raises(DemoHistoryError, match=f"forma esperada en {field}") as caught:
+    with pytest.raises(DemoDataError, match=f"forma esperada en {field}") as caught:
         _load(samples, truths, manifest)
     assert str(value) not in str(caught.value)
 
@@ -351,7 +382,7 @@ def test_un_campo_con_otra_forma_se_rechaza_sin_ensenar_su_valor(tmp_path, field
 def test_sin_manifiesto_no_hay_historico(tmp_path):
     samples, truths, _ = _copy(tmp_path, FIRST)
 
-    with pytest.raises(DemoHistoryError, match=r"manifest\.json"):
+    with pytest.raises(DemoDataError, match=r"manifest\.json"):
         _load(samples, truths, tmp_path / "no-esta.json")
 
 
@@ -361,7 +392,7 @@ def test_si_el_dominio_no_ve_los_motivos_esperados_no_se_carga(tmp_path):
     samples, truths, manifest = _copy(tmp_path, FIRST, REVIEW)
     _write(truths, {**_truth(truths, FIRST), "expected_review_reasons": ["total_no_cuadra"]}, FIRST)
 
-    with pytest.raises(DemoHistoryError, match=f"{FIRST} no son los esperados"):
+    with pytest.raises(DemoDataError, match=f"{FIRST} no son los esperados"):
         _load(samples, truths, manifest)
 
 
@@ -369,7 +400,7 @@ def test_un_motivo_esperado_que_no_existe_se_rechaza(tmp_path):
     samples, truths, manifest = _copy(tmp_path, REVIEW)
     _write(truths, {**_truth(truths, REVIEW), "expected_review_reasons": ["aprobar_ya"]}, REVIEW)
 
-    with pytest.raises(DemoHistoryError, match="forma esperada en expected_review_reasons"):
+    with pytest.raises(DemoDataError, match="forma esperada en expected_review_reasons"):
         _load(samples, truths, manifest)
 
 
@@ -379,7 +410,7 @@ def test_un_otro_de_una_clase_que_no_existe_se_rechaza_sin_ensenarla(tmp_path):
     truth = _truth(truths, OTHER)
     _write(truths, {**truth, "other": {**truth["other"], "kind": "factura_emitida"}}, OTHER)
 
-    with pytest.raises(DemoHistoryError, match=r"forma esperada en other\.kind") as caught:
+    with pytest.raises(DemoDataError, match=r"forma esperada en other\.kind") as caught:
         _load(samples, truths, manifest)
     assert "factura_emitida" not in str(caught.value)
 
@@ -399,7 +430,7 @@ def test_una_trampa_no_entra_aunque_la_marca_este_a_medias(tmp_path, marked):
 
 
 def test_un_documento_del_historico_trae_su_extraccion_o_es_otro():
-    with pytest.raises(DemoHistoryError, match="su extracción o es un «otro»"):
+    with pytest.raises(DemoDataError, match="su extracción o es un «otro»"):
         HistoryDocument(name="doc-001.pdf", content=b"%PDF", text_source=TextSource.PDF_TEXT)
 
 

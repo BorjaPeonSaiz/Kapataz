@@ -24,6 +24,7 @@ from kapataz.application.ports.agent import AgentStore
 from kapataz.application.ports.document_changes import DocumentChangeFeed
 from kapataz.application.ports.email import AccountEmailKind, EmailPort
 from kapataz.application.ports.file_storage import FileStoragePort
+from kapataz.application.ports.fiscal import BillingRecordSubmissionPort
 from kapataz.application.ports.persistence import DatabaseProbe
 from kapataz.application.ports.pseudonymizer import PseudonymizerPort
 from kapataz.application.ports.purchases import PurchaseUnitOfWorkFactory
@@ -57,6 +58,10 @@ NO_STATIC_DIR = Path(__file__).parent / "_sin_build_de_vue"
 START = datetime(2026, 11, 12, 9, 0, tzinfo=UTC)
 
 
+# Los PDF de los datos de ejemplo, donde los tiene el repositorio.
+DEMO_FILES_DIR = Path(__file__).resolve().parents[2] / "samples"
+
+
 def make_settings(**overrides: Any) -> Settings:
     values: dict[str, Any] = {
         "app_env": "local",
@@ -69,6 +74,7 @@ def make_settings(**overrides: Any) -> Settings:
         "email_backend": "fake",
         "cookie_secure": True,
         "git_commit": "abc1234",
+        "demo_files_dir": DEMO_FILES_DIR,
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)
@@ -237,6 +243,7 @@ def harness(
     audio_store: AudioStore | None = None,
     auth_limits: AuthLimits | None = None,
     client_ip: str | None = None,
+    billing_submission: BillingRecordSubmissionPort | None = None,
 ) -> Iterator[Harness]:
     resolved = settings or make_settings()
     clock = FrozenClock(START)
@@ -255,7 +262,7 @@ def harness(
         clock=clock,
         llm=fake_llm,
         subscriptions=fake_subscriptions,
-        billing_submission=NullBillingRecordSubmission(),
+        billing_submission=billing_submission or NullBillingRecordSubmission(),
         hasher=hasher or fast_hasher(),
         storage=file_storage,
         document_changes=changes,

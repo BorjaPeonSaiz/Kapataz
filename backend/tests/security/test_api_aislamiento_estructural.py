@@ -8,7 +8,8 @@ cierran esa vía para lo que tiene que ver con elegir la cuenta:
 
 - ``src/kapataz/api/`` no nombra el núcleo de carga del espacio de
   demostración (``demo_space_loader``, ``load_demo_space``), que crea el
-  espacio de la cuenta que recibe, ni importa nombres privados de
+  espacio de la cuenta que recibe, ni ``DemoBiller``, que emite en ella, ni
+  importa nombres privados de
   ``kapataz``, que es como entra hoy ese núcleo en ``LoadDemoSpace``, ni
   hace imports dinámicos (``importlib.import_module``, ``__import__``), que
   ninguna lectura estática sigue.
@@ -34,9 +35,9 @@ pytestmark = [pytest.mark.req("RN-10"), pytest.mark.owasp("A01")]
 SRC = Path(kapataz.__file__).resolve().parent
 API = SRC / "api"
 
-# El núcleo y su función: crean el espacio de cualquier cuenta que reciban.
-LOADER_MODULE = "demo_space_loader"
-FORBIDDEN_IN_API = frozenset({LOADER_MODULE, "load_demo_space"})
+# El núcleo, que crea el espacio de cualquier cuenta que reciba, y lo que emite en ella.
+FORBIDDEN_MODULES = frozenset({"demo_space_loader", "demo_space_billing"})
+FORBIDDEN_IN_API = FORBIDDEN_MODULES | {"load_demo_space", "DemoBiller"}
 DYNAMIC_IMPORTS = frozenset({"import_module", "__import__"})
 
 # Quién construye legítimamente un AuthenticatedUser: la validación de la sesión.
@@ -52,10 +53,10 @@ def _parse(path: Path) -> ast.Module:
     return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
 
 
-def _names_loader_module(dotted: str) -> bool:
+def _names_forbidden_module(dotted: str) -> bool:
     # Por segmentos: kapataz.application.use_cases.load_demo_space es el módulo
     # de LoadDemoSpace, permitido; lo prohibido es el núcleo.
-    return LOADER_MODULE in dotted.split(".")
+    return not FORBIDDEN_MODULES.isdisjoint(dotted.split("."))
 
 
 def forbidden_api_uses(tree: ast.AST) -> list[str]:
@@ -67,11 +68,11 @@ def forbidden_api_uses(tree: ast.AST) -> list[str]:
             found.extend(
                 f"{line}: import {alias.name}"
                 for alias in node.names
-                if _names_loader_module(alias.name) or alias.asname in FORBIDDEN_IN_API
+                if _names_forbidden_module(alias.name) or alias.asname in FORBIDDEN_IN_API
             )
         elif isinstance(node, ast.ImportFrom):
             module = node.module or ""
-            if _names_loader_module(module):
+            if _names_forbidden_module(module):
                 found.append(f"{line}: from {module} import ...")
             for alias in node.names:
                 if alias.name in FORBIDDEN_IN_API or (alias.asname or "") in FORBIDDEN_IN_API:
@@ -85,7 +86,7 @@ def forbidden_api_uses(tree: ast.AST) -> list[str]:
         elif (
             isinstance(node, ast.Constant)
             and isinstance(node.value, str)
-            and LOADER_MODULE in node.value
+            and any(module in node.value for module in FORBIDDEN_MODULES)
         ):
             # importlib.import_module("kapataz.application.use_cases.demo_space_loader").
             found.append(f"{line}: cadena {node.value!r}")
@@ -179,6 +180,8 @@ def test_la_lista_de_permitidos_sigue_construyendo_el_usuario():
         "from kapataz.application.use_cases.load_demo_space import load_demo_space",
         "from kapataz.application.use_cases.load_demo_space import _load_demo_space",
         "from kapataz.application.use_cases import demo_space_loader",
+        "from kapataz.application.use_cases.set_up_demo_space import DemoBiller",
+        "from kapataz.application.use_cases.demo_space_billing import DemoBiller as B",
         "from kapataz.application.use_cases.demo_space_loader import load_demo_space as f",
         "import kapataz.application.use_cases.demo_space_loader",
         "import kapataz.application.use_cases as uc\nuc.demo_space_loader.load_demo_space()",

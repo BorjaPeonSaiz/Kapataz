@@ -98,6 +98,7 @@ NO_AI_ROUTES = {
     "POST /api/auth/sessions/close-others",
     "POST /api/auth/logout",
     "PUT /api/auth/space",
+    "POST /api/auth/space",
     "DELETE /api/auth/space",
     "PUT /api/auth/ai-notice",
     "PUT /api/documents/{document_id}/extraction",

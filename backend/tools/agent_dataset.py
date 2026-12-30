@@ -315,7 +315,7 @@ def demo(seed: int) -> Mapping[Trade, DemoAccount]:
     return accounts
 
 
-def _issued(trade: Trade, billing: billing_plan.DemoBilling) -> tuple[DemoInvoice, ...]:
+def _issued(trade: Trade, billing: billing_plan.BillingPlan) -> tuple[DemoInvoice, ...]:
     """Las emitidas de la facturación de ejemplo, con los importes del dominio y sus cobros."""
     issued = []
     for item in billing.invoices:

@@ -72,15 +72,25 @@ async def load_demo_space(
     *,
     now: datetime,
     storage: FileStoragePort | None = None,
+    unfinished: bool = False,
 ) -> LoadedDemoSpace:
     """Crea, llena y confirma el espacio en la transacción de ``uow``.
 
     ``storage`` guarda los PDF del histórico; solo hace falta si el contenido
-    los trae.
+    los trae. ``unfinished``: aún faltan los envíos y las emisiones, y hasta
+    ``finish_demo_load`` no se puede entrar en él.
     """
     saved: list[FileKey] = []
     try:
-        loaded = await _load(uow, parent_tenant_id, build, now=now, storage=storage, saved=saved)
+        loaded = await _load(
+            uow,
+            parent_tenant_id,
+            build,
+            now=now,
+            storage=storage,
+            saved=saved,
+            unfinished=unfinished,
+        )
         await uow.commit()
     except BaseException:
         # Sin la transacción confirmada, los ficheros sobran.
@@ -99,12 +109,13 @@ async def _load(
     now: datetime,
     storage: FileStoragePort | None,
     saved: list[FileKey],
+    unfinished: bool,
 ) -> LoadedDemoSpace:
     await uow.set_tenant(parent_tenant_id)
     parent = await uow.accounts.get_tenant(parent_tenant_id)
     if parent is None:
         raise TenantNotFoundError("La cuenta no existe.")
-    demo = Tenant.demo_of(parent, now)
+    demo = Tenant.demo_of(parent, now, loading=unfinished)
     # El alta, con la cuenta padre fijada. La clave primaria (id derivado) y el
     # índice único de la cuenta padre deciden si ya tenía espacio, también si
     # otra carga del mismo espacio ha llegado a la vez y ha ganado.
@@ -136,6 +147,7 @@ async def _load(
     return LoadedDemoSpace(
         parent_tenant_id=parent.id,
         demo_tenant_id=demo.id,
+        loaded_at=now,
         customers=len(content.customers),
         catalog_items=len(content.catalog),
         quotes=len(content.quotes),
@@ -143,6 +155,7 @@ async def _load(
         purchases=purchases,
         documents_in_review=sum(status in _IN_REVIEW for status in statuses),
         discarded_documents=statuses.count(DocumentStatus.DISCARDED),
+        billing=content.billing,
     )
 
 

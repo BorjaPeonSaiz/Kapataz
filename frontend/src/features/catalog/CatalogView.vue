@@ -9,6 +9,7 @@ import { problemMessageKey } from "@/api/problem";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import BaseField from "@/components/base/BaseField.vue";
+import DemoTryButton from "@/features/demo/DemoTryButton.vue";
 import { formatMoney } from "@/lib/format";
 import { useQuotesStore } from "@/stores/quotes";
 import { archiveCatalogItem, listCatalogItems, restoreCatalogItem, type CatalogItem } from "./api";
@@ -263,6 +264,7 @@ async function restore(item: CatalogItem, undo = false) {
           @click="suggestions?.reveal()"
           >{{ t("catalog.suggest.see") }}</BaseButton
         >
+        <DemoTryButton />
       </template>
       <p v-else-if="emptyKind === 'archived'" class="text-text">
         {{ t("catalog.empty.archived") }}

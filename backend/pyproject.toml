@@ -496,14 +496,18 @@ type = "forbidden"
 source_modules = ["kapataz.api"]
 forbidden_modules = ["kapataz.application.use_cases.admin"]
 
-# El núcleo crea el espacio de la cuenta que recibe. La API llega a él solo a
-# través de LoadDemoSpace, que toma la cuenta del usuario autenticado: se
-# admite el import indirecto y se prohíbe el directo.
+# El núcleo crea el espacio de la cuenta que recibe, y demo_space_billing emite
+# en ella. La API llega a los dos solo a través de SetUpDemoSpace, que toma la
+# cuenta del usuario autenticado: se admite el import indirecto y se prohíbe el
+# directo.
 [[tool.importlinter.contracts]]
 name = "La API carga el espacio de demostración solo de la cuenta de la sesión (S3-R-03)"
 type = "forbidden"
 source_modules = ["kapataz.api"]
-forbidden_modules = ["kapataz.application.use_cases.demo_space_loader"]
+forbidden_modules = [
+    "kapataz.application.use_cases.demo_space_loader",
+    "kapataz.application.use_cases.demo_space_billing",
+]
 allow_indirect_imports = true
 
 # tools/ no es un paquete de kapataz: sus módulos se ven como externos
@@ -521,6 +525,7 @@ forbidden_modules = [
     "seed_demo",
     "demo_history",
     "demo_billing",
+    "demo_export",
     "agent_dataset",
     "tools",
 ]

@@ -9,6 +9,7 @@
 - **Modificado:** 2026-12-23. Rol propio del worker de la voz, `kapataz_voice` (S9-01 de la revisión de seguridad del Bloque 9; migración 0027), con su riesgo residual. Ver «Precisiones del Bloque 9: el rol del worker de la voz». Sigue aceptado.
 - **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
 - **Modificado:** 2026-12-27. Siete tablas globales más en la lista cerrada, la función de borrado también para una cuenta con el plazo vencido y el rol `kapataz_operator` (K16 y K28 de `docs/11` §14, aprobadas por Borja). Se programa en el Bloque 10. Sigue aceptado.
+- **Modificado:** 2026-12-30. Bloque 10, fase 9: la carga desde la app y la marca de carga a medias (migración 0039). Ver «Precisiones de la fase 9 del Bloque 10». Sigue aceptado.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-10, RNF-13, RF-AC-05, RF-CF-04, RN-13, RF-SA-05
 
@@ -97,7 +98,7 @@ Añadido al cerrar el Bloque 3 (20/11/2026). Detalle en el docstring de `backend
 
 **Tres entradas, un núcleo** (S3-R-03). Las tres cargas comparten `demo_space_loader.load_demo_space`, que crea y llena el espacio de la cuenta que recibe, sea cual sea:
 
-- **`LoadDemoSpace`**, la de la API (el botón «Cargar datos de ejemplo»): `execute(user: AuthenticatedUser, build)` toma la cuenta de `user.tenant_id` y nunca recibe un id.
+- **`LoadDemoSpace`**, la de la API (a través de `SetUpDemoSpace`, desde la fase 9 del Bloque 10): `execute(user: AuthenticatedUser, build)` toma la cuenta de `user.tenant_id` y nunca recibe un id.
 - **Administración**, en `application/use_cases/admin/`: `LoadDemoSpaceForAccount` elige la cuenta por email (`tools/seed_demo.py --account`) y `LoadDemoSpaceForAccountId` por id (`--account-id`).
 
 Dos contratos de import-linter impiden que la API elija la cuenta:
@@ -112,7 +113,7 @@ Desde S3-R-08 la vigila una prueba AST, `tests/security/test_api_aislamiento_est
 - solo `AuthenticateSession` construye `AuthenticatedUser`, y nadie en `src/kapataz` lo copia cambiando `tenant_id`;
 - nada en `api/` nombra el núcleo ni importa nombres privados o dinámicos de `kapataz`.
 
-`load_demo_space.py` importa el núcleo con un alias privado y declara `__all__ = ["LoadDemoSpace"]`, porque import-linter no ve las reexportaciones. `test_a01_idor_todas_las_rutas` recorre las rutas del contrato, y la del botón entrará sola cuando exista.
+`load_demo_space.py` importa el núcleo con un alias privado y declara `__all__ = ["LoadDemoSpace"]`, porque import-linter no ve las reexportaciones. `test_a01_idor_todas_las_rutas` recorre las rutas del contrato, y la del botón, `POST /api/auth/space`, no recibe ningún id.
 
 ## Entrar en la demostración
 
@@ -147,3 +148,18 @@ Añadido en la fase 1 del Bloque 10 (27/12/2026). Aprobado por Borja el 27/12/20
 - **Un cuarto rol, `kapataz_operator`**, para lo que `kapataz-admin` hace como «servidor»: solo `EXECUTE` sobre las funciones del operador, sin tablas, sin `BYPASSRLS` y en un servicio de un solo uso (ADR-039).
 
 Hecho en la fase 5 (28/12/2026, migración 0036): el rol, `platform_sessions` y `platform_allowed_emails`. `tenants` lleva además una política restrictiva, `platform_only`, que solo afecta a `kapataz_app` al insertar: no puede crear una cuenta de cortesía ni con un límite de IA propio (ADR-031). Pruebas: `tests/integration/persistence/test_plataforma_sql.py` y `test_rls_facturacion.py`.
+
+## Precisiones de la fase 9 del Bloque 10: cargar la demostración desde la app
+
+Añadido el 30/12/2026.
+
+- **`SetUpDemoSpace` es la entrada de la API.** Llama a `LoadDemoSpace`, emite después las facturas de ejemplo y, si algo falla, vacía el espacio. Toma la cuenta del `AuthenticatedUser`; la petición solo lleva el oficio.
+- **El contrato de import-linter cubre también `demo_space_billing`**, que emite en la cuenta que recibe, sea cual sea.
+- **Va en la misma petición, sin cola.** Tarda entre 2 y 3 segundos con unos 55 PDF (medido en local). Una tarea en el worker obligaría a guardar su progreso y a consultarlo, y no ahorraría nada al usuario, que espera igual.
+- **Una demostración a medias no existe para el usuario.** La carga son varias transacciones, porque la base de datos solo admite una emisión en cada una. `tenants.demo_loading_since` (migración 0039) lleva la hora de la carga hasta que está entera; con ella puesta, `demo_available` es falso y `PUT /api/auth/space` responde 404. Quien termina o descarta una carga compara esa hora, así que una petición lenta no da por buena ni borra la de otra.
+- **Si se para el servidor a medias**, la marca se da por abandonada a los 5 minutos y la siguiente carga vacía el espacio antes de empezar.
+- **Límites:** una carga a la vez por cuenta, dos en total y cinco por usuario y minuto (T-85). Las dos primeras cuentas van en memoria: la app corre en un solo proceso.
+- **Lo que emite la carga no sale nunca hacia la AEAT:** usa siempre `NullBillingRecordSubmission`, también cuando haya envío de verdad (S10-44). No cierra P-07, que incluye lo que emite el usuario dentro de la demostración.
+- **Permisos:** `kapataz_app` gana `UPDATE (demo_loading_since)` en `tenants`, con la misma política que el nombre: solo la fila de la cuenta fijada. Un `CHECK` impide la marca en una cuenta que no sea `demo`.
+
+**Verificación:** `tests/e2e_api/test_carga_de_la_demostracion_api.py`, `tests/integration/persistence/test_carga_de_la_demostracion_sql.py`, `tests/integration/test_migrations.py::test_la_0039_da_por_enteras_las_demostraciones_que_ya_hay_y_no_se_deshace_a_medias` y `frontend/e2e/demostracion.spec.ts`.

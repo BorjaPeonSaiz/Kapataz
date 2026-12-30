@@ -1623,3 +1623,30 @@ def test_la_0038_da_el_permiso_a_seis_triggers_y_al_deshacerla_a_ninguno(create_
     asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0037_codigo_al_subir_un_limite")))
     assert asyncio.run(_owner_sql(db, (with_permit, {}))) == []
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+
+
+@pytest.mark.req("RF-CF-04")
+def test_la_0039_da_por_enteras_las_demostraciones_que_ya_hay_y_no_se_deshace_a_medias(
+    create_database,
+):
+    db = create_database()
+    account, demo = uuid4(), uuid4()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0038_borrado_de_una_cuenta")))
+    asyncio.run(
+        _owner_sql(
+            db, _insert_tenant(account, "standard", None), _insert_tenant(demo, "demo", account)
+        )
+    )
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    loading = "SELECT count(*) FROM tenants WHERE demo_loading_since IS NOT NULL"
+    assert asyncio.run(_owner_sql(db, (loading, {}))) == [(0,)]
+
+    # La versión anterior la daría por entera.
+    mark = "UPDATE tenants SET demo_loading_since = now() WHERE id = :id"
+    asyncio.run(_owner_sql(db, (mark, {"id": demo})))
+    with pytest.raises(DBAPIError, match="a medio cargar"):
+        asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0038_borrado_de_una_cuenta")))
+
+    asyncio.run(_owner_sql(db, ("UPDATE tenants SET demo_loading_since = NULL", {})))
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0038_borrado_de_una_cuenta")))
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))

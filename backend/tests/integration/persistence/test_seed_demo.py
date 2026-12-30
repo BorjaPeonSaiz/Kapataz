@@ -20,7 +20,8 @@ from sqlalchemy.pool import NullPool
 
 import seed_demo
 from demo_billing import APP_INVOICE_SERIES, amounts, demo_billing
-from demo_history import TRUTH_DIR, load_history
+from demo_export import demo_status
+from demo_history import PURCHASES_DIR, TRUTH_DIR, load_history
 from kapataz.application.ports.file_storage import FileKey, FileNamespace
 from kapataz.application.use_cases.account_creation import add_account
 from kapataz.application.use_cases.admin.load_demo_space_for_account import (
@@ -431,7 +432,7 @@ def test_los_presupuestos_facturados_entran_como_aceptados(app_factory, database
     }
 
     data = DATASET.professional(Trade.ELECTRICIAN)
-    expected = {quote.number: seed_demo.demo_status(quote.status).value for quote in data.quotes}
+    expected = {quote.number: demo_status(quote.status).value for quote in data.quotes}
     # Y los de la facturación de ejemplo, enviados y sin respuesta.
     expected |= {quote.number: "sent" for quote in demo_billing(data).sent_quotes}
     assert stored == expected
@@ -525,8 +526,9 @@ def test_un_error_de_postgresql_al_conectar_sale_con_el_mensaje_fijo(monkeypatch
 
 
 # Decisión de Borja del 24/11/2026: (aprobados, compras, en revisión, descartados).
-# Los dos documentos de proveedor de cada oficio entran como compras (26/12/2026).
-EXPECTED_HISTORY = {Trade.BRICKLAYER: (39, 2, 5, 2), Trade.ELECTRICIAN: (45, 2, 6, 2)}
+# Los dos documentos de proveedor de cada oficio entran como compras (26/12/2026), y las
+# cuatro ofertas del lote de compras, también (27/12/2026).
+EXPECTED_HISTORY = {Trade.BRICKLAYER: (39, 6, 5, 2), Trade.ELECTRICIAN: (45, 6, 6, 2)}
 
 
 def _seed_history(factory, email: str, trade: Trade, storage):
@@ -671,6 +673,10 @@ def test_los_motivos_y_los_descartes_son_los_del_dominio_al_leerlos(
     truths = {
         f"{path.stem}.pdf": json.loads(path.read_text(encoding="utf-8"))
         for path in (TRUTH_DIR / trade.value).glob("doc-*.json")
+    }
+    truths |= {
+        f"oferta-{path.stem.removeprefix('doc-')}.pdf": json.loads(path.read_text(encoding="utf-8"))
+        for path in (PURCHASES_DIR / trade.value).glob("doc-*.json")
     }
 
     demo = demo_tenant_id(parent)

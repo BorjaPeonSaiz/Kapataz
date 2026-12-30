@@ -167,8 +167,8 @@ Hoja `CustomerSheet`, no pantalla: se abre desde «Cliente» en un borrador de f
 ### 6.1 Entrar y salir
 
 - **Entrar:** «Más» → «Demostración». Hoja sencilla: «Vas a entrar en la demostración. Tiene clientes y facturas inventados, y puedes emitir sin que cuente. Tus datos no se tocan.» Botones «Volver» y «Entrar en la demostración».
-- **Sin espacio cargado:** la opción sigue en el menú y dice «Todavía no hay datos de ejemplo en tu cuenta.» En este bloque los carga el administrador con `seed_demo`.
-- **Banda fija** (`warning`, persistente, `role="status"`) en todas las pantallas: «Demostración: datos inventados, sin validez fiscal.» y el botón «Salir».
+- **Sin espacio cargado:** la opción se llama «Probar con datos de ejemplo», deja elegir el oficio, los carga y entra (`docs/11` §7, desde la fase 9 del Bloque 10).
+- **Banda fija** (`warning`, persistente, `role="status"`) en todas las pantallas: «Demostración: datos inventados, sin validez fiscal.» y los botones «Salir» y «Vaciar datos de ejemplo».
 - **Al entrar o salir** se va al chat con una conversación nueva, y se borra de memoria y de `sessionStorage` todo lo cargado: no puede quedar a la vista un dato del otro espacio.
 - **Cada inicio de sesión** empieza en la cuenta normal.
 

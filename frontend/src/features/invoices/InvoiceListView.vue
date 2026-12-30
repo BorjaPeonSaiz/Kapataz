@@ -14,6 +14,7 @@ import ListResults from "@/components/list/ListResults.vue";
 import ListSearch from "@/components/list/ListSearch.vue";
 import { useCursorList } from "@/components/list/useCursorList";
 import { useListQuery } from "@/components/list/useListQuery";
+import DemoTryButton from "@/features/demo/DemoTryButton.vue";
 import { listQuotes } from "@/features/quotes/api";
 import { useQuotesStore } from "@/stores/quotes";
 import { listInvoices, type InvoiceCounts, type InvoiceSummary, type ListState } from "./api";
@@ -126,6 +127,7 @@ watch(
             {{ t("invoices.list.empty.fromQuote") }}
           </LinkButton>
         </div>
+        <DemoTryButton />
       </template>
       <template #default="{ item }"><InvoiceCard :invoice="item" /></template>
     </ListResults>

@@ -355,7 +355,7 @@ async def load_demo(
         account=parent,
         trade=trade,
         seed=seed,
-        history=seed_demo.demo_history(trade, seed, clock),
+        history=seed_demo.demo_history(trade, seed, clock, with_offers=False),
         storage=LocalFileStorage(uploads),
     )
     tenant_id = loaded.demo_tenant_id

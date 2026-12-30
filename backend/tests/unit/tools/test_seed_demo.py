@@ -18,6 +18,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 
 import seed_demo
 from demo_billing import demo_billing
+from demo_export import demo_status
 from demo_history import load_history
 from kapataz.application.use_cases.account_creation import add_account
 from kapataz.domain.accounts.email_address import EmailAddress
@@ -58,7 +59,7 @@ def test_el_contenido_sale_del_dataset_en_la_cuenta_dada(dataset: SyntheticDatas
     assert len(content.customers) == len(data.customers)
     assert len(content.catalog) == len(data.catalog)
     # Los del dataset y, detrás, los enviados de la facturación de ejemplo, que
-    # entran en borrador: los envía después SendQuote (send_demo_quotes).
+    # entran en borrador: los envía después SendQuote (DemoBiller).
     to_send = demo_billing(data).sent_quotes
     quotes = (*data.quotes, *(replace(quote, status=QuoteStatus.DRAFT) for quote in to_send))
     assert len(content.quotes) == len(quotes)
@@ -73,7 +74,7 @@ def test_el_contenido_sale_del_dataset_en_la_cuenta_dada(dataset: SyntheticDatas
     customer_ids = {customer.id for customer in content.customers}
     for expected, quote in zip(quotes, content.quotes, strict=True):
         assert str(quote.number) == expected.number
-        assert quote.status is seed_demo.demo_status(expected.status)
+        assert quote.status is demo_status(expected.status)
         assert quote.customer_id in customer_ids
         assert quote.created_at.date() == expected.issue_date
         version = quote.current_version
@@ -103,7 +104,7 @@ def test_un_presupuesto_facturado_entra_como_aceptado():
     invoiced = {QuoteStatus.INVOICED, QuoteStatus.PARTIALLY_INVOICED}
     for status in QuoteStatus:
         expected = QuoteStatus.ACCEPTED if status in invoiced else status
-        assert seed_demo.demo_status(status) is expected
+        assert demo_status(status) is expected
 
 
 @pytest.mark.req("RF-CF-04")
@@ -194,7 +195,7 @@ def test_la_orden_carga_y_solo_muestra_ids_y_conteos(
     discarded = sum(document.other is not None for document in history)
     in_review = sum(bool(document.review_reasons) for document in history)
     purchases = sum(d.extraction is not None and d.extraction.kind.is_supplier for d in history)
-    assert purchases == 2
+    assert purchases == 6
     # Las compras no son histórico ni se indexan (RN-14).
     approved = len(history) - discarded - in_review - purchases
     billing = demo_billing(data)

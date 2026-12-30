@@ -715,6 +715,106 @@
           }
         }
       },
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Carga los datos de ejemplo en la demostración",
+        "description": "Crea la demostración de la cuenta con un profesional inventado: clientes, catálogo, presupuestos, facturas, cobros, compras y ofertas de proveedor (RF-CF-04). Tarda unos segundos y no entra en ella: eso lo hace `PUT`. Si algo falla, no queda nada y se puede repetir: 503 `/problemas/demostracion-no-cargada`. 409 `/problemas/espacio-de-demostracion-ya-existe` si ya la hay, `/problemas/demostracion-cargandose` si se está cargando, `/problemas/demostracion-vaciandose` si aún se borran los ficheros de la anterior y `/problemas/demostracion-en-uso` si no se puede vaciar una que se quedó a medias. La búsqueda encuentra los documentos un poco después, cuando se indexan. 429 `/problemas/demasiadas-peticiones` con `Retry-After`: más de 5 cargas por minuto.",
+        "operationId": "set_up_demo_space_api_auth_space_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoLoadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "cuentas"
@@ -11763,6 +11863,25 @@
         ],
         "title": "CustomerUpdateIn",
         "description": "La edición manda los tres datos: un campo que falta no borra nada por descuido."
+      },
+      "DemoLoadRequest": {
+        "properties": {
+          "trade": {
+            "type": "string",
+            "enum": [
+              "electricista",
+              "albanil"
+            ],
+            "title": "Trade"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "trade"
+        ],
+        "title": "DemoLoadRequest",
+        "description": "De qué oficio son los datos de ejemplo. La cuenta es la de la sesión (S3-R-03)."
       },
       "DocumentCardOut": {
         "properties": {

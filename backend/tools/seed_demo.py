@@ -20,7 +20,9 @@ PDF de ``samples/`` guardados en ``UPLOADS_DIR`` y lo impreso de la verdad de
 referencia de ``evals/extraction`` (``demo_history``). Las facturas que
 cuadran entran aprobadas; las de errores sembrados, en revisión con los
 motivos que calcula el dominio; los documentos de un proveedor, como compras
-con su proveedor (RF-CM-01, RN-14), y los «otros», descartados. No se llama a
+con su proveedor (RF-CM-01, RN-14), también las ofertas del lote de compras, y
+los «otros», descartados. La app carga lo mismo desde sus propios datos
+(``demo_export``), con la misma conversión al dominio. No se llama a
 ninguna IA. Los PDF son de la semilla de ``manifest.json``: con otra semilla,
 ``--without-history``.
 
@@ -77,13 +79,12 @@ import argparse
 import asyncio
 import sys
 import time
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, replace
-from datetime import date, datetime
-from datetime import time as day_time
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date
 from functools import partial
 from typing import Protocol
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import asyncpg
 import structlog
@@ -91,14 +92,14 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from demo_billing import (
-    APP_INVOICE_SERIES,
-    DemoBilling,
-    IssuedInvoiceData,
-    demo_billing,
-    draft_invoice,
+from demo_export import demo_data
+from demo_history import (
+    PURCHASES_DIR,
+    DemoDataError,
+    HistoryDocument,
+    load_history,
+    manifest_seed,
 )
-from demo_history import DemoHistoryError, HistoryDocument, load_history, manifest_seed
 from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.ports.purchases import PurchaseUnitOfWorkFactory
@@ -110,48 +111,21 @@ from kapataz.application.use_cases.admin.load_demo_space_for_account_id import (
 )
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount, ReindexReport
 from kapataz.application.use_cases.demo_space import (
-    DemoApproved,
     DemoContent,
     DemoContentBuilder,
-    DemoDiscarded,
-    DemoDocumentOutcome,
-    DemoImportedDocument,
-    DemoPendingReview,
-    DemoPurchase,
     LoadedDemoSpace,
 )
-from kapataz.application.use_cases.invoices.movements import MovementInput, RegisterMovement
-from kapataz.application.use_cases.issue_invoice import IssueInvoice
-from kapataz.application.use_cases.quotes.send_quote import SendQuote
+from kapataz.application.use_cases.demo_space_billing import DemoBiller, DemoBillingError
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
 from kapataz.application.use_cases.search.index_quote import IndexQuote
 from kapataz.bootstrap import build_embeddings
-from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.billing.billing_record import SystemInfo
-from kapataz.domain.billing.ids import InvoiceId, QuoteId, QuoteLineId, QuoteVersionId
-from kapataz.domain.billing.money import Money
-from kapataz.domain.billing.numbering import DocumentNumber, Series
-from kapataz.domain.billing.payment import PaymentKind
-from kapataz.domain.billing.quantity import Percentage, Quantity
-from kapataz.domain.billing.quote import (
-    PriceSource,
-    PriceSourceKind,
-    Quote,
-    QuoteLine,
-    QuoteStatus,
-    QuoteVersion,
-)
-from kapataz.domain.catalog.model import CatalogItem, CatalogItemId, CatalogItemOrigin
 from kapataz.domain.clock import Clock
-from kapataz.domain.customers.model import Customer, CustomerId
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.errors import DomainError
-from kapataz.domain.settings.iban import Iban
-from kapataz.domain.settings.phone_number import PhoneNumber
-from kapataz.domain.settings.professional import Professional
-from kapataz.domain.spain_time import SPAIN_TIMEZONE
-from kapataz.infrastructure.clock import FrozenClock, SystemClock
+from kapataz.infrastructure.clock import SystemClock
+from kapataz.infrastructure.demo.content import demo_content as content_of
 from kapataz.infrastructure.fiscal.null_submission import NullBillingRecordSubmission
 from kapataz.infrastructure.logging.setup import configure_logging
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
@@ -160,7 +134,7 @@ from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
 from kapataz.infrastructure.settings import Settings
 from kapataz.infrastructure.storage.local_file_storage import LocalFileStorage
 from synthetic.build import DEFAULT_SEED, build_dataset
-from synthetic.model import CatalogEntryData, LineData, ProfessionalDataset, QuoteData, Trade
+from synthetic.model import ProfessionalDataset, Trade
 from synthetic.people import SYSTEM_PRODUCER_TAX_ID
 
 EXIT_OK = 0
@@ -176,111 +150,7 @@ DATABASE_FAILED = (
 # envolver al conectar; OSError cubre la conexión rechazada y el tiempo agotado.
 _DATABASE_ERRORS = (SQLAlchemyError, asyncpg.PostgresError, asyncpg.InterfaceError, OSError)
 
-# Las fechas del dataset son días; la hora de alta es las 9:00 en España.
-_START_OF_DAY = day_time(9)
-
-# El espacio no tiene las facturas de sus presupuestos (el histórico llega
-# como documentos importados, Bloque 4): uno facturado, del todo o en parte,
-# entra como aceptado, que es lo que era antes de facturarse. Decisión de
-# Borja (I-4); el dataset del generador no cambia.
-_WITHOUT_INVOICES = {
-    QuoteStatus.INVOICED: QuoteStatus.ACCEPTED,
-    QuoteStatus.PARTIALLY_INVOICED: QuoteStatus.ACCEPTED,
-}
-
 _log = structlog.get_logger("seed_demo")
-
-
-def _at(day: date) -> datetime:
-    return datetime.combine(day, _START_OF_DAY, tzinfo=SPAIN_TIMEZONE)
-
-
-def _catalog_item(
-    entry: CatalogEntryData, tenant_id: TenantId, created_at: datetime
-) -> CatalogItem:
-    return CatalogItem(
-        id=CatalogItemId(uuid4()),
-        tenant_id=tenant_id,
-        concept=entry.concept,
-        unit=entry.unit,
-        reference_price=Money(entry.reference_price),
-        origin=CatalogItemOrigin.MANUAL,
-        is_material=entry.is_material,
-        created_at=created_at,
-    )
-
-
-def _price_source(line: LineData, catalog: dict[str, CatalogItem]) -> PriceSource:
-    """Una línea que sale de un concepto del catálogo lo cita (RN-06); las demás, a mano."""
-    if line.catalog_key is None:
-        return PriceSource.manual()
-    return PriceSource(kind=PriceSourceKind.CATALOG, reference_id=catalog[line.catalog_key].id)
-
-
-def demo_status(status: QuoteStatus) -> QuoteStatus:
-    """Estado con el que entra en el espacio un presupuesto del dataset."""
-    return _WITHOUT_INVOICES.get(status, status)
-
-
-def _quote(
-    data: QuoteData,
-    tenant_id: TenantId,
-    customers: dict[str, Customer],
-    catalog: dict[str, CatalogItem],
-) -> Quote:
-    lines = tuple(
-        QuoteLine(
-            id=QuoteLineId(uuid4()),
-            description=line.description,
-            quantity=Quantity(line.quantity),
-            unit_price=Money(line.unit_price),
-            price_source=_price_source(line, catalog),
-            discount=None if line.discount is None else Percentage(line.discount),
-            is_material=line.is_material,
-            outside_works=line.outside_works,
-        )
-        for line in data.lines
-    )
-    created_at = _at(data.issue_date)
-    status = demo_status(data.status)
-    sent = status is not QuoteStatus.DRAFT
-    version = QuoteVersion(
-        id=QuoteVersionId(uuid4()),
-        version=1,
-        lines=lines,
-        recipient_type=data.recipient_type,
-        dwelling_over_two_years=data.dwelling_over_two_years,
-        # La validez cuenta desde el envío (ADR-034): el borrador guarda los
-        # días, y lo que no es borrador se envió el día de su fecha.
-        validity_days=(data.valid_until - data.issue_date).days,
-        valid_until=data.valid_until if sent else None,
-        created_at=created_at,
-        sent_at=created_at if sent else None,
-    )
-    return Quote(
-        id=QuoteId(uuid4()),
-        tenant_id=tenant_id,
-        customer_id=customers[data.customer_key].id,
-        number=DocumentNumber.parse(data.number),
-        status=status,
-        versions=(version,),
-        created_at=created_at,
-    )
-
-
-def sent_quotes(data: ProfessionalDataset) -> tuple[QuoteData, ...]:
-    """Los presupuestos enviados sin respuesta de la facturación de ejemplo."""
-    return demo_billing(data).sent_quotes
-
-
-def _sent_quote(
-    data: QuoteData,
-    tenant_id: TenantId,
-    customers: dict[str, Customer],
-    catalog: dict[str, CatalogItem],
-) -> Quote:
-    """Entra como borrador; ``send_demo_quotes`` lo envía después con ``SendQuote``."""
-    return _quote(replace(data, status=QuoteStatus.DRAFT), tenant_id, customers, catalog)
 
 
 def demo_content(
@@ -290,91 +160,8 @@ def demo_content(
     since: date,
     history: Sequence[HistoryDocument] = (),
 ) -> DemoContent:
-    """Paso del dataset sintético al dominio, en la cuenta ``tenant_id``.
-
-    Las fechas salen del dataset: el profesional y su catálogo, del primer día
-    de actividad (``since``); cada cliente, de su alta; cada presupuesto, de su
-    fecha. Cada factura del histórico que entra aprobada se enlaza con el
-    cliente de su NIF (RF-IN-08), que es uno del dataset; las que entran en
-    revisión se enlazan al aprobarlas.
-    """
-    started = _at(since)
-    pro = data.professional
-    professional = Professional(
-        tenant_id=tenant_id,
-        name=pro.name,
-        tax_id=TaxId(pro.tax_id),
-        address=pro.address,
-        updated_at=started,
-        trade_name=pro.trade_name,
-        phone=PhoneNumber.parse(pro.phone),
-        email=EmailAddress.parse(pro.email),
-        iban=Iban.parse(pro.iban),
-        # El histórico ya ocupa las otras series (docs/08 §4).
-        invoice_series=Series(APP_INVOICE_SERIES),
-    )
-    customers = {
-        customer.key: Customer(
-            id=CustomerId(uuid4()),
-            tenant_id=tenant_id,
-            name=customer.name,
-            tax_id=TaxId(customer.tax_id),
-            address=customer.address,
-            created_at=_at(customer.since),
-        )
-        for customer in data.customers
-    }
-    catalog = {entry.key: _catalog_item(entry, tenant_id, started) for entry in data.catalog}
-    quotes = (
-        *(_quote(quote, tenant_id, customers, catalog) for quote in data.quotes),
-        *(_sent_quote(quote, tenant_id, customers, catalog) for quote in sent_quotes(data)),
-    )
-    return DemoContent(
-        professional=professional,
-        customers=tuple(customers.values()),
-        catalog=tuple(catalog.values()),
-        quotes=quotes,
-        history=_imported(history, customers.values()),
-    )
-
-
-def _imported(
-    history: Sequence[HistoryDocument], customers: Iterable[Customer]
-) -> tuple[DemoImportedDocument, ...]:
-    by_tax_id = {str(customer.tax_id): customer.id for customer in customers if customer.tax_id}
-    return tuple(
-        DemoImportedDocument(
-            filename=document.name,
-            content=document.content,
-            text_source=document.text_source,
-            outcome=_outcome(document, by_tax_id),
-        )
-        for document in history
-    )
-
-
-def _outcome(document: HistoryDocument, by_tax_id: dict[str, CustomerId]) -> DemoDocumentOutcome:
-    """Descartado si es un «otro»; en revisión si el dominio le ve motivos; si no, aprobado.
-
-    Uno de un proveedor, aprobado como compra (RN-14): su proveedor lo crea la aprobación.
-    """
-    if document.other is not None:
-        return DemoDiscarded(other=document.other)
-    extraction = document.extraction
-    if extraction is None:  # pragma: no cover - lo impide HistoryDocument
-        msg = f"{document.name} no trae extracción ni es un «otro»."
-        raise DemoHistoryError(msg)
-    if document.review_reasons:
-        return DemoPendingReview(extraction=extraction)
-    if extraction.kind.is_supplier:
-        return DemoPurchase(extraction=extraction)
-    printed = extraction.customer.tax_id.value
-    customer_id = None if printed is None else by_tax_id.get(str(TaxId(printed)))
-    if customer_id is None:
-        # Los PDF son del dataset: un cliente que no está en él es un PDF ajeno.
-        msg = f"El cliente de {document.name} no está entre los del dataset."
-        raise DemoHistoryError(msg)
-    return DemoApproved(extraction=extraction, customer_id=customer_id)
+    """El contenido que carga la app, con el dataset de cualquier semilla."""
+    return content_of(demo_data(data, since=since), tenant_id, history)
 
 
 def content_builder(
@@ -409,8 +196,13 @@ async def seed_demo(
             account, build
         )
     user_id = await demo_user(uow_factory, loaded)
-    await send_demo_quotes(uow_factory, loaded, user_id, sent_quotes(data))
-    await issue_demo_billing(uow_factory, loaded.demo_tenant_id, user_id, data, demo_billing(data))
+    biller = DemoBiller(
+        uow_factory=uow_factory,
+        subscriptions=FakeSubscriptions(),
+        submission=NullBillingRecordSubmission(),
+        system=DEMO_SYSTEM,
+    )
+    await biller.bill(loaded.demo_tenant_id, user_id, loaded.billing)
     return loaded
 
 
@@ -422,39 +214,6 @@ async def demo_user(uow_factory: UnitOfWorkFactory, loaded: LoadedDemoSpace) -> 
         msg = "La cuenta no tiene usuario que envíe y emita los documentos de ejemplo."
         raise DemoBillingError(msg)
     return user_id
-
-
-async def send_demo_quotes(
-    uow_factory: UnitOfWorkFactory,
-    loaded: LoadedDemoSpace,
-    user_id: UserId,
-    planned: Sequence[QuoteData],
-) -> None:
-    """Envía los presupuestos «enviados sin respuesta» con el caso de uso de la app.
-
-    Cada uno con un reloj fijo en su fecha (la del envío, D1): el evento
-    ``quote_sent`` queda en el registro como en la app (ADR-035).
-    """
-    for data in planned:
-        quote_id = await _demo_quote_id(uow_factory, loaded.demo_tenant_id, data.number)
-        send = SendQuote(uow_factory, FrozenClock(_at(data.issue_date)), FakeSubscriptions())
-        await send.execute(loaded.demo_tenant_id, user_id, quote_id, lock_version=0)
-
-
-async def _demo_quote_id(
-    uow_factory: UnitOfWorkFactory, tenant_id: TenantId, number: str
-) -> QuoteId:
-    wanted = DocumentNumber.parse(number)
-    async with uow_factory() as uow:
-        await uow.set_tenant(tenant_id)
-        found = await uow.quotes.list_page(
-            statuses={QuoteStatus.DRAFT}, search=number, after=None, limit=10
-        )
-    for item in found:
-        if item.quote.number == wanted:
-            return item.quote.id
-    msg = f"El presupuesto de ejemplo {number} no está en el espacio."
-    raise DemoBillingError(msg)
 
 
 # ------------------------------------------------------------ facturación de ejemplo
@@ -478,93 +237,25 @@ DEMO_SYSTEM = SystemInfo(
 )
 
 
-class DemoBillingError(Exception):
-    """La emisión de la demo no ha dado lo que espera ``demo_billing``."""
+def demo_history(
+    trade: Trade, seed: int, clock: Clock, *, with_offers: bool = True
+) -> tuple[HistoryDocument, ...]:
+    """Los documentos del histórico de ejemplo, si los PDF de ``samples/`` son de ``seed``.
 
-
-async def issue_demo_billing(
-    uow_factory: UnitOfWorkFactory,
-    tenant_id: TenantId,
-    user_id: UserId,
-    data: ProfessionalDataset,
-    billing: DemoBilling,
-) -> None:
-    """Emite las facturas de ``billing`` en el espacio y registra sus cobros.
-
-    Cada factura nace como borrador y se emite con ``IssueInvoice``, con un
-    reloj fijo en su fecha de expedición: número del contador, registro de
-    alta encadenado y comprobaciones del dominio (RN-F-01, RN-F-04, RN-F-06,
-    RN-F-07, RN-F-13). Los cobros se apuntan con ``RegisterMovement`` (RN-F-10).
+    Las medidas los piden sin las ofertas: las cifras de sus casos se calcularon sin ellas.
     """
-    for item in sorted(billing.invoices, key=lambda i: i.invoice.issue_date):
-        await _issue(uow_factory, tenant_id, user_id, data, item)
-
-
-async def _issue(
-    uow_factory: UnitOfWorkFactory,
-    tenant_id: TenantId,
-    user_id: UserId,
-    data: ProfessionalDataset,
-    item: IssuedInvoiceData,
-) -> None:
-    planned = item.invoice
-    issued_at = _at(planned.issue_date)
-    async with uow_factory() as uow:
-        await uow.set_tenant(tenant_id)
-        customer = await uow.customers.get_by_tax_id(
-            TaxId(data.customer(planned.customer_key).tax_id)
-        )
-        if customer is None:
-            msg = "El cliente de una factura de ejemplo no está en el espacio."
-            raise DemoBillingError(msg)
-        draft = draft_invoice(
-            planned,
-            invoice_id=InvoiceId(uuid4()),
-            tenant_id=tenant_id,
-            customer_id=customer.id,
-            created_at=issued_at,
-        )
-        await uow.invoices.add_draft(draft)
-        await uow.commit()
-    issue = IssueInvoice(
-        uow_factory,
-        FrozenClock(issued_at),
-        FakeSubscriptions(),
-        NullBillingRecordSubmission(),
-        DEMO_SYSTEM,
-        real_invoicing=False,
-    )
-    issued = (await issue.execute(tenant_id, user_id, draft.id, None)).invoice
-    if str(issued.number) != planned.number:
-        msg = f"La factura de ejemplo salió con el número {issued.number}, no {planned.number}."
-        raise DemoBillingError(msg)
-    for planned_payment in item.payments:
-        register = RegisterMovement(
-            uow_factory, FrozenClock(_at(planned_payment.paid_at)), FakeSubscriptions()
-        )
-        await register.execute(
-            tenant_id,
-            user_id,
-            issued.id,
-            MovementInput(
-                kind=PaymentKind.PAYMENT,
-                amount=Money(planned_payment.amount),
-                paid_at=planned_payment.paid_at,
-                method=planned_payment.method,
-            ),
-        )
-
-
-def demo_history(trade: Trade, seed: int, clock: Clock) -> tuple[HistoryDocument, ...]:
-    """Los documentos del histórico de ejemplo, si los PDF de ``samples/`` son de ``seed``."""
     generated_with = manifest_seed()
     if seed != generated_with:
         msg = (
             f"los PDF de samples/ son de la semilla {generated_with}; con otra semilla, "
             "usa --without-history."
         )
-        raise DemoHistoryError(msg)
-    return load_history(trade.value, created_at=clock.now())
+        raise DemoDataError(msg)
+    return load_history(
+        trade.value,
+        created_at=clock.now(),
+        purchases_dir=PURCHASES_DIR if with_offers else None,
+    )
 
 
 # ------------------------------------------------------------ base de datos
@@ -735,7 +426,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         DomainError,
         ValueError,
         UnsafeRoleError,
-        DemoHistoryError,
+        DemoDataError,
         DemoBillingError,
     ) as error:
         # Ni los errores del dominio, ni los de configuración (hide_input_in_errors),
@@ -743,7 +434,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         sys.stderr.write(f"{FAILED}: {error}\n")
         return EXIT_ERROR
     duration_ms = round((time.perf_counter() - started) * 1000)
-    billing = demo_billing(build_dataset(args.seed).professional(trade))
+    billing = loaded.billing
     _log.info(
         "demo_space_loaded",
         use_case="load_demo_space",

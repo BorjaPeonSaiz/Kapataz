@@ -135,6 +135,7 @@ def app_harness() -> Iterator[tuple[Any, _Session, Harness]]:
         app = h.app
         # Las peticiones generadas gastarían el cupo de decisiones del usuario (P10).
         app.state.decision_limit = UserRateLimit(100_000)
+        app.state.demo_load_limit = UserRateLimit(100_000)
         # Y el de las subidas de audio (D7).
         app.state.voice_limit = UserRateLimit(100_000)
         asgi_app: Any = app  # FastAPI es una app ASGI; schemathesis la tipa más estrecha.

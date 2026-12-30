@@ -113,6 +113,7 @@ from kapataz.application.use_cases.second_factor import (
     GetSecondFactorStatus,
     PrepareSecondFactor,
 )
+from kapataz.application.use_cases.set_up_demo_space import SetUpDemoSpace
 from kapataz.application.use_cases.speech.cancel_transcription import CancelTranscription
 from kapataz.application.use_cases.speech.get_transcription import GetTranscription
 from kapataz.application.use_cases.speech.start_transcription import StartTranscription
@@ -153,6 +154,7 @@ class AppServices:
     change_second_factor: ChangeSecondFactor
     switch_account_space: SwitchAccountSpace
     get_space_status: GetSpaceStatus
+    set_up_demo_space: SetUpDemoSpace
     empty_demo_space: EmptyDemoSpace
     accept_ai_notice: AcceptAiNotice
     monthly_usage: MonthlyUsageReader

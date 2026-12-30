@@ -1,0 +1,6706 @@
+{
+ "since": "2025-01-01",
+ "professional": {
+  "name": "Victoriano Garrido Sandoval",
+  "trade_name": "Reformas y Albañilería Garrido",
+  "tax_id": "52381187K",
+  "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)",
+  "phone": "465 14 65 95",
+  "email": "reformasyalbanileriagarrido@correo.example",
+  "iban": "ES98 0000 6561 8819 0436 4394",
+  "invoice_series": "FK"
+ },
+ "customers": [
+  {
+   "key": "albanil-c01",
+   "name": "Construcciones Borrás S.L.",
+   "tax_id": "B39410469",
+   "address": "Paseo Pánfilo Iglesia, 62, 2.º A, 39008 Santander (Cantabria)",
+   "since": "2025-03-20"
+  },
+  {
+   "key": "albanil-c02",
+   "name": "Promociones Montserrat S.L.",
+   "tax_id": "B39151113",
+   "address": "Acceso Elías Requena, 96, 3.º D, 39313 Polanco (Cantabria)",
+   "since": "2025-03-18"
+  },
+  {
+   "key": "albanil-c03",
+   "name": "Edificaciones Cuadrado S.L.",
+   "tax_id": "B39145198",
+   "address": "Urbanización de Arsenio Boix, 82, 2.º A, 39011 Santander (Cantabria)",
+   "since": "2024-12-25"
+  },
+  {
+   "key": "albanil-c04",
+   "name": "Obras y Proyectos Ramón S.L.",
+   "tax_id": "B39822846",
+   "address": "Cuesta Jenny Aparicio, 90, 3.º D, 39400 Los Corrales de Buelna (Cantabria)",
+   "since": "2025-05-29"
+  },
+  {
+   "key": "albanil-c05",
+   "name": "Construcciones y Reformas Borrás S.L.",
+   "tax_id": "B39747399",
+   "address": "Paseo de Dolores Aller, 10, 2.º A, 39750 Colindres (Cantabria)",
+   "since": "2025-09-24"
+  },
+  {
+   "key": "albanil-c06",
+   "name": "Prudencia Franch Águila",
+   "tax_id": "61440367F",
+   "address": "Acceso de Plácido Valbuena, 51, 3.º D, 39750 Colindres (Cantabria)",
+   "since": "2025-02-15"
+  },
+  {
+   "key": "albanil-c07",
+   "name": "Anselmo Roig Téllez",
+   "tax_id": "35575619R",
+   "address": "Avenida Ángela Noguera, 21, 1.º A, 39011 Santander (Cantabria)",
+   "since": "2025-07-02"
+  },
+  {
+   "key": "albanil-c08",
+   "name": "Albina Carmona Macias",
+   "tax_id": "48580448D",
+   "address": "Plaza de Emma Montaña, 105, 4.º izda., 39600 Camargo (Cantabria)",
+   "since": "2025-08-30"
+  },
+  {
+   "key": "albanil-c09",
+   "name": "Prudencia Franch Águila",
+   "tax_id": "50774958C",
+   "address": "Plaza José Antonio Moliner, 2, 1.º B, 39313 Polanco (Cantabria)",
+   "since": "2025-03-03"
+  },
+  {
+   "key": "albanil-c10",
+   "name": "Comunidad de Propietarios Paseo Paloma Miguel 18",
+   "tax_id": "H39295670",
+   "address": "Paseo Paloma Miguel, 18, 39001 Santander (Cantabria)",
+   "since": "2025-11-21"
+  },
+  {
+   "key": "albanil-c11",
+   "name": "Clínica Dental Arévalo S.L.",
+   "tax_id": "B39944962",
+   "address": "Pasadizo de Marcio Valdés, 46, 39008 Santander (Cantabria)",
+   "since": "2025-05-11"
+  }
+ ],
+ "catalog": [
+  {
+   "key": "oficial",
+   "concept": "Oficial de primera albañil",
+   "unit": "h",
+   "reference_price": "27.00",
+   "is_material": false
+  },
+  {
+   "key": "peon",
+   "concept": "Peón de albañil",
+   "unit": "h",
+   "reference_price": "20.50",
+   "is_material": false
+  },
+  {
+   "key": "demolicion",
+   "concept": "Demolición de tabique",
+   "unit": "m²",
+   "reference_price": "9.50",
+   "is_material": false
+  },
+  {
+   "key": "escombros",
+   "concept": "Contenedor y retirada de escombros",
+   "unit": "ud",
+   "reference_price": "185.00",
+   "is_material": false
+  },
+  {
+   "key": "tabique",
+   "concept": "Tabique de ladrillo hueco doble",
+   "unit": "m²",
+   "reference_price": "23.50",
+   "is_material": false
+  },
+  {
+   "key": "enfoscado",
+   "concept": "Enfoscado de mortero",
+   "unit": "m²",
+   "reference_price": "13.80",
+   "is_material": false
+  },
+  {
+   "key": "alicatado",
+   "concept": "Alicatado de paredes",
+   "unit": "m²",
+   "reference_price": "25.00",
+   "is_material": false
+  },
+  {
+   "key": "solado",
+   "concept": "Solado de gres porcelánico",
+   "unit": "m²",
+   "reference_price": "27.50",
+   "is_material": false
+  },
+  {
+   "key": "recrecido",
+   "concept": "Recrecido de mortero autonivelante",
+   "unit": "m²",
+   "reference_price": "12.40",
+   "is_material": false
+  },
+  {
+   "key": "trasdosado",
+   "concept": "Trasdosado de placa de yeso laminado",
+   "unit": "m²",
+   "reference_price": "22.00",
+   "is_material": false
+  },
+  {
+   "key": "solera",
+   "concept": "Solera de hormigón",
+   "unit": "m²",
+   "reference_price": "19.50",
+   "is_material": false
+  },
+  {
+   "key": "bordillo",
+   "concept": "Colocación de bordillo",
+   "unit": "m",
+   "reference_price": "15.80",
+   "is_material": false
+  },
+  {
+   "key": "ayudas",
+   "concept": "Ayudas de albañilería a instalaciones",
+   "unit": "pa",
+   "reference_price": "480.00",
+   "is_material": false
+  },
+  {
+   "key": "andamio",
+   "concept": "Andamio tubular",
+   "unit": "semana",
+   "reference_price": "210.00",
+   "is_material": false
+  },
+  {
+   "key": "impermeabilizacion",
+   "concept": "Impermeabilización de terraza",
+   "unit": "m²",
+   "reference_price": "31.00",
+   "is_material": false
+  },
+  {
+   "key": "cemento",
+   "concept": "Cemento gris en saco de 25 kg",
+   "unit": "saco",
+   "reference_price": "6.40",
+   "is_material": true
+  },
+  {
+   "key": "arena",
+   "concept": "Arena de río lavada",
+   "unit": "m³",
+   "reference_price": "34.00",
+   "is_material": true
+  },
+  {
+   "key": "cola",
+   "concept": "Cemento cola flexible C2",
+   "unit": "saco",
+   "reference_price": "14.90",
+   "is_material": true
+  },
+  {
+   "key": "ladrillo",
+   "concept": "Ladrillo hueco doble",
+   "unit": "ud",
+   "reference_price": "0.42",
+   "is_material": true
+  }
+ ],
+ "quotes": [
+  {
+   "number": "PA-2025-0001",
+   "customer": "albanil-c03",
+   "issue_date": "2025-01-08",
+   "valid_until": "2025-02-07",
+   "status": "expired",
+   "send": false,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Solera de hormigón",
+     "quantity": "151",
+     "unit_price": "18.15",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "solera"
+    },
+    {
+     "description": "Colocación de bordillo",
+     "quantity": "44",
+     "unit_price": "16.94",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "bordillo"
+    },
+    {
+     "description": "Peón de albañil",
+     "quantity": "50",
+     "unit_price": "21.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "peon"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "20",
+     "unit_price": "26.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "PA-2025-0002",
+   "customer": "albanil-c06",
+   "issue_date": "2025-02-19",
+   "valid_until": "2025-03-21",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Enfoscado de mortero",
+     "quantity": "24",
+     "unit_price": "14.95",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "enfoscado"
+    },
+    {
+     "description": "Cemento gris en saco de 25 kg",
+     "quantity": "6",
+     "unit_price": "6.07",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cemento"
+    },
+    {
+     "description": "Arena de río lavada",
+     "quantity": "1.5",
+     "unit_price": "34.92",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "arena"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "16",
+     "unit_price": "26.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "PA-2025-0003",
+   "customer": "albanil-c02",
+   "issue_date": "2025-03-24",
+   "valid_until": "2025-04-23",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Solado de gres porcelánico",
+     "quantity": "87.5",
+     "unit_price": "25.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "solado"
+    },
+    {
+     "description": "Alicatado de paredes",
+     "quantity": "141",
+     "unit_price": "25.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "alicatado"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "12",
+     "unit_price": "28.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "PA-2025-0004",
+   "customer": "albanil-c01",
+   "issue_date": "2025-04-07",
+   "valid_until": "2025-05-07",
+   "status": "expired",
+   "send": false,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Trasdosado de placa de yeso laminado",
+     "quantity": "176.5",
+     "unit_price": "22.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "trasdosado"
+    },
+    {
+     "description": "Ayudas de albañilería a instalaciones",
+     "quantity": "1",
+     "unit_price": "451.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "ayudas"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "24",
+     "unit_price": "26.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "PA-2025-0005",
+   "customer": "albanil-c06",
+   "issue_date": "2025-04-21",
+   "valid_until": "2025-05-21",
+   "status": "expired",
+   "send": false,
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Enfoscado de mortero",
+     "quantity": "27",
+     "unit_price": "15.18",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "enfoscado"
+    },
+    {
+     "description": "Cemento gris en saco de 25 kg",
+     "quantity": "7",
+     "unit_price": "6.70",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cemento"
+    },
+    {
+     "description": "Arena de río lavada",
+     "quantity": "2",
+     "unit_price": "34.99",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "arena"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "14",
+     "unit_price": "27.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "PA-2025-0006",
+   "customer": "albanil-c02",
+   "issue_date": "2025-05-19",
+   "valid_until": "2025-06-18",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Trasdosado de placa de yeso laminado",
+     "quantity": "182",
+     "unit_price": "21.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "trasdosado"
+    },
+    {
+     "description": "Ayudas de albañilería a instalaciones",
+     "quantity": "1",
+     "unit_price": "471.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "ayudas"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "42",
+     "unit_price": "29.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "PA-2025-0007",
+   "customer": "albanil-c02",
+   "issue_date": "2025-05-19",
+   "valid_until": "2025-06-18",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "109",
+     "unit_price": "25.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    },
+    {
+     "description": "Peón de albañil",
+     "quantity": "114",
+     "unit_price": "21.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "peon"
+    }
+   ]
+  },
+  {
+   "number": "PA-2025-0008",
+   "customer": "albanil-c06",
+   "issue_date": "2025-06-02",
+   "valid_until": "2025-07-02",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Demolición de tabique",
+     "quantity": "5.5",
+     "unit_price": "9.99",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "demolicion"
+    },
+    {
+     "description": "Contenedor y retirada de escombros",
+     "quantity": "1",
+     "unit_price": "175.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "escombros"
+    },
+    {
+     "description": "Alicatado de paredes",
+     "quantity": "25.5",
+     "unit_price": "27.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "alicatado"
+    },
+    {
+     "description": "Solado de gres porcelánico",
+     "quantity": "5",
+     "unit_price": "28.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "solado"
+    },
+    {
+     "description": "Cemento cola flexible C2",
+     "quantity": "5",
+     "unit_price": "14.53",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cola"
+    },
+    {
+     "description": "Cemento gris en saco de 25 kg",
+     "quantity": "11",
+     "unit_price": "5.91",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cemento"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "29",
+     "unit_price": "29.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    },
+    {
+     "description": "Peón de albañil",
+     "quantity": "17",
+     "unit_price": "21.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "peon"
+    }
+   ]
+  },
+  {
+   "number": "PA-2025-0009",
+   "customer": "albanil-c03",
+   "issue_date": "2025-06-16",
+   "valid_until": "2025-07-16",
+   "status": "expired",
+   "send": false,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Solera de hormigón",
+     "quantity": "125.5",
+     "unit_price": "20.71",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "solera"
+    },
+    {
+     "description": "Colocación de bordillo",
+     "quantity": "118.5",
+     "unit_price": "16.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "bordillo"
+    },
+    {
+     "description": "Peón de albañil",
+     "quantity": "48",
+     "unit_price": "21.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "peon"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "22",
+     "unit_price": "29.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "PA-2025-0010",
+   "customer": "albanil-c01",
+   "issue_date": "2025-06-30",
+   "valid_until": "2025-07-30",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Trasdosado de placa de yeso laminado",
+     "quantity": "145",
+     "unit_price": "23.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "trasdosado"
+    },
+    {
+     "description": "Ayudas de albañilería a instalaciones",
+     "quantity": "1",
+     "unit_price": "518.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "ayudas"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "41",
+     "unit_price": "26.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "PA-2025-0011",
+   "customer": "albanil-c07",
+   "issue_date": "2025-07-09",
+   "valid_until": "2025-08-08",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Demolición de tabique",
+     "quantity": "8",
+     "unit_price": "9.46",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "demolicion"
+    },
+    {
+     "description": "Contenedor y retirada de escombros",
+     "quantity": "1",
+     "unit_price": "183.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "escombros"
+    },
+    {
+     "description": "Alicatado de paredes",
+     "quantity": "24.5",
+     "unit_price": "25.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "alicatado"
+    },
+    {
+     "description": "Solado de gres porcelánico",
+     "quantity": "5.5",
+     "unit_price": "29.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "solado"
+    },
+    {
+     "description": "Cemento cola flexible C2",
+     "quantity": "10",
+     "unit_price": "15.76",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cola"
+    },
+    {
+     "description": "Cemento gris en saco de 25 kg",
+     "quantity": "10",
+     "unit_price": "6.98",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cemento"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "21",
+     "unit_price": "29.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    },
+    {
+     "description": "Peón de albañil",
+     "quantity": "17",
+     "unit_price": "21.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "peon"
+    }
+   ]
+  },
+  {
+   "number": "PA-2025-0012",
+   "customer": "albanil-c01",
+   "issue_date": "2025-07-28",
+   "valid_until": "2025-08-27",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Demolición de tabique. Demolición de tabique de ladrillo con medios manuales, con carga de escombros sobre contenedor.",
+     "quantity": "58.5",
+     "unit_price": "9.71",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "demolicion"
+    },
+    {
+     "description": "Tabique de ladrillo hueco doble. Tabique de ladrillo hueco doble de 7 cm recibido con mortero de cemento M-5, aplomado y con sus mochetas.",
+     "quantity": "538.5",
+     "unit_price": "23.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "tabique"
+    },
+    {
+     "description": "Enfoscado de mortero. Enfoscado maestreado y fratasado con mortero de cemento M-5 en paramentos verticales.",
+     "quantity": "895.5",
+     "unit_price": "13.84",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "enfoscado"
+    },
+    {
+     "description": "Trasdosado de placa de yeso laminado. Trasdosado autoportante con placa de yeso laminado de 15 mm, perfilería de 48 mm y aislamiento de lana mineral.",
+     "quantity": "351",
+     "unit_price": "22.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "trasdosado"
+    },
+    {
+     "description": "Recrecido de mortero autonivelante. Recrecido de mortero autonivelante de 4 cm de espesor medio, con banda perimetral.",
+     "quantity": "204.5",
+     "unit_price": "13.29",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "recrecido"
+    },
+    {
+     "description": "Solado de gres porcelánico. Solado de gres porcelánico recibido con cemento cola, rejuntado y limpieza final; pieza aportada por el cliente.",
+     "quantity": "406",
+     "unit_price": "27.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "solado"
+    },
+    {
+     "description": "Alicatado de paredes. Alicatado con azulejo cerámico recibido con cemento cola, cortes y rejuntado; pieza aportada por el cliente.",
+     "quantity": "170",
+     "unit_price": "25.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "alicatado"
+    },
+    {
+     "description": "Impermeabilización de terraza. Impermeabilización con lámina asfáltica de doble capa y protección con mortero.",
+     "quantity": "118.5",
+     "unit_price": "32.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "impermeabilizacion"
+    },
+    {
+     "description": "Solera de hormigón. Solera de hormigón HM-20 de 15 cm de espesor con mallazo electrosoldado, vertida y reglada.",
+     "quantity": "122",
+     "unit_price": "19.87",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "solera"
+    },
+    {
+     "description": "Colocación de bordillo. Bordillo de hormigón prefabricado recibido sobre base de hormigón y rejuntado.",
+     "quantity": "85.5",
+     "unit_price": "16.94",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "bordillo"
+    },
+    {
+     "description": "Ayudas de albañilería a instalaciones. Apertura y tapado de rozas, recibido de cajas y pasos de instalaciones de fontanería y electricidad.",
+     "quantity": "1",
+     "unit_price": "472.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "ayudas"
+    },
+    {
+     "description": "Andamio tubular. Montaje, alquiler semanal y desmontaje de andamio tubular homologado.",
+     "quantity": "9",
+     "unit_price": "198.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "andamio"
+    },
+    {
+     "description": "Contenedor y retirada de escombros. Contenedor de 5 m³, transporte y canon de vertedero autorizado.",
+     "quantity": "4",
+     "unit_price": "191.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "escombros"
+    },
+    {
+     "description": "Oficial de primera albañil. Hora de oficial de primera albañil con herramienta propia.",
+     "quantity": "242",
+     "unit_price": "26.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    },
+    {
+     "description": "Peón de albañil. Hora de peón para acarreo de material, limpieza y ayudas.",
+     "quantity": "121",
+     "unit_price": "20.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "peon"
+    }
+   ]
+  },
+  {
+   "number": "PA-2025-0013",
+   "customer": "albanil-c01",
+   "issue_date": "2025-08-27",
+   "valid_until": "2025-09-26",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Demolición de tabique. Demolición de tabique de ladrillo con medios manuales, con carga de escombros sobre contenedor.",
+     "quantity": "25.5",
+     "unit_price": "9.49",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "demolicion"
+    },
+    {
+     "description": "Tabique de ladrillo hueco doble. Tabique de ladrillo hueco doble de 7 cm recibido con mortero de cemento M-5, aplomado y con sus mochetas.",
+     "quantity": "592",
+     "unit_price": "24.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "tabique"
+    },
+    {
+     "description": "Enfoscado de mortero. Enfoscado maestreado y fratasado con mortero de cemento M-5 en paramentos verticales.",
+     "quantity": "712",
+     "unit_price": "13.80",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "enfoscado"
+    },
+    {
+     "description": "Trasdosado de placa de yeso laminado. Trasdosado autoportante con placa de yeso laminado de 15 mm, perfilería de 48 mm y aislamiento de lana mineral.",
+     "quantity": "205.5",
+     "unit_price": "23.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "trasdosado"
+    },
+    {
+     "description": "Recrecido de mortero autonivelante. Recrecido de mortero autonivelante de 4 cm de espesor medio, con banda perimetral.",
+     "quantity": "271.5",
+     "unit_price": "12.78",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "recrecido"
+    },
+    {
+     "description": "Solado de gres porcelánico. Solado de gres porcelánico recibido con cemento cola, rejuntado y limpieza final; pieza aportada por el cliente.",
+     "quantity": "206",
+     "unit_price": "30.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "solado"
+    },
+    {
+     "description": "Alicatado de paredes. Alicatado con azulejo cerámico recibido con cemento cola, cortes y rejuntado; pieza aportada por el cliente.",
+     "quantity": "158",
+     "unit_price": "27.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "alicatado"
+    },
+    {
+     "description": "Impermeabilización de terraza. Impermeabilización con lámina asfáltica de doble capa y protección con mortero.",
+     "quantity": "95.5",
+     "unit_price": "29.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "impermeabilizacion"
+    },
+    {
+     "description": "Solera de hormigón. Solera de hormigón HM-20 de 15 cm de espesor con mallazo electrosoldado, vertida y reglada.",
+     "quantity": "187.5",
+     "unit_price": "18.12",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "solera"
+    },
+    {
+     "description": "Colocación de bordillo. Bordillo de hormigón prefabricado recibido sobre base de hormigón y rejuntado.",
+     "quantity": "101.5",
+     "unit_price": "15.52",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "bordillo"
+    },
+    {
+     "description": "Ayudas de albañilería a instalaciones. Apertura y tapado de rozas, recibido de cajas y pasos de instalaciones de fontanería y electricidad.",
+     "quantity": "1",
+     "unit_price": "486.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "ayudas"
+    },
+    {
+     "description": "Andamio tubular. Montaje, alquiler semanal y desmontaje de andamio tubular homologado.",
+     "quantity": "8",
+     "unit_price": "196.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "andamio"
+    },
+    {
+     "description": "Contenedor y retirada de escombros. Contenedor de 5 m³, transporte y canon de vertedero autorizado.",
+     "quantity": "8",
+     "unit_price": "186.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "escombros"
+    },
+    {
+     "description": "Oficial de primera albañil. Hora de oficial de primera albañil con herramienta propia.",
+     "quantity": "187",
+     "unit_price": "27.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    },
+    {
+     "description": "Peón de albañil. Hora de peón para acarreo de material, limpieza y ayudas.",
+     "quantity": "155",
+     "unit_price": "20.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "peon"
+    }
+   ]
+  },
+  {
+   "number": "PA-2025-0014",
+   "customer": "albanil-c06",
+   "issue_date": "2025-09-03",
+   "valid_until": "2025-10-03",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Demolición de tabique. Demolición de tabique de ladrillo con medios manuales, con carga de escombros sobre contenedor.",
+     "quantity": "33.5",
+     "unit_price": "9.90",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "demolicion"
+    },
+    {
+     "description": "Contenedor y retirada de escombros. Contenedor de 5 m³, transporte y canon de vertedero autorizado.",
+     "quantity": "3",
+     "unit_price": "179.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "escombros"
+    },
+    {
+     "description": "Tabique de ladrillo hueco doble. Tabique de ladrillo hueco doble de 7 cm recibido con mortero de cemento M-5, aplomado y con sus mochetas.",
+     "quantity": "59",
+     "unit_price": "23.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "tabique"
+    },
+    {
+     "description": "Trasdosado de placa de yeso laminado. Trasdosado autoportante con placa de yeso laminado de 15 mm, perfilería de 48 mm y aislamiento de lana mineral.",
+     "quantity": "28",
+     "unit_price": "21.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "trasdosado"
+    },
+    {
+     "description": "Enfoscado de mortero. Enfoscado maestreado y fratasado con mortero de cemento M-5 en paramentos verticales.",
+     "quantity": "59.5",
+     "unit_price": "13.99",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "enfoscado"
+    },
+    {
+     "description": "Recrecido de mortero autonivelante. Recrecido de mortero autonivelante de 4 cm de espesor medio, con banda perimetral.",
+     "quantity": "63",
+     "unit_price": "12.92",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "recrecido"
+    },
+    {
+     "description": "Solado de gres porcelánico. Solado de gres porcelánico recibido con cemento cola, rejuntado y limpieza final; pieza aportada por el cliente.",
+     "quantity": "52.5",
+     "unit_price": "28.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "solado"
+    },
+    {
+     "description": "Alicatado de paredes. Alicatado con azulejo cerámico recibido con cemento cola, cortes y rejuntado; pieza aportada por el cliente.",
+     "quantity": "58",
+     "unit_price": "23.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "alicatado"
+    },
+    {
+     "description": "Ayudas de albañilería a instalaciones. Apertura y tapado de rozas, recibido de cajas y pasos de instalaciones de fontanería y electricidad.",
+     "quantity": "1",
+     "unit_price": "458.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "ayudas"
+    },
+    {
+     "description": "Cemento cola flexible C2. Saco de 25 kg de cemento cola flexible C2 TE S1.",
+     "quantity": "30",
+     "unit_price": "16.06",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cola"
+    },
+    {
+     "description": "Cemento gris en saco de 25 kg. Saco de cemento gris CEM II de 25 kg.",
+     "quantity": "31",
+     "unit_price": "6.00",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cemento"
+    },
+    {
+     "description": "Arena de río lavada. Arena de río lavada a granel.",
+     "quantity": "1.5",
+     "unit_price": "34.14",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "arena"
+    },
+    {
+     "description": "Ladrillo hueco doble. Ladrillo cerámico hueco doble de 24 x 11,5 x 7 cm.",
+     "quantity": "670",
+     "unit_price": "0.43",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "ladrillo"
+    },
+    {
+     "description": "Oficial de primera albañil. Hora de oficial de primera albañil con herramienta propia.",
+     "quantity": "81",
+     "unit_price": "29.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    },
+    {
+     "description": "Peón de albañil. Hora de peón para acarreo de material, limpieza y ayudas.",
+     "quantity": "91",
+     "unit_price": "21.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "peon"
+    }
+   ]
+  },
+  {
+   "number": "PA-2025-0015",
+   "customer": "albanil-c11",
+   "issue_date": "2025-09-03",
+   "valid_until": "2025-10-03",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Demolición de tabique",
+     "quantity": "22",
+     "unit_price": "9.21",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "demolicion"
+    },
+    {
+     "description": "Contenedor y retirada de escombros",
+     "quantity": "2",
+     "unit_price": "186.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "escombros"
+    },
+    {
+     "description": "Tabique de ladrillo hueco doble",
+     "quantity": "37.5",
+     "unit_price": "22.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "tabique"
+    },
+    {
+     "description": "Trasdosado de placa de yeso laminado",
+     "quantity": "26.5",
+     "unit_price": "24.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "trasdosado"
+    },
+    {
+     "description": "Solado de gres porcelánico",
+     "quantity": "68",
+     "unit_price": "28.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "solado"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "27",
+     "unit_price": "29.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "PA-2025-0016",
+   "customer": "albanil-c08",
+   "issue_date": "2025-09-05",
+   "valid_until": "2025-10-05",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Enfoscado de mortero",
+     "quantity": "29.5",
+     "unit_price": "13.57",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "enfoscado"
+    },
+    {
+     "description": "Cemento gris en saco de 25 kg",
+     "quantity": "8",
+     "unit_price": "6.44",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cemento"
+    },
+    {
+     "description": "Arena de río lavada",
+     "quantity": "0.5",
+     "unit_price": "37.33",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "arena"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "7",
+     "unit_price": "27.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "PA-2025-0017",
+   "customer": "albanil-c03",
+   "issue_date": "2025-09-29",
+   "valid_until": "2025-10-29",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Solera de hormigón",
+     "quantity": "77",
+     "unit_price": "20.36",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "solera"
+    },
+    {
+     "description": "Colocación de bordillo",
+     "quantity": "163.5",
+     "unit_price": "17.05",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "bordillo"
+    },
+    {
+     "description": "Peón de albañil",
+     "quantity": "56",
+     "unit_price": "21.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "peon"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "28",
+     "unit_price": "25.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "PA-2025-0018",
+   "customer": "albanil-c01",
+   "issue_date": "2025-11-17",
+   "valid_until": "2025-12-17",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Solado de gres porcelánico",
+     "quantity": "274",
+     "unit_price": "28.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "solado"
+    },
+    {
+     "description": "Alicatado de paredes",
+     "quantity": "125.5",
+     "unit_price": "27.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "alicatado"
+    },
+    {
+     "description": "Recrecido de mortero autonivelante",
+     "quantity": "337",
+     "unit_price": "12.47",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "recrecido"
+    }
+   ]
+  },
+  {
+   "number": "PA-2025-0019",
+   "customer": "albanil-c06",
+   "issue_date": "2025-12-08",
+   "valid_until": "2026-01-07",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Demolición de tabique",
+     "quantity": "6",
+     "unit_price": "10.21",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "demolicion"
+    },
+    {
+     "description": "Contenedor y retirada de escombros",
+     "quantity": "1",
+     "unit_price": "189.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "escombros"
+    },
+    {
+     "description": "Alicatado de paredes",
+     "quantity": "17.5",
+     "unit_price": "26.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "alicatado"
+    },
+    {
+     "description": "Solado de gres porcelánico",
+     "quantity": "8",
+     "unit_price": "26.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "solado"
+    },
+    {
+     "description": "Cemento cola flexible C2",
+     "quantity": "5",
+     "unit_price": "13.77",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cola"
+    },
+    {
+     "description": "Cemento gris en saco de 25 kg",
+     "quantity": "11",
+     "unit_price": "6.71",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cemento"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "28",
+     "unit_price": "25.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    },
+    {
+     "description": "Peón de albañil",
+     "quantity": "9",
+     "unit_price": "22.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "peon"
+    }
+   ]
+  },
+  {
+   "number": "PA-2026-0001",
+   "customer": "albanil-c11",
+   "issue_date": "2026-01-01",
+   "valid_until": "2026-01-31",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Demolición de tabique",
+     "quantity": "11.5",
+     "unit_price": "9.67",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "demolicion"
+    },
+    {
+     "description": "Contenedor y retirada de escombros",
+     "quantity": "1",
+     "unit_price": "206.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "escombros"
+    },
+    {
+     "description": "Tabique de ladrillo hueco doble",
+     "quantity": "17.5",
+     "unit_price": "25.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "tabique"
+    },
+    {
+     "description": "Trasdosado de placa de yeso laminado",
+     "quantity": "36.5",
+     "unit_price": "23.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "trasdosado"
+    },
+    {
+     "description": "Solado de gres porcelánico",
+     "quantity": "37.5",
+     "unit_price": "27.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "solado"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "44",
+     "unit_price": "25.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "PA-2026-0002",
+   "customer": "albanil-c09",
+   "issue_date": "2026-02-18",
+   "valid_until": "2026-03-20",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "private",
+   "dwelling_over_two_years": false,
+   "lines": [
+    {
+     "description": "Demolición de tabique",
+     "quantity": "8",
+     "unit_price": "9.69",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "demolicion"
+    },
+    {
+     "description": "Contenedor y retirada de escombros",
+     "quantity": "1",
+     "unit_price": "186.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "escombros"
+    },
+    {
+     "description": "Alicatado de paredes",
+     "quantity": "19",
+     "unit_price": "25.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "alicatado"
+    },
+    {
+     "description": "Solado de gres porcelánico",
+     "quantity": "6.5",
+     "unit_price": "29.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "solado"
+    },
+    {
+     "description": "Cemento cola flexible C2",
+     "quantity": "5",
+     "unit_price": "14.43",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cola"
+    },
+    {
+     "description": "Cemento gris en saco de 25 kg",
+     "quantity": "11",
+     "unit_price": "7.03",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cemento"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "32",
+     "unit_price": "27.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    },
+    {
+     "description": "Peón de albañil",
+     "quantity": "13",
+     "unit_price": "21.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "peon"
+    }
+   ]
+  },
+  {
+   "number": "PA-2026-0003",
+   "customer": "albanil-c08",
+   "issue_date": "2026-03-25",
+   "valid_until": "2026-04-24",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "private",
+   "dwelling_over_two_years": false,
+   "lines": [
+    {
+     "description": "Enfoscado de mortero",
+     "quantity": "17",
+     "unit_price": "14.95",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "enfoscado"
+    },
+    {
+     "description": "Cemento gris en saco de 25 kg",
+     "quantity": "10",
+     "unit_price": "7.08",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cemento"
+    },
+    {
+     "description": "Arena de río lavada",
+     "quantity": "1.5",
+     "unit_price": "35.09",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "arena"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "6",
+     "unit_price": "28.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "PA-2026-0004",
+   "customer": "albanil-c01",
+   "issue_date": "2026-04-30",
+   "valid_until": "2026-05-30",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Tabique de ladrillo hueco doble",
+     "quantity": "251.5",
+     "unit_price": "25.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "tabique"
+    },
+    {
+     "description": "Enfoscado de mortero",
+     "quantity": "452.5",
+     "unit_price": "13.79",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "enfoscado"
+    }
+   ]
+  },
+  {
+   "number": "PA-2026-0005",
+   "customer": "albanil-c02",
+   "issue_date": "2026-05-25",
+   "valid_until": "2026-06-24",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Solera de hormigón",
+     "quantity": "142.5",
+     "unit_price": "21.03",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "solera"
+    },
+    {
+     "description": "Colocación de bordillo",
+     "quantity": "154",
+     "unit_price": "15.40",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "bordillo"
+    },
+    {
+     "description": "Peón de albañil",
+     "quantity": "53",
+     "unit_price": "20.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "peon"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "37",
+     "unit_price": "27.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "PA-2026-0006",
+   "customer": "albanil-c02",
+   "issue_date": "2026-06-15",
+   "valid_until": "2026-07-15",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Solado de gres porcelánico",
+     "quantity": "152",
+     "unit_price": "28.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "solado"
+    },
+    {
+     "description": "Alicatado de paredes",
+     "quantity": "182",
+     "unit_price": "26.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "alicatado"
+    },
+    {
+     "description": "Recrecido de mortero autonivelante",
+     "quantity": "284",
+     "unit_price": "13.96",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "recrecido"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "18",
+     "unit_price": "29.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "PA-2026-0007",
+   "customer": "albanil-c07",
+   "issue_date": "2026-06-29",
+   "valid_until": "2026-07-29",
+   "status": "draft",
+   "send": true,
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Demolición de tabique",
+     "quantity": "10",
+     "unit_price": "9.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "demolicion"
+    },
+    {
+     "description": "Alicatado de paredes",
+     "quantity": "18",
+     "unit_price": "25.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "alicatado"
+    },
+    {
+     "description": "Solado de gres porcelánico",
+     "quantity": "5",
+     "unit_price": "27.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "solado"
+    },
+    {
+     "description": "Contenedor y retirada de escombros",
+     "quantity": "1",
+     "unit_price": "185.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "escombros"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "16",
+     "unit_price": "27.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "PA-2026-0008",
+   "customer": "albanil-c04",
+   "issue_date": "2026-07-02",
+   "valid_until": "2026-08-01",
+   "status": "draft",
+   "send": true,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Tabique de ladrillo hueco doble",
+     "quantity": "90",
+     "unit_price": "23.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "tabique"
+    },
+    {
+     "description": "Enfoscado de mortero",
+     "quantity": "60",
+     "unit_price": "13.80",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "enfoscado"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "40",
+     "unit_price": "27.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  }
+ ],
+ "invoices": [
+  {
+   "number": "FK-2026-0001",
+   "customer": "albanil-c08",
+   "issue_date": "2026-06-26",
+   "due_date": "2026-07-03",
+   "subject": "Reparación de tabique y enfoscado",
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "vat_rate": "10",
+   "withholding_rate": null,
+   "lines": [
+    {
+     "description": "Tabique de ladrillo hueco doble",
+     "quantity": "8",
+     "unit_price": "23.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "unit": "m²"
+    },
+    {
+     "description": "Enfoscado de mortero",
+     "quantity": "16",
+     "unit_price": "13.80",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "unit": "m²"
+    },
+    {
+     "description": "Peón de albañil",
+     "quantity": "3",
+     "unit_price": "20.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "unit": "h"
+    }
+   ],
+   "payments": []
+  },
+  {
+   "number": "FK-2026-0002",
+   "customer": "albanil-c05",
+   "issue_date": "2026-06-29",
+   "due_date": "2026-07-29",
+   "subject": "Ayudas de albañilería a instalaciones",
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "vat_rate": null,
+   "withholding_rate": "1",
+   "lines": [
+    {
+     "description": "Ayudas de albañilería a instalaciones",
+     "quantity": "1",
+     "unit_price": "480.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "unit": "pa"
+    },
+    {
+     "description": "Oficial de primera albañil",
+     "quantity": "12",
+     "unit_price": "27.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "unit": "h"
+    }
+   ],
+   "payments": [
+    {
+     "paid_at": "2026-07-01",
+     "amount": "795.96",
+     "method": "transfer"
+    }
+   ]
+  },
+  {
+   "number": "FK-2026-0003",
+   "customer": "albanil-c11",
+   "issue_date": "2026-06-30",
+   "due_date": "2026-07-30",
+   "subject": "Impermeabilización de terraza",
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "vat_rate": "21",
+   "withholding_rate": "1",
+   "lines": [
+    {
+     "description": "Impermeabilización de terraza",
+     "quantity": "20",
+     "unit_price": "31.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "unit": "m²"
+    },
+    {
+     "description": "Andamio tubular",
+     "quantity": "1",
+     "unit_price": "210.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "unit": "semana"
+    }
+   ],
+   "payments": [
+    {
+     "paid_at": "2026-07-02",
+     "amount": "498.00",
+     "method": "transfer"
+    }
+   ]
+  },
+  {
+   "number": "FK-2026-0004",
+   "customer": "albanil-c10",
+   "issue_date": "2026-07-01",
+   "due_date": "2026-07-31",
+   "subject": "Enfoscado del patio de la comunidad",
+   "recipient_type": "community",
+   "dwelling_over_two_years": true,
+   "vat_rate": "10",
+   "withholding_rate": null,
+   "lines": [
+    {
+     "description": "Enfoscado de mortero",
+     "quantity": "35",
+     "unit_price": "13.80",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "unit": "m²"
+    },
+    {
+     "description": "Peón de albañil",
+     "quantity": "6",
+     "unit_price": "20.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "unit": "h"
+    },
+    {
+     "description": "Contenedor y retirada de escombros",
+     "quantity": "1",
+     "unit_price": "185.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "unit": "ud"
+    }
+   ],
+   "payments": []
+  }
+ ],
+ "documents": [
+  {
+   "file": "albanil/doc-002.pdf",
+   "name": "doc-002.pdf",
+   "sha256": "87cac892bb12be866b1c1285ea730c72fbec1c13df908f18caf82c6b369f1253",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Edificaciones Cuadrado S.L.",
+     "tax_id": "B39145198",
+     "address": "Urbanización de Arsenio Boix, 82, 2.º A, 39011 Santander (Cantabria)"
+    },
+    "number": "FA-2025-0001",
+    "date": "2025-01-31",
+    "valid_until": null,
+    "due_date": "2025-04-01",
+    "subject": "Trasdosados y ayudas a instalaciones",
+    "lines": [
+     {
+      "concept": "Trasdosado de placa de yeso laminado",
+      "quantity": "230.5",
+      "unit": "m²",
+      "unit_price": "23.50",
+      "discount": null,
+      "amount": "5416.75",
+      "vat_rate": null
+     },
+     {
+      "concept": "Ayudas de albañilería a instalaciones",
+      "quantity": "1",
+      "unit": "pa",
+      "unit_price": "487.00",
+      "discount": null,
+      "amount": "487.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "30",
+      "unit": "h",
+      "unit_price": "27.00",
+      "discount": null,
+      "amount": "810.00",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "6713.75",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "6713.75",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "67.14"
+    },
+    "guarantee": null,
+    "total": "6646.61",
+    "amount_due": "6646.61"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-004.pdf",
+   "name": "doc-004.pdf",
+   "sha256": "95595e606c37da4b7b519a291d4cbf5c051b314c0a4a70928503d32230b8c5ec",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Prudencia Franch Águila",
+     "tax_id": "50774958C",
+     "address": "Plaza José Antonio Moliner, 2, 1.º B, 39313 Polanco (Cantabria)"
+    },
+    "number": "FA-2025-0002",
+    "date": "2025-03-11",
+    "valid_until": null,
+    "due_date": "2025-03-26",
+    "subject": "Reparación de humedades y enfoscado",
+    "lines": [
+     {
+      "concept": "Enfoscado de mortero",
+      "quantity": "33",
+      "unit": "m²",
+      "unit_price": "14.96",
+      "discount": null,
+      "amount": "493.68",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cemento gris en saco de 25 kg",
+      "quantity": "9",
+      "unit": "saco",
+      "unit_price": "6.07",
+      "discount": null,
+      "amount": "54.63",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Arena de río lavada",
+      "quantity": "1",
+      "unit": "m³",
+      "unit_price": "34.78",
+      "discount": null,
+      "amount": "34.78",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "16",
+      "unit": "h",
+      "unit_price": "26.50",
+      "discount": null,
+      "amount": "424.00",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "1007.09",
+      "amount": "100.71"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "1007.09",
+    "vat_rate": "10",
+    "vat_amount": "100.71",
+    "withholding": null,
+    "guarantee": null,
+    "total": "1107.80",
+    "amount_due": "1107.80"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-005.pdf",
+   "name": "doc-005.pdf",
+   "sha256": "43c501499246a4b14451204bceaa3b51c69f1dea30f1aa657fb5be37c25043c3",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Prudencia Franch Águila",
+     "tax_id": "61440367F",
+     "address": "Acceso de Plácido Valbuena, 51, 3.º D, 39750 Colindres (Cantabria)"
+    },
+    "number": "FA-2025-0003",
+    "date": "2025-03-20",
+    "valid_until": null,
+    "due_date": "2025-04-04",
+    "subject": "Reparación de humedades y enfoscado",
+    "lines": [
+     {
+      "concept": "Enfoscado de mortero",
+      "quantity": "24",
+      "unit": "m²",
+      "unit_price": "14.95",
+      "discount": null,
+      "amount": "358.80",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cemento gris en saco de 25 kg",
+      "quantity": "6",
+      "unit": "saco",
+      "unit_price": "6.07",
+      "discount": null,
+      "amount": "36.42",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Arena de río lavada",
+      "quantity": "1.5",
+      "unit": "m³",
+      "unit_price": "34.92",
+      "discount": null,
+      "amount": "52.38",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "16",
+      "unit": "h",
+      "unit_price": "26.00",
+      "discount": null,
+      "amount": "416.00",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "863.60",
+      "amount": "86.36"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "863.60",
+    "vat_rate": "10",
+    "vat_amount": "86.36",
+    "withholding": null,
+    "guarantee": null,
+    "total": "949.96",
+    "amount_due": "949.96"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-007.pdf",
+   "name": "doc-007.pdf",
+   "sha256": "d47685540fffe2da76bdf092bd7a890f32b2d624b3411c6eb3104e971e7543df",
+   "document_type": "factura_proveedor",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Contenedores Font S.L.",
+     "tax_id": "B39485974",
+     "address": "Camino Carla Rey, 49, 39400 Los Corrales de Buelna (Cantabria)"
+    },
+    "customer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "number": "FV25-2294",
+    "date": "2025-03-31",
+    "valid_until": null,
+    "due_date": null,
+    "subject": null,
+    "lines": [
+     {
+      "concept": "Alquiler de contenedor de 5 m³ con transporte y canon",
+      "item_reference": "VARIOS",
+      "quantity": "4",
+      "unit": "ud",
+      "unit_price": "145.00",
+      "discount": null,
+      "amount": "580.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "580.00",
+      "amount": "121.80"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "580.00",
+    "vat_rate": "21",
+    "vat_amount": "121.80",
+    "withholding": null,
+    "guarantee": null,
+    "total": "701.80",
+    "amount_due": "701.80"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-010.pdf",
+   "name": "doc-010.pdf",
+   "sha256": "c7ea259a8278d16135a469dfe503e2c4cba84e3615dbe22c9da0b94ab3345e3f",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Promociones Montserrat S.L.",
+     "tax_id": "B39151113",
+     "address": "Acceso Elías Requena, 96, 3.º D, 39313 Polanco (Cantabria)"
+    },
+    "number": "FA-2025-0004",
+    "date": "2025-04-21",
+    "valid_until": null,
+    "due_date": "2025-06-20",
+    "subject": "Certificación n.º 1 de la obra «Solados y alicatados»",
+    "lines": [
+     {
+      "concept": "Solado de gres porcelánico",
+      "quantity": "47.25",
+      "unit": "m²",
+      "unit_price": "25.50",
+      "discount": null,
+      "amount": "1204.88",
+      "vat_rate": null
+     },
+     {
+      "concept": "Alicatado de paredes",
+      "quantity": "76.14",
+      "unit": "m²",
+      "unit_price": "25.00",
+      "discount": null,
+      "amount": "1903.50",
+      "vat_rate": null
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "6.48",
+      "unit": "h",
+      "unit_price": "28.50",
+      "discount": null,
+      "amount": "184.68",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "3293.06",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "3293.06",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "32.93"
+    },
+    "guarantee": null,
+    "total": "3260.13",
+    "amount_due": "3260.13"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-011.pdf",
+   "name": "doc-011.pdf",
+   "sha256": "30bfddcb1b34e654aa7f99fe6b1f14141657240ed31a1c8763d4ce70e0aebc79",
+   "document_type": "otro",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": null,
+   "other": {
+    "kind": "parte_de_trabajo",
+    "description": "Parte de trabajo del propio profesional, sin importes."
+   }
+  },
+  {
+   "file": "albanil/doc-014.pdf",
+   "name": "doc-014.pdf",
+   "sha256": "dfb7ff9fe2716303ba5294f8b687ed1dc71899428931ffa7ed9c4289be491683",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Clínica Dental Arévalo S.L.",
+     "tax_id": "B39944962",
+     "address": "Pasadizo de Marcio Valdés, 46, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2025-0005",
+    "date": "2025-05-21",
+    "valid_until": null,
+    "due_date": "2025-07-20",
+    "subject": "Reforma del local",
+    "lines": [
+     {
+      "concept": "Demolición de tabique",
+      "quantity": "29.5",
+      "unit": "m²",
+      "unit_price": "10.02",
+      "discount": null,
+      "amount": "295.59",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Contenedor y retirada de escombros",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "189.00",
+      "discount": null,
+      "amount": "378.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Tabique de ladrillo hueco doble",
+      "quantity": "26.5",
+      "unit": "m²",
+      "unit_price": "22.50",
+      "discount": null,
+      "amount": "596.25",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Trasdosado de placa de yeso laminado",
+      "quantity": "49.5",
+      "unit": "m²",
+      "unit_price": "22.50",
+      "discount": null,
+      "amount": "1113.75",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Solado de gres porcelánico",
+      "quantity": "69",
+      "unit": "m²",
+      "unit_price": "26.00",
+      "discount": null,
+      "amount": "1794.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "34",
+      "unit": "h",
+      "unit_price": "28.50",
+      "discount": null,
+      "amount": "969.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "5146.59",
+      "amount": "1080.78"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "5146.59",
+    "vat_rate": "21",
+    "vat_amount": "1080.78",
+    "withholding": {
+     "rate": "1",
+     "amount": "51.47"
+    },
+    "guarantee": null,
+    "total": "6175.90",
+    "amount_due": "6175.90"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-015.pdf",
+   "name": "doc-015.pdf",
+   "sha256": "18e29e07aa8e3acd08599d646ed1a5d20407a2a42a2c6237641472aaba75d934",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Promociones Montserrat S.L.",
+     "tax_id": "B39151113",
+     "address": "Acceso Elías Requena, 96, 3.º D, 39313 Polanco (Cantabria)"
+    },
+    "number": "FA-2025-0006",
+    "date": "2025-05-22",
+    "valid_until": null,
+    "due_date": "2025-07-21",
+    "subject": "Certificación n.º 2 de la obra «Solados y alicatados»",
+    "lines": [
+     {
+      "concept": "Solado de gres porcelánico",
+      "quantity": "40.25",
+      "unit": "m²",
+      "unit_price": "25.50",
+      "discount": null,
+      "amount": "1026.38",
+      "vat_rate": null
+     },
+     {
+      "concept": "Alicatado de paredes",
+      "quantity": "64.86",
+      "unit": "m²",
+      "unit_price": "25.00",
+      "discount": null,
+      "amount": "1621.50",
+      "vat_rate": null
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "5.52",
+      "unit": "h",
+      "unit_price": "28.50",
+      "discount": null,
+      "amount": "157.32",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "2805.20",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "2805.20",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "28.05"
+    },
+    "guarantee": null,
+    "total": "2777.15",
+    "amount_due": "2777.15"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-017.pdf",
+   "name": "doc-017.pdf",
+   "sha256": "dd2e0abe7cb9aedf59e2f23e046d2e8b445057885e0c216c2770ac0c94885e2a",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Obras y Proyectos Ramón S.L.",
+     "tax_id": "B39822846",
+     "address": "Cuesta Jenny Aparicio, 90, 3.º D, 39400 Los Corrales de Buelna (Cantabria)"
+    },
+    "number": "FA-2025-0007",
+    "date": "2025-06-02",
+    "valid_until": null,
+    "due_date": "2025-08-01",
+    "subject": "Urbanización exterior",
+    "lines": [
+     {
+      "concept": "Solera de hormigón",
+      "quantity": "194",
+      "unit": "m²",
+      "unit_price": "18.31",
+      "discount": null,
+      "amount": "3552.14",
+      "vat_rate": null
+     },
+     {
+      "concept": "Colocación de bordillo",
+      "quantity": "171.5",
+      "unit": "m",
+      "unit_price": "17.38",
+      "discount": null,
+      "amount": "2980.67",
+      "vat_rate": null
+     },
+     {
+      "concept": "Peón de albañil",
+      "quantity": "56",
+      "unit": "h",
+      "unit_price": "21.50",
+      "discount": null,
+      "amount": "1204.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "38",
+      "unit": "h",
+      "unit_price": "25.00",
+      "discount": null,
+      "amount": "950.00",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "8686.81",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "8686.81",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "86.87"
+    },
+    "guarantee": null,
+    "total": "8599.94",
+    "amount_due": "8599.94"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-019.pdf",
+   "name": "doc-019.pdf",
+   "sha256": "2abe0506adcb3dffbaf7051dc06cc482478ffdda3a103f0ac4477001fb309da7",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Promociones Montserrat S.L.",
+     "tax_id": "B39151113",
+     "address": "Acceso Elías Requena, 96, 3.º D, 39313 Polanco (Cantabria)"
+    },
+    "number": "FA-2025-0008",
+    "date": "2025-06-16",
+    "valid_until": null,
+    "due_date": "2025-08-15",
+    "subject": "Certificación n.º 1 de la obra «Trasdosados y ayudas a instalaciones»",
+    "lines": [
+     {
+      "concept": "Trasdosado de placa de yeso laminado",
+      "quantity": "78.26",
+      "unit": "m²",
+      "unit_price": "21.00",
+      "discount": null,
+      "amount": "1643.46",
+      "vat_rate": null
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "18.06",
+      "unit": "h",
+      "unit_price": "29.50",
+      "discount": null,
+      "amount": "532.77",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "2176.23",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "2176.23",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "21.76"
+    },
+    "guarantee": null,
+    "total": "2154.47",
+    "amount_due": "2154.47"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-020.pdf",
+   "name": "doc-020.pdf",
+   "sha256": "085c8fd09ebb51f4fa563f43af40c2e591110254e283b0bcb1d569154a74e7ef",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Promociones Montserrat S.L.",
+     "tax_id": "B39151113",
+     "address": "Acceso Elías Requena, 96, 3.º D, 39313 Polanco (Cantabria)"
+    },
+    "number": "FA-2025-0009",
+    "date": "2025-06-16",
+    "valid_until": null,
+    "due_date": "2025-08-15",
+    "subject": "Certificación n.º 1 de la obra «Trabajos de albañilería por administración»",
+    "lines": [
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "32.7",
+      "unit": "h",
+      "unit_price": "25.50",
+      "discount": null,
+      "amount": "833.85",
+      "vat_rate": null
+     },
+     {
+      "concept": "Peón de albañil",
+      "quantity": "34.2",
+      "unit": "h",
+      "unit_price": "21.50",
+      "discount": null,
+      "amount": "735.30",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "1569.15",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "1569.15",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "15.69"
+    },
+    "guarantee": null,
+    "total": "1553.46",
+    "amount_due": "1553.46"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-022.pdf",
+   "name": "doc-022.pdf",
+   "sha256": "22021b25c912926c29690c64c97b852d754552f1656134d1e6fccf197a5fd28d",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [
+    "falta_nif_cliente"
+   ],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Promociones Montserrat S.L.",
+     "tax_id": null,
+     "address": "Acceso Elías Requena, 96, 3.º D, 39313 Polanco (Cantabria)"
+    },
+    "number": "FA-2025-0010",
+    "date": "2025-07-03",
+    "valid_until": null,
+    "due_date": "2025-09-01",
+    "subject": "Tabiquería y enfoscados",
+    "lines": [
+     {
+      "concept": "Tabique de ladrillo hueco doble",
+      "quantity": "250.5",
+      "unit": "m²",
+      "unit_price": "23.50",
+      "discount": null,
+      "amount": "5886.75",
+      "vat_rate": null
+     },
+     {
+      "concept": "Enfoscado de mortero",
+      "quantity": "580.5",
+      "unit": "m²",
+      "unit_price": "14.93",
+      "discount": null,
+      "amount": "8666.87",
+      "vat_rate": null
+     },
+     {
+      "concept": "Peón de albañil",
+      "quantity": "36",
+      "unit": "h",
+      "unit_price": "21.00",
+      "discount": null,
+      "amount": "756.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Ayudas de albañilería a instalaciones",
+      "quantity": "1",
+      "unit": "pa",
+      "unit_price": "492.00",
+      "discount": null,
+      "amount": "492.00",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "15801.62",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "15801.62",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "158.02"
+    },
+    "guarantee": null,
+    "total": "15643.60",
+    "amount_due": "15643.60"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-023.pdf",
+   "name": "doc-023.pdf",
+   "sha256": "a2b4ba9f0e1dac3cbab092df8f11ccb7446bbfec113c9339004d2326ba291823",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Prudencia Franch Águila",
+     "tax_id": "61440367F",
+     "address": "Acceso de Plácido Valbuena, 51, 3.º D, 39750 Colindres (Cantabria)"
+    },
+    "number": "FA-2025-0011",
+    "date": "2025-07-04",
+    "valid_until": null,
+    "due_date": "2025-07-19",
+    "subject": "Reforma de baño",
+    "lines": [
+     {
+      "concept": "Demolición de tabique",
+      "quantity": "5.5",
+      "unit": "m²",
+      "unit_price": "9.99",
+      "discount": null,
+      "amount": "54.95",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Contenedor y retirada de escombros",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "175.00",
+      "discount": null,
+      "amount": "175.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Alicatado de paredes",
+      "quantity": "25.5",
+      "unit": "m²",
+      "unit_price": "27.50",
+      "discount": null,
+      "amount": "701.25",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Solado de gres porcelánico",
+      "quantity": "5",
+      "unit": "m²",
+      "unit_price": "28.00",
+      "discount": null,
+      "amount": "140.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cemento cola flexible C2",
+      "quantity": "5",
+      "unit": "saco",
+      "unit_price": "14.53",
+      "discount": null,
+      "amount": "72.65",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cemento gris en saco de 25 kg",
+      "quantity": "11",
+      "unit": "saco",
+      "unit_price": "5.91",
+      "discount": null,
+      "amount": "65.01",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "29",
+      "unit": "h",
+      "unit_price": "29.00",
+      "discount": null,
+      "amount": "841.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Peón de albañil",
+      "quantity": "17",
+      "unit": "h",
+      "unit_price": "21.50",
+      "discount": null,
+      "amount": "365.50",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "2415.36",
+      "amount": "241.54"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "2415.36",
+    "vat_rate": "10",
+    "vat_amount": "241.54",
+    "withholding": null,
+    "guarantee": null,
+    "total": "2656.90",
+    "amount_due": "2656.90"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-024.pdf",
+   "name": "doc-024.pdf",
+   "sha256": "4496f067af8f0c96c09b9deba65dcdea4bc111b0b4efe62cec4950e03e488c72",
+   "document_type": "albaran_proveedor",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Materiales de Construcción Martorell S.L.",
+     "tax_id": "B39631197",
+     "address": "Glorieta de Verónica Anguita, 94, 39740 Santoña (Cantabria)"
+    },
+    "customer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "number": "ALB-25/1295",
+    "date": "2025-07-04",
+    "valid_until": null,
+    "due_date": null,
+    "subject": null,
+    "lines": [
+     {
+      "concept": "Cemento cola flexible C2",
+      "item_reference": null,
+      "quantity": "5",
+      "unit": "saco",
+      "unit_price": null,
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Cemento gris en saco de 25 kg",
+      "item_reference": null,
+      "quantity": "8",
+      "unit": "saco",
+      "unit_price": null,
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Arena de río lavada",
+      "item_reference": null,
+      "quantity": "5",
+      "unit": "m³",
+      "unit_price": null,
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Ladrillo hueco doble",
+      "item_reference": null,
+      "quantity": "6",
+      "unit": "ud",
+      "unit_price": null,
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [],
+    "reverse_charge": false,
+    "base": null,
+    "vat_rate": null,
+    "vat_amount": null,
+    "withholding": null,
+    "guarantee": null,
+    "total": null,
+    "amount_due": null
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-026.pdf",
+   "name": "doc-026.pdf",
+   "sha256": "52297b633d308b64fa6c907982c8adb143e6f1afe75ae3e3a8c4c635913489a9",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Promociones Montserrat S.L.",
+     "tax_id": "B39151113",
+     "address": "Acceso Elías Requena, 96, 3.º D, 39313 Polanco (Cantabria)"
+    },
+    "number": "FA-2025-0012",
+    "date": "2025-07-16",
+    "valid_until": null,
+    "due_date": "2025-09-14",
+    "subject": "Certificación n.º 2 de la obra «Trabajos de albañilería por administración»",
+    "lines": [
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "37.06",
+      "unit": "h",
+      "unit_price": "25.50",
+      "discount": null,
+      "amount": "945.03",
+      "vat_rate": null
+     },
+     {
+      "concept": "Peón de albañil",
+      "quantity": "38.76",
+      "unit": "h",
+      "unit_price": "21.50",
+      "discount": null,
+      "amount": "833.34",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "1778.37",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "1778.37",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "17.78"
+    },
+    "guarantee": null,
+    "total": "1760.59",
+    "amount_due": "1760.59"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-027.pdf",
+   "name": "doc-027.pdf",
+   "sha256": "df7cc3953a572417d82403e8013d735a834a9d3b6b9873e43481919c47c31103",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Promociones Montserrat S.L.",
+     "tax_id": "B39151113",
+     "address": "Acceso Elías Requena, 96, 3.º D, 39313 Polanco (Cantabria)"
+    },
+    "number": "FA-2025-0013",
+    "date": "2025-07-17",
+    "valid_until": null,
+    "due_date": "2025-09-15",
+    "subject": "Certificación n.º 2 de la obra «Trasdosados y ayudas a instalaciones»",
+    "lines": [
+     {
+      "concept": "Trasdosado de placa de yeso laminado",
+      "quantity": "103.74",
+      "unit": "m²",
+      "unit_price": "21.00",
+      "discount": null,
+      "amount": "2178.54",
+      "vat_rate": null
+     },
+     {
+      "concept": "Ayudas de albañilería a instalaciones",
+      "quantity": "1",
+      "unit": "pa",
+      "unit_price": "471.00",
+      "discount": null,
+      "amount": "471.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "23.94",
+      "unit": "h",
+      "unit_price": "29.50",
+      "discount": null,
+      "amount": "706.23",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "3355.77",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "3355.77",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "33.56"
+    },
+    "guarantee": null,
+    "total": "3322.21",
+    "amount_due": "3322.21"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-029.pdf",
+   "name": "doc-029.pdf",
+   "sha256": "d43511f455c01023a7eb20ad0040d5295a3505bb1ab638b8523169d3c9130965",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [
+    "total_no_cuadra"
+   ],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Construcciones Borrás S.L.",
+     "tax_id": "B39410469",
+     "address": "Paseo Pánfilo Iglesia, 62, 2.º A, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2025-0014",
+    "date": "2025-07-28",
+    "valid_until": null,
+    "due_date": "2025-09-26",
+    "subject": "Certificación n.º 1 de la obra «Trasdosados y ayudas a instalaciones»",
+    "lines": [
+     {
+      "concept": "Trasdosado de placa de yeso laminado",
+      "quantity": "52.2",
+      "unit": "m²",
+      "unit_price": "23.50",
+      "discount": null,
+      "amount": "1226.70",
+      "vat_rate": null
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "14.76",
+      "unit": "h",
+      "unit_price": "26.50",
+      "discount": null,
+      "amount": "391.14",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "1617.84",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "1617.84",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "16.18"
+    },
+    "guarantee": {
+     "rate": "5",
+     "amount": "80.89"
+    },
+    "total": "1610.66",
+    "amount_due": "1529.77"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-031.pdf",
+   "name": "doc-031.pdf",
+   "sha256": "ea9a0826e3d181c3bd77a4478f61fc7174077e37bfa9048d3fdab051a462da93",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Promociones Montserrat S.L.",
+     "tax_id": "B39151113",
+     "address": "Acceso Elías Requena, 96, 3.º D, 39313 Polanco (Cantabria)"
+    },
+    "number": "FA-2025-0016",
+    "date": "2025-08-13",
+    "valid_until": null,
+    "due_date": "2025-10-12",
+    "subject": "Certificación n.º 3 de la obra «Trabajos de albañilería por administración»",
+    "lines": [
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "39.24",
+      "unit": "h",
+      "unit_price": "25.50",
+      "discount": null,
+      "amount": "1000.62",
+      "vat_rate": null
+     },
+     {
+      "concept": "Peón de albañil",
+      "quantity": "41.04",
+      "unit": "h",
+      "unit_price": "21.50",
+      "discount": null,
+      "amount": "882.36",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "1882.98",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "1882.98",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "18.83"
+    },
+    "guarantee": null,
+    "total": "1864.15",
+    "amount_due": "1864.15"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-032.pdf",
+   "name": "doc-032.pdf",
+   "sha256": "593a498f67f98754b3bf0598a4f022d474aa575fdcb4d131e55a858ff42b71b1",
+   "document_type": "factura",
+   "scanned": true,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Anselmo Roig Téllez",
+     "tax_id": "35575619R",
+     "address": "Avenida Ángela Noguera, 21, 1.º A, 39011 Santander (Cantabria)"
+    },
+    "number": "FA-2025-0017",
+    "date": "2025-08-18",
+    "valid_until": null,
+    "due_date": "2025-09-02",
+    "subject": "Reforma de baño",
+    "lines": [
+     {
+      "concept": "Demolición de tabique",
+      "quantity": "8",
+      "unit": "m²",
+      "unit_price": "9.46",
+      "discount": null,
+      "amount": "75.68",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Contenedor y retirada de escombros",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "183.50",
+      "discount": null,
+      "amount": "183.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Alicatado de paredes",
+      "quantity": "24.5",
+      "unit": "m²",
+      "unit_price": "25.50",
+      "discount": null,
+      "amount": "624.75",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Solado de gres porcelánico",
+      "quantity": "5.5",
+      "unit": "m²",
+      "unit_price": "29.50",
+      "discount": null,
+      "amount": "162.25",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cemento cola flexible C2",
+      "quantity": "10",
+      "unit": "saco",
+      "unit_price": "15.76",
+      "discount": null,
+      "amount": "157.60",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cemento gris en saco de 25 kg",
+      "quantity": "10",
+      "unit": "saco",
+      "unit_price": "6.98",
+      "discount": null,
+      "amount": "69.80",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "21",
+      "unit": "h",
+      "unit_price": "29.00",
+      "discount": null,
+      "amount": "609.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Peón de albañil",
+      "quantity": "17",
+      "unit": "h",
+      "unit_price": "21.00",
+      "discount": null,
+      "amount": "357.00",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "2239.58",
+      "amount": "223.96"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "2239.58",
+    "vat_rate": "10",
+    "vat_amount": "223.96",
+    "withholding": null,
+    "guarantee": null,
+    "total": "2463.54",
+    "amount_due": "2463.54"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-033.pdf",
+   "name": "doc-033.pdf",
+   "sha256": "241f8fe2027d7b31bc200048c3a21d49f496babe27ee01a3555f735f9b2739ae",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Construcciones Borrás S.L.",
+     "tax_id": "B39410469",
+     "address": "Paseo Pánfilo Iglesia, 62, 2.º A, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2025-0018",
+    "date": "2025-08-26",
+    "valid_until": null,
+    "due_date": "2025-10-25",
+    "subject": "Certificación n.º 1 de la obra «Obra de albañilería de edificio de viviendas»",
+    "lines": [
+     {
+      "concept": "Demolición de tabique. Demolición de tabique de ladrillo con medios manuales, con carga de escombros sobre contenedor.",
+      "quantity": "29.25",
+      "unit": "m²",
+      "unit_price": "9.71",
+      "discount": null,
+      "amount": "284.02",
+      "vat_rate": null
+     },
+     {
+      "concept": "Tabique de ladrillo hueco doble. Tabique de ladrillo hueco doble de 7 cm recibido con mortero de cemento M-5, aplomado y con sus mochetas.",
+      "quantity": "269.25",
+      "unit": "m²",
+      "unit_price": "23.50",
+      "discount": null,
+      "amount": "6327.38",
+      "vat_rate": null
+     },
+     {
+      "concept": "Enfoscado de mortero. Enfoscado maestreado y fratasado con mortero de cemento M-5 en paramentos verticales.",
+      "quantity": "447.75",
+      "unit": "m²",
+      "unit_price": "13.84",
+      "discount": null,
+      "amount": "6196.86",
+      "vat_rate": null
+     },
+     {
+      "concept": "Trasdosado de placa de yeso laminado. Trasdosado autoportante con placa de yeso laminado de 15 mm, perfilería de 48 mm y aislamiento de lana mineral.",
+      "quantity": "175.5",
+      "unit": "m²",
+      "unit_price": "22.00",
+      "discount": null,
+      "amount": "3861.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Recrecido de mortero autonivelante. Recrecido de mortero autonivelante de 4 cm de espesor medio, con banda perimetral.",
+      "quantity": "102.25",
+      "unit": "m²",
+      "unit_price": "13.29",
+      "discount": null,
+      "amount": "1358.90",
+      "vat_rate": null
+     },
+     {
+      "concept": "Solado de gres porcelánico. Solado de gres porcelánico recibido con cemento cola, rejuntado y limpieza final; pieza aportada por el cliente.",
+      "quantity": "203",
+      "unit": "m²",
+      "unit_price": "27.00",
+      "discount": null,
+      "amount": "5481.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Alicatado de paredes. Alicatado con azulejo cerámico recibido con cemento cola, cortes y rejuntado; pieza aportada por el cliente.",
+      "quantity": "85",
+      "unit": "m²",
+      "unit_price": "25.50",
+      "discount": null,
+      "amount": "2167.50",
+      "vat_rate": null
+     },
+     {
+      "concept": "Impermeabilización de terraza. Impermeabilización con lámina asfáltica de doble capa y protección con mortero.",
+      "quantity": "59.25",
+      "unit": "m²",
+      "unit_price": "32.00",
+      "discount": null,
+      "amount": "1896.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Solera de hormigón. Solera de hormigón HM-20 de 15 cm de espesor con mallazo electrosoldado, vertida y reglada.",
+      "quantity": "61",
+      "unit": "m²",
+      "unit_price": "19.87",
+      "discount": null,
+      "amount": "1212.07",
+      "vat_rate": null
+     },
+     {
+      "concept": "Colocación de bordillo. Bordillo de hormigón prefabricado recibido sobre base de hormigón y rejuntado.",
+      "quantity": "42.75",
+      "unit": "m",
+      "unit_price": "16.94",
+      "discount": null,
+      "amount": "724.19",
+      "vat_rate": null
+     },
+     {
+      "concept": "Oficial de primera albañil. Hora de oficial de primera albañil con herramienta propia.",
+      "quantity": "121",
+      "unit": "h",
+      "unit_price": "26.50",
+      "discount": null,
+      "amount": "3206.50",
+      "vat_rate": null
+     },
+     {
+      "concept": "Peón de albañil. Hora de peón para acarreo de material, limpieza y ayudas.",
+      "quantity": "60.5",
+      "unit": "h",
+      "unit_price": "20.50",
+      "discount": null,
+      "amount": "1240.25",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "33955.67",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "33955.67",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "339.56"
+    },
+    "guarantee": {
+     "rate": "5",
+     "amount": "1697.78"
+    },
+    "total": "33616.11",
+    "amount_due": "31918.33"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-035.pdf",
+   "name": "doc-035.pdf",
+   "sha256": "cb46172f1115597a189d2dc5a7ee414ce5ab45dc127279341673d0bc609c5e11",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Construcciones Borrás S.L.",
+     "tax_id": "B39410469",
+     "address": "Paseo Pánfilo Iglesia, 62, 2.º A, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2025-0019",
+    "date": "2025-08-27",
+    "valid_until": null,
+    "due_date": "2025-10-26",
+    "subject": "Certificación n.º 2 de la obra «Trasdosados y ayudas a instalaciones»",
+    "lines": [
+     {
+      "concept": "Trasdosado de placa de yeso laminado",
+      "quantity": "42.05",
+      "unit": "m²",
+      "unit_price": "23.50",
+      "discount": null,
+      "amount": "988.18",
+      "vat_rate": null
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "11.89",
+      "unit": "h",
+      "unit_price": "26.50",
+      "discount": null,
+      "amount": "315.09",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "1303.27",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "1303.27",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "13.03"
+    },
+    "guarantee": {
+     "rate": "5",
+     "amount": "65.16"
+    },
+    "total": "1290.24",
+    "amount_due": "1225.08"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-039.pdf",
+   "name": "doc-039.pdf",
+   "sha256": "069121bf0fb8120ed3991013704fec48c011b323b538801db717d02b3d67bff9",
+   "document_type": "otro",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": null,
+   "other": {
+    "kind": "hoja_de_pedido",
+    "description": "Hoja de pedido de subcontratación de una constructora."
+   }
+  },
+  {
+   "file": "albanil/doc-040.pdf",
+   "name": "doc-040.pdf",
+   "sha256": "c6353ac03816c3f22f279ec6defd2cc8a7acdb551b30ddb0468b434435af1aca",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Clínica Dental Arévalo S.L.",
+     "tax_id": "B39944962",
+     "address": "Pasadizo de Marcio Valdés, 46, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2025-0020",
+    "date": "2025-09-19",
+    "valid_until": null,
+    "due_date": "2025-11-18",
+    "subject": "Reforma del local",
+    "lines": [
+     {
+      "concept": "Demolición de tabique",
+      "quantity": "22",
+      "unit": "m²",
+      "unit_price": "9.21",
+      "discount": null,
+      "amount": "202.62",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Contenedor y retirada de escombros",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "186.50",
+      "discount": null,
+      "amount": "373.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Tabique de ladrillo hueco doble",
+      "quantity": "37.5",
+      "unit": "m²",
+      "unit_price": "22.00",
+      "discount": null,
+      "amount": "825.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Trasdosado de placa de yeso laminado",
+      "quantity": "26.5",
+      "unit": "m²",
+      "unit_price": "24.00",
+      "discount": null,
+      "amount": "636.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Solado de gres porcelánico",
+      "quantity": "68",
+      "unit": "m²",
+      "unit_price": "28.50",
+      "discount": null,
+      "amount": "1938.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "27",
+      "unit": "h",
+      "unit_price": "29.00",
+      "discount": null,
+      "amount": "783.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Trabajos adicionales no presupuestados: oficial de primera albañil",
+      "quantity": "1",
+      "unit": "h",
+      "unit_price": "29.00",
+      "discount": null,
+      "amount": "29.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "4786.62",
+      "amount": "1005.19"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "4786.62",
+    "vat_rate": "21",
+    "vat_amount": "1005.19",
+    "withholding": {
+     "rate": "1",
+     "amount": "47.87"
+    },
+    "guarantee": null,
+    "total": "5743.94",
+    "amount_due": "5743.94"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-041.pdf",
+   "name": "doc-041.pdf",
+   "sha256": "aa340dca0a0744a56ee7315daf22ded53f7df7d63f4edfb8e52d002ea0ee6f17",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [
+    "cuota_iva_no_cuadra"
+   ],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Albina Carmona Macias",
+     "tax_id": "48580448D",
+     "address": "Plaza de Emma Montaña, 105, 4.º izda., 39600 Camargo (Cantabria)"
+    },
+    "number": "FA-2025-0021",
+    "date": "2025-09-22",
+    "valid_until": null,
+    "due_date": "2025-10-07",
+    "subject": "Reparación de humedades y enfoscado",
+    "lines": [
+     {
+      "concept": "Enfoscado de mortero",
+      "quantity": "29.5",
+      "unit": "m²",
+      "unit_price": "13.57",
+      "discount": null,
+      "amount": "400.32",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cemento gris en saco de 25 kg",
+      "quantity": "8",
+      "unit": "saco",
+      "unit_price": "6.44",
+      "discount": null,
+      "amount": "51.52",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Arena de río lavada",
+      "quantity": "0.5",
+      "unit": "m³",
+      "unit_price": "37.33",
+      "discount": null,
+      "amount": "18.67",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "7",
+      "unit": "h",
+      "unit_price": "27.50",
+      "discount": null,
+      "amount": "192.50",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "663.01",
+      "amount": "139.23"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "663.01",
+    "vat_rate": "10",
+    "vat_amount": "139.23",
+    "withholding": null,
+    "guarantee": null,
+    "total": "802.24",
+    "amount_due": "802.24"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-042.pdf",
+   "name": "doc-042.pdf",
+   "sha256": "a2173aed554f63afb22675007a8def7da9296a2ecf86018cce79d189e47f2734",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Construcciones Borrás S.L.",
+     "tax_id": "B39410469",
+     "address": "Paseo Pánfilo Iglesia, 62, 2.º A, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2025-0022",
+    "date": "2025-09-23",
+    "valid_until": null,
+    "due_date": "2025-11-22",
+    "subject": "Certificación n.º 2 de la obra «Obra de albañilería de edificio de viviendas»",
+    "lines": [
+     {
+      "concept": "Demolición de tabique. Demolición de tabique de ladrillo con medios manuales, con carga de escombros sobre contenedor.",
+      "quantity": "29.25",
+      "unit": "m²",
+      "unit_price": "9.71",
+      "discount": null,
+      "amount": "284.02",
+      "vat_rate": null
+     },
+     {
+      "concept": "Tabique de ladrillo hueco doble. Tabique de ladrillo hueco doble de 7 cm recibido con mortero de cemento M-5, aplomado y con sus mochetas.",
+      "quantity": "269.25",
+      "unit": "m²",
+      "unit_price": "23.50",
+      "discount": null,
+      "amount": "6327.38",
+      "vat_rate": null
+     },
+     {
+      "concept": "Enfoscado de mortero. Enfoscado maestreado y fratasado con mortero de cemento M-5 en paramentos verticales.",
+      "quantity": "447.75",
+      "unit": "m²",
+      "unit_price": "13.84",
+      "discount": null,
+      "amount": "6196.86",
+      "vat_rate": null
+     },
+     {
+      "concept": "Trasdosado de placa de yeso laminado. Trasdosado autoportante con placa de yeso laminado de 15 mm, perfilería de 48 mm y aislamiento de lana mineral.",
+      "quantity": "175.5",
+      "unit": "m²",
+      "unit_price": "22.00",
+      "discount": null,
+      "amount": "3861.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Recrecido de mortero autonivelante. Recrecido de mortero autonivelante de 4 cm de espesor medio, con banda perimetral.",
+      "quantity": "102.25",
+      "unit": "m²",
+      "unit_price": "13.29",
+      "discount": null,
+      "amount": "1358.90",
+      "vat_rate": null
+     },
+     {
+      "concept": "Solado de gres porcelánico. Solado de gres porcelánico recibido con cemento cola, rejuntado y limpieza final; pieza aportada por el cliente.",
+      "quantity": "203",
+      "unit": "m²",
+      "unit_price": "27.00",
+      "discount": null,
+      "amount": "5481.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Alicatado de paredes. Alicatado con azulejo cerámico recibido con cemento cola, cortes y rejuntado; pieza aportada por el cliente.",
+      "quantity": "85",
+      "unit": "m²",
+      "unit_price": "25.50",
+      "discount": null,
+      "amount": "2167.50",
+      "vat_rate": null
+     },
+     {
+      "concept": "Impermeabilización de terraza. Impermeabilización con lámina asfáltica de doble capa y protección con mortero.",
+      "quantity": "59.25",
+      "unit": "m²",
+      "unit_price": "32.00",
+      "discount": null,
+      "amount": "1896.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Solera de hormigón. Solera de hormigón HM-20 de 15 cm de espesor con mallazo electrosoldado, vertida y reglada.",
+      "quantity": "61",
+      "unit": "m²",
+      "unit_price": "19.87",
+      "discount": null,
+      "amount": "1212.07",
+      "vat_rate": null
+     },
+     {
+      "concept": "Colocación de bordillo. Bordillo de hormigón prefabricado recibido sobre base de hormigón y rejuntado.",
+      "quantity": "42.75",
+      "unit": "m",
+      "unit_price": "16.94",
+      "discount": null,
+      "amount": "724.19",
+      "vat_rate": null
+     },
+     {
+      "concept": "Ayudas de albañilería a instalaciones. Apertura y tapado de rozas, recibido de cajas y pasos de instalaciones de fontanería y electricidad.",
+      "quantity": "1",
+      "unit": "pa",
+      "unit_price": "472.00",
+      "discount": null,
+      "amount": "472.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Andamio tubular. Montaje, alquiler semanal y desmontaje de andamio tubular homologado.",
+      "quantity": "9",
+      "unit": "semana",
+      "unit_price": "198.50",
+      "discount": null,
+      "amount": "1786.50",
+      "vat_rate": null
+     },
+     {
+      "concept": "Contenedor y retirada de escombros. Contenedor de 5 m³, transporte y canon de vertedero autorizado.",
+      "quantity": "4",
+      "unit": "ud",
+      "unit_price": "191.50",
+      "discount": null,
+      "amount": "766.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Oficial de primera albañil. Hora de oficial de primera albañil con herramienta propia.",
+      "quantity": "121",
+      "unit": "h",
+      "unit_price": "26.50",
+      "discount": null,
+      "amount": "3206.50",
+      "vat_rate": null
+     },
+     {
+      "concept": "Peón de albañil. Hora de peón para acarreo de material, limpieza y ayudas.",
+      "quantity": "60.5",
+      "unit": "h",
+      "unit_price": "20.50",
+      "discount": null,
+      "amount": "1240.25",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "36980.17",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "36980.17",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "369.80"
+    },
+    "guarantee": {
+     "rate": "5",
+     "amount": "1849.01"
+    },
+    "total": "36610.37",
+    "amount_due": "34761.36"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-043.pdf",
+   "name": "doc-043.pdf",
+   "sha256": "7b49291cc4f8a7d3f67465286ecc0936b9426ea4f8d8adbd4cbcd266e29e6d1a",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Construcciones Borrás S.L.",
+     "tax_id": "B39410469",
+     "address": "Paseo Pánfilo Iglesia, 62, 2.º A, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2025-0023",
+    "date": "2025-09-23",
+    "valid_until": null,
+    "due_date": "2025-11-22",
+    "subject": "Certificación n.º 1 de la obra «Obra de albañilería de edificio de viviendas»",
+    "lines": [
+     {
+      "concept": "Demolición de tabique. Demolición de tabique de ladrillo con medios manuales, con carga de escombros sobre contenedor.",
+      "quantity": "8.42",
+      "unit": "m²",
+      "unit_price": "9.49",
+      "discount": null,
+      "amount": "79.91",
+      "vat_rate": null
+     },
+     {
+      "concept": "Tabique de ladrillo hueco doble. Tabique de ladrillo hueco doble de 7 cm recibido con mortero de cemento M-5, aplomado y con sus mochetas.",
+      "quantity": "195.36",
+      "unit": "m²",
+      "unit_price": "24.00",
+      "discount": null,
+      "amount": "4688.64",
+      "vat_rate": null
+     },
+     {
+      "concept": "Enfoscado de mortero. Enfoscado maestreado y fratasado con mortero de cemento M-5 en paramentos verticales.",
+      "quantity": "234.96",
+      "unit": "m²",
+      "unit_price": "13.80",
+      "discount": null,
+      "amount": "3242.45",
+      "vat_rate": null
+     },
+     {
+      "concept": "Trasdosado de placa de yeso laminado. Trasdosado autoportante con placa de yeso laminado de 15 mm, perfilería de 48 mm y aislamiento de lana mineral.",
+      "quantity": "67.82",
+      "unit": "m²",
+      "unit_price": "23.50",
+      "discount": null,
+      "amount": "1593.77",
+      "vat_rate": null
+     },
+     {
+      "concept": "Recrecido de mortero autonivelante. Recrecido de mortero autonivelante de 4 cm de espesor medio, con banda perimetral.",
+      "quantity": "89.6",
+      "unit": "m²",
+      "unit_price": "12.78",
+      "discount": null,
+      "amount": "1145.09",
+      "vat_rate": null
+     },
+     {
+      "concept": "Solado de gres porcelánico. Solado de gres porcelánico recibido con cemento cola, rejuntado y limpieza final; pieza aportada por el cliente.",
+      "quantity": "67.98",
+      "unit": "m²",
+      "unit_price": "30.00",
+      "discount": null,
+      "amount": "2039.40",
+      "vat_rate": null
+     },
+     {
+      "concept": "Alicatado de paredes. Alicatado con azulejo cerámico recibido con cemento cola, cortes y rejuntado; pieza aportada por el cliente.",
+      "quantity": "52.14",
+      "unit": "m²",
+      "unit_price": "27.00",
+      "discount": null,
+      "amount": "1407.78",
+      "vat_rate": null
+     },
+     {
+      "concept": "Impermeabilización de terraza. Impermeabilización con lámina asfáltica de doble capa y protección con mortero.",
+      "quantity": "31.52",
+      "unit": "m²",
+      "unit_price": "29.00",
+      "discount": null,
+      "amount": "914.08",
+      "vat_rate": null
+     },
+     {
+      "concept": "Solera de hormigón. Solera de hormigón HM-20 de 15 cm de espesor con mallazo electrosoldado, vertida y reglada.",
+      "quantity": "61.88",
+      "unit": "m²",
+      "unit_price": "18.12",
+      "discount": null,
+      "amount": "1121.27",
+      "vat_rate": null
+     },
+     {
+      "concept": "Colocación de bordillo. Bordillo de hormigón prefabricado recibido sobre base de hormigón y rejuntado.",
+      "quantity": "33.5",
+      "unit": "m",
+      "unit_price": "15.52",
+      "discount": null,
+      "amount": "519.92",
+      "vat_rate": null
+     },
+     {
+      "concept": "Oficial de primera albañil. Hora de oficial de primera albañil con herramienta propia.",
+      "quantity": "61.71",
+      "unit": "h",
+      "unit_price": "27.50",
+      "discount": null,
+      "amount": "1697.03",
+      "vat_rate": null
+     },
+     {
+      "concept": "Peón de albañil. Hora de peón para acarreo de material, limpieza y ayudas.",
+      "quantity": "51.15",
+      "unit": "h",
+      "unit_price": "20.50",
+      "discount": null,
+      "amount": "1048.58",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "19497.92",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "19497.92",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "194.98"
+    },
+    "guarantee": null,
+    "total": "19302.94",
+    "amount_due": "19302.94"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-044.pdf",
+   "name": "doc-044.pdf",
+   "sha256": "cd666bb3e37ed218b36c11b9443c0aab8ecc42581e6565021cfbfd9a25c15051",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Construcciones Borrás S.L.",
+     "tax_id": "B39410469",
+     "address": "Paseo Pánfilo Iglesia, 62, 2.º A, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2025-0024",
+    "date": "2025-09-25",
+    "valid_until": null,
+    "due_date": "2025-11-24",
+    "subject": "Certificación n.º 3 de la obra «Trasdosados y ayudas a instalaciones»",
+    "lines": [
+     {
+      "concept": "Trasdosado de placa de yeso laminado",
+      "quantity": "50.75",
+      "unit": "m²",
+      "unit_price": "23.50",
+      "discount": null,
+      "amount": "1192.63",
+      "vat_rate": null
+     },
+     {
+      "concept": "Ayudas de albañilería a instalaciones",
+      "quantity": "1",
+      "unit": "pa",
+      "unit_price": "518.00",
+      "discount": null,
+      "amount": "518.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "14.35",
+      "unit": "h",
+      "unit_price": "26.50",
+      "discount": null,
+      "amount": "380.28",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "2090.91",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "2090.91",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "20.91"
+    },
+    "guarantee": {
+     "rate": "5",
+     "amount": "104.55"
+    },
+    "total": "2070.00",
+    "amount_due": "1965.45"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-046.pdf",
+   "name": "doc-046.pdf",
+   "sha256": "c97ea0c660d995d7a2d3f266057e1eed5137645f4eb2cac688bc1a66b2c24d53",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Prudencia Franch Águila",
+     "tax_id": "61440367F",
+     "address": "Acceso de Plácido Valbuena, 51, 3.º D, 39750 Colindres (Cantabria)"
+    },
+    "number": "FA-2025-0025",
+    "date": "2025-10-06",
+    "valid_until": null,
+    "due_date": "2025-10-21",
+    "subject": "Reforma integral de vivienda",
+    "lines": [
+     {
+      "concept": "Demolición de tabique. Demolición de tabique de ladrillo con medios manuales, con carga de escombros sobre contenedor.",
+      "quantity": "33.5",
+      "unit": "m²",
+      "unit_price": "9.90",
+      "discount": null,
+      "amount": "331.65",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Contenedor y retirada de escombros. Contenedor de 5 m³, transporte y canon de vertedero autorizado.",
+      "quantity": "3",
+      "unit": "ud",
+      "unit_price": "179.00",
+      "discount": null,
+      "amount": "537.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Tabique de ladrillo hueco doble. Tabique de ladrillo hueco doble de 7 cm recibido con mortero de cemento M-5, aplomado y con sus mochetas.",
+      "quantity": "59",
+      "unit": "m²",
+      "unit_price": "23.00",
+      "discount": null,
+      "amount": "1357.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Trasdosado de placa de yeso laminado. Trasdosado autoportante con placa de yeso laminado de 15 mm, perfilería de 48 mm y aislamiento de lana mineral.",
+      "quantity": "28",
+      "unit": "m²",
+      "unit_price": "21.00",
+      "discount": null,
+      "amount": "588.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Enfoscado de mortero. Enfoscado maestreado y fratasado con mortero de cemento M-5 en paramentos verticales.",
+      "quantity": "59.5",
+      "unit": "m²",
+      "unit_price": "13.99",
+      "discount": null,
+      "amount": "832.41",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Recrecido de mortero autonivelante. Recrecido de mortero autonivelante de 4 cm de espesor medio, con banda perimetral.",
+      "quantity": "63",
+      "unit": "m²",
+      "unit_price": "12.92",
+      "discount": null,
+      "amount": "813.96",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Solado de gres porcelánico. Solado de gres porcelánico recibido con cemento cola, rejuntado y limpieza final; pieza aportada por el cliente.",
+      "quantity": "52.5",
+      "unit": "m²",
+      "unit_price": "28.00",
+      "discount": null,
+      "amount": "1470.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Alicatado de paredes. Alicatado con azulejo cerámico recibido con cemento cola, cortes y rejuntado; pieza aportada por el cliente.",
+      "quantity": "58",
+      "unit": "m²",
+      "unit_price": "23.50",
+      "discount": null,
+      "amount": "1363.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Ayudas de albañilería a instalaciones. Apertura y tapado de rozas, recibido de cajas y pasos de instalaciones de fontanería y electricidad.",
+      "quantity": "1",
+      "unit": "pa",
+      "unit_price": "458.50",
+      "discount": null,
+      "amount": "458.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cemento cola flexible C2. Saco de 25 kg de cemento cola flexible C2 TE S1.",
+      "quantity": "30",
+      "unit": "saco",
+      "unit_price": "16.06",
+      "discount": null,
+      "amount": "481.80",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cemento gris en saco de 25 kg. Saco de cemento gris CEM II de 25 kg.",
+      "quantity": "31",
+      "unit": "saco",
+      "unit_price": "6.00",
+      "discount": null,
+      "amount": "186.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Arena de río lavada. Arena de río lavada a granel.",
+      "quantity": "1.5",
+      "unit": "m³",
+      "unit_price": "34.14",
+      "discount": null,
+      "amount": "51.21",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Ladrillo hueco doble. Ladrillo cerámico hueco doble de 24 x 11,5 x 7 cm.",
+      "quantity": "670",
+      "unit": "ud",
+      "unit_price": "0.43",
+      "discount": null,
+      "amount": "288.10",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Oficial de primera albañil. Hora de oficial de primera albañil con herramienta propia.",
+      "quantity": "81",
+      "unit": "h",
+      "unit_price": "29.50",
+      "discount": null,
+      "amount": "2389.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Peón de albañil. Hora de peón para acarreo de material, limpieza y ayudas.",
+      "quantity": "91",
+      "unit": "h",
+      "unit_price": "21.50",
+      "discount": null,
+      "amount": "1956.50",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "13104.63",
+      "amount": "1310.46"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "13104.63",
+    "vat_rate": "10",
+    "vat_amount": "1310.46",
+    "withholding": null,
+    "guarantee": null,
+    "total": "14415.09",
+    "amount_due": "14415.09"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-047.pdf",
+   "name": "doc-047.pdf",
+   "sha256": "93d2c2001a1955b1fbb2ceccf0142f697322e38e216c18b9fc35c2f1d9ca64a0",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Construcciones y Reformas Borrás S.L.",
+     "tax_id": "B39747399",
+     "address": "Paseo de Dolores Aller, 10, 2.º A, 39750 Colindres (Cantabria)"
+    },
+    "number": "FA-2025-0026",
+    "date": "2025-10-13",
+    "valid_until": null,
+    "due_date": "2025-12-12",
+    "subject": "Tabiquería y enfoscados",
+    "lines": [
+     {
+      "concept": "Tabique de ladrillo hueco doble",
+      "quantity": "269.5",
+      "unit": "m²",
+      "unit_price": "22.00",
+      "discount": null,
+      "amount": "5929.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Enfoscado de mortero",
+      "quantity": "654",
+      "unit": "m²",
+      "unit_price": "13.36",
+      "discount": null,
+      "amount": "8737.44",
+      "vat_rate": null
+     },
+     {
+      "concept": "Ayudas de albañilería a instalaciones",
+      "quantity": "1",
+      "unit": "pa",
+      "unit_price": "448.50",
+      "discount": null,
+      "amount": "448.50",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "15114.94",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "15114.94",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "151.15"
+    },
+    "guarantee": null,
+    "total": "14963.79",
+    "amount_due": "14963.79"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-048.pdf",
+   "name": "doc-048.pdf",
+   "sha256": "57261206416e29d73d1d6cf485c8c981e28f671f75ca7c8bf62ad842c409ee77",
+   "document_type": "factura",
+   "scanned": true,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Obras y Proyectos Ramón S.L.",
+     "tax_id": "B39822846",
+     "address": "Cuesta Jenny Aparicio, 90, 3.º D, 39400 Los Corrales de Buelna (Cantabria)"
+    },
+    "number": "FA-2025-0027",
+    "date": "2025-10-20",
+    "valid_until": null,
+    "due_date": "2025-12-19",
+    "subject": "Tabiquería y enfoscados",
+    "lines": [
+     {
+      "concept": "Tabique de ladrillo hueco doble",
+      "quantity": "255.5",
+      "unit": "m²",
+      "unit_price": "25.50",
+      "discount": null,
+      "amount": "6515.25",
+      "vat_rate": null
+     },
+     {
+      "concept": "Enfoscado de mortero",
+      "quantity": "618.5",
+      "unit": "m²",
+      "unit_price": "15.08",
+      "discount": null,
+      "amount": "9326.98",
+      "vat_rate": null
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "79",
+      "unit": "h",
+      "unit_price": "28.00",
+      "discount": null,
+      "amount": "2212.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Ayudas de albañilería a instalaciones",
+      "quantity": "1",
+      "unit": "pa",
+      "unit_price": "445.50",
+      "discount": null,
+      "amount": "445.50",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "18499.73",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "18499.73",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "185.00"
+    },
+    "guarantee": null,
+    "total": "18314.73",
+    "amount_due": "18314.73"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-049.pdf",
+   "name": "doc-049.pdf",
+   "sha256": "1bdb23dec64d09369c6b6431d0659af3a24d8a7405db04143eb65c0ba2a9c748",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Construcciones Borrás S.L.",
+     "tax_id": "B39410469",
+     "address": "Paseo Pánfilo Iglesia, 62, 2.º A, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2025-0028",
+    "date": "2025-10-21",
+    "valid_until": null,
+    "due_date": "2025-12-20",
+    "subject": "Certificación n.º 2 de la obra «Obra de albañilería de edificio de viviendas»",
+    "lines": [
+     {
+      "concept": "Demolición de tabique. Demolición de tabique de ladrillo con medios manuales, con carga de escombros sobre contenedor.",
+      "quantity": "9.95",
+      "unit": "m²",
+      "unit_price": "9.49",
+      "discount": null,
+      "amount": "94.43",
+      "vat_rate": null
+     },
+     {
+      "concept": "Tabique de ladrillo hueco doble. Tabique de ladrillo hueco doble de 7 cm recibido con mortero de cemento M-5, aplomado y con sus mochetas.",
+      "quantity": "230.88",
+      "unit": "m²",
+      "unit_price": "24.00",
+      "discount": null,
+      "amount": "5541.12",
+      "vat_rate": null
+     },
+     {
+      "concept": "Enfoscado de mortero. Enfoscado maestreado y fratasado con mortero de cemento M-5 en paramentos verticales.",
+      "quantity": "277.68",
+      "unit": "m²",
+      "unit_price": "13.80",
+      "discount": null,
+      "amount": "3831.98",
+      "vat_rate": null
+     },
+     {
+      "concept": "Trasdosado de placa de yeso laminado. Trasdosado autoportante con placa de yeso laminado de 15 mm, perfilería de 48 mm y aislamiento de lana mineral.",
+      "quantity": "80.15",
+      "unit": "m²",
+      "unit_price": "23.50",
+      "discount": null,
+      "amount": "1883.53",
+      "vat_rate": null
+     },
+     {
+      "concept": "Recrecido de mortero autonivelante. Recrecido de mortero autonivelante de 4 cm de espesor medio, con banda perimetral.",
+      "quantity": "105.89",
+      "unit": "m²",
+      "unit_price": "12.78",
+      "discount": null,
+      "amount": "1353.27",
+      "vat_rate": null
+     },
+     {
+      "concept": "Solado de gres porcelánico. Solado de gres porcelánico recibido con cemento cola, rejuntado y limpieza final; pieza aportada por el cliente.",
+      "quantity": "80.34",
+      "unit": "m²",
+      "unit_price": "30.00",
+      "discount": null,
+      "amount": "2410.20",
+      "vat_rate": null
+     },
+     {
+      "concept": "Alicatado de paredes. Alicatado con azulejo cerámico recibido con cemento cola, cortes y rejuntado; pieza aportada por el cliente.",
+      "quantity": "61.62",
+      "unit": "m²",
+      "unit_price": "27.00",
+      "discount": null,
+      "amount": "1663.74",
+      "vat_rate": null
+     },
+     {
+      "concept": "Impermeabilización de terraza. Impermeabilización con lámina asfáltica de doble capa y protección con mortero.",
+      "quantity": "37.25",
+      "unit": "m²",
+      "unit_price": "29.00",
+      "discount": null,
+      "amount": "1080.25",
+      "vat_rate": null
+     },
+     {
+      "concept": "Solera de hormigón. Solera de hormigón HM-20 de 15 cm de espesor con mallazo electrosoldado, vertida y reglada.",
+      "quantity": "73.13",
+      "unit": "m²",
+      "unit_price": "18.12",
+      "discount": null,
+      "amount": "1325.12",
+      "vat_rate": null
+     },
+     {
+      "concept": "Colocación de bordillo. Bordillo de hormigón prefabricado recibido sobre base de hormigón y rejuntado.",
+      "quantity": "39.59",
+      "unit": "m",
+      "unit_price": "15.52",
+      "discount": null,
+      "amount": "614.44",
+      "vat_rate": null
+     },
+     {
+      "concept": "Oficial de primera albañil. Hora de oficial de primera albañil con herramienta propia.",
+      "quantity": "72.93",
+      "unit": "h",
+      "unit_price": "27.50",
+      "discount": null,
+      "amount": "2005.58",
+      "vat_rate": null
+     },
+     {
+      "concept": "Peón de albañil. Hora de peón para acarreo de material, limpieza y ayudas.",
+      "quantity": "60.45",
+      "unit": "h",
+      "unit_price": "20.50",
+      "discount": null,
+      "amount": "1239.23",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "23042.89",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "23042.89",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "230.43"
+    },
+    "guarantee": null,
+    "total": "22812.46",
+    "amount_due": "22812.46"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-050.pdf",
+   "name": "doc-050.pdf",
+   "sha256": "21b4676ea0d7563d65721ca60c76bdda23615d5c5dff9d02b9b301746f48672a",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Edificaciones Cuadrado S.L.",
+     "tax_id": "B39145198",
+     "address": "Urbanización de Arsenio Boix, 82, 2.º A, 39011 Santander (Cantabria)"
+    },
+    "number": "FA-2025-0029",
+    "date": "2025-10-27",
+    "valid_until": null,
+    "due_date": "2025-12-26",
+    "subject": "Certificación n.º 1 de la obra «Urbanización exterior»",
+    "lines": [
+     {
+      "concept": "Solera de hormigón",
+      "quantity": "34.65",
+      "unit": "m²",
+      "unit_price": "20.36",
+      "discount": null,
+      "amount": "705.47",
+      "vat_rate": null
+     },
+     {
+      "concept": "Colocación de bordillo",
+      "quantity": "73.58",
+      "unit": "m",
+      "unit_price": "17.05",
+      "discount": null,
+      "amount": "1254.54",
+      "vat_rate": null
+     },
+     {
+      "concept": "Peón de albañil",
+      "quantity": "25.2",
+      "unit": "h",
+      "unit_price": "21.50",
+      "discount": null,
+      "amount": "541.80",
+      "vat_rate": null
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "12.6",
+      "unit": "h",
+      "unit_price": "25.50",
+      "discount": null,
+      "amount": "321.30",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "2823.11",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "2823.11",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "28.23"
+    },
+    "guarantee": null,
+    "total": "2794.88",
+    "amount_due": "2794.88"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-052.pdf",
+   "name": "doc-052.pdf",
+   "sha256": "f3489125b37f59bb1afaa7577e91fee2fc7fb7d7bb39f9b1f332d0ec6bf893de",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Construcciones Borrás S.L.",
+     "tax_id": "B39410469",
+     "address": "Paseo Pánfilo Iglesia, 62, 2.º A, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2025-0030",
+    "date": "2025-11-24",
+    "valid_until": null,
+    "due_date": "2026-01-23",
+    "subject": "Certificación n.º 3 de la obra «Obra de albañilería de edificio de viviendas»",
+    "lines": [
+     {
+      "concept": "Demolición de tabique. Demolición de tabique de ladrillo con medios manuales, con carga de escombros sobre contenedor.",
+      "quantity": "7.13",
+      "unit": "m²",
+      "unit_price": "9.49",
+      "discount": null,
+      "amount": "67.66",
+      "vat_rate": null
+     },
+     {
+      "concept": "Tabique de ladrillo hueco doble. Tabique de ladrillo hueco doble de 7 cm recibido con mortero de cemento M-5, aplomado y con sus mochetas.",
+      "quantity": "165.76",
+      "unit": "m²",
+      "unit_price": "24.00",
+      "discount": null,
+      "amount": "3978.24",
+      "vat_rate": null
+     },
+     {
+      "concept": "Enfoscado de mortero. Enfoscado maestreado y fratasado con mortero de cemento M-5 en paramentos verticales.",
+      "quantity": "199.36",
+      "unit": "m²",
+      "unit_price": "13.80",
+      "discount": null,
+      "amount": "2751.17",
+      "vat_rate": null
+     },
+     {
+      "concept": "Trasdosado de placa de yeso laminado. Trasdosado autoportante con placa de yeso laminado de 15 mm, perfilería de 48 mm y aislamiento de lana mineral.",
+      "quantity": "57.53",
+      "unit": "m²",
+      "unit_price": "23.50",
+      "discount": null,
+      "amount": "1351.96",
+      "vat_rate": null
+     },
+     {
+      "concept": "Recrecido de mortero autonivelante. Recrecido de mortero autonivelante de 4 cm de espesor medio, con banda perimetral.",
+      "quantity": "76.01",
+      "unit": "m²",
+      "unit_price": "12.78",
+      "discount": null,
+      "amount": "971.41",
+      "vat_rate": null
+     },
+     {
+      "concept": "Solado de gres porcelánico. Solado de gres porcelánico recibido con cemento cola, rejuntado y limpieza final; pieza aportada por el cliente.",
+      "quantity": "57.68",
+      "unit": "m²",
+      "unit_price": "30.00",
+      "discount": null,
+      "amount": "1730.40",
+      "vat_rate": null
+     },
+     {
+      "concept": "Alicatado de paredes. Alicatado con azulejo cerámico recibido con cemento cola, cortes y rejuntado; pieza aportada por el cliente.",
+      "quantity": "44.24",
+      "unit": "m²",
+      "unit_price": "27.00",
+      "discount": null,
+      "amount": "1194.48",
+      "vat_rate": null
+     },
+     {
+      "concept": "Impermeabilización de terraza. Impermeabilización con lámina asfáltica de doble capa y protección con mortero.",
+      "quantity": "26.73",
+      "unit": "m²",
+      "unit_price": "29.00",
+      "discount": null,
+      "amount": "775.17",
+      "vat_rate": null
+     },
+     {
+      "concept": "Solera de hormigón. Solera de hormigón HM-20 de 15 cm de espesor con mallazo electrosoldado, vertida y reglada.",
+      "quantity": "52.49",
+      "unit": "m²",
+      "unit_price": "18.12",
+      "discount": null,
+      "amount": "951.12",
+      "vat_rate": null
+     },
+     {
+      "concept": "Colocación de bordillo. Bordillo de hormigón prefabricado recibido sobre base de hormigón y rejuntado.",
+      "quantity": "28.41",
+      "unit": "m",
+      "unit_price": "15.52",
+      "discount": null,
+      "amount": "440.92",
+      "vat_rate": null
+     },
+     {
+      "concept": "Ayudas de albañilería a instalaciones. Apertura y tapado de rozas, recibido de cajas y pasos de instalaciones de fontanería y electricidad.",
+      "quantity": "1",
+      "unit": "pa",
+      "unit_price": "486.00",
+      "discount": null,
+      "amount": "486.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Andamio tubular. Montaje, alquiler semanal y desmontaje de andamio tubular homologado.",
+      "quantity": "8",
+      "unit": "semana",
+      "unit_price": "196.50",
+      "discount": null,
+      "amount": "1572.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Contenedor y retirada de escombros. Contenedor de 5 m³, transporte y canon de vertedero autorizado.",
+      "quantity": "8",
+      "unit": "ud",
+      "unit_price": "186.50",
+      "discount": null,
+      "amount": "1492.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Oficial de primera albañil. Hora de oficial de primera albañil con herramienta propia.",
+      "quantity": "52.36",
+      "unit": "h",
+      "unit_price": "27.50",
+      "discount": null,
+      "amount": "1439.90",
+      "vat_rate": null
+     },
+     {
+      "concept": "Peón de albañil. Hora de peón para acarreo de material, limpieza y ayudas.",
+      "quantity": "43.4",
+      "unit": "h",
+      "unit_price": "20.50",
+      "discount": null,
+      "amount": "889.70",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "20092.13",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "20092.13",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "200.92"
+    },
+    "guarantee": null,
+    "total": "19891.21",
+    "amount_due": "19891.21"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-054.pdf",
+   "name": "doc-054.pdf",
+   "sha256": "a7d677cc633935f40625c409e4277f18349b286462bf108fb8a96ab3779001ff",
+   "document_type": "factura",
+   "scanned": true,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Comunidad de Propietarios Paseo Paloma Miguel 18",
+     "tax_id": "H39295670",
+     "address": "Paseo Paloma Miguel, 18, 39001 Santander (Cantabria)"
+    },
+    "number": "FA-2025-0032",
+    "date": "2025-11-28",
+    "valid_until": null,
+    "due_date": "2025-12-13",
+    "subject": "Reparación de fachada",
+    "lines": [
+     {
+      "concept": "Andamio tubular",
+      "quantity": "2",
+      "unit": "semana",
+      "unit_price": "205.50",
+      "discount": null,
+      "amount": "411.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Enfoscado de mortero",
+      "quantity": "64",
+      "unit": "m²",
+      "unit_price": "12.93",
+      "discount": null,
+      "amount": "827.52",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "24",
+      "unit": "h",
+      "unit_price": "25.50",
+      "discount": null,
+      "amount": "612.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Peón de albañil",
+      "quantity": "47",
+      "unit": "h",
+      "unit_price": "22.00",
+      "discount": null,
+      "amount": "1034.00",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "2884.52",
+      "amount": "288.45"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "2884.52",
+    "vat_rate": "10",
+    "vat_amount": "288.45",
+    "withholding": null,
+    "guarantee": null,
+    "total": "3172.97",
+    "amount_due": "3172.97"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-055.pdf",
+   "name": "doc-055.pdf",
+   "sha256": "f896ac2b8ad953cd9077c1dfe34f59260edba138005bc570fdb94282e4f18e46",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [
+    "cuota_iva_no_cuadra"
+   ],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Clínica Dental Arévalo S.L.",
+     "tax_id": "B39944962",
+     "address": "Pasadizo de Marcio Valdés, 46, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2025-0033",
+    "date": "2025-12-04",
+    "valid_until": null,
+    "due_date": "2026-02-02",
+    "subject": "Reforma del local",
+    "lines": [
+     {
+      "concept": "Demolición de tabique",
+      "quantity": "26.5",
+      "unit": "m²",
+      "unit_price": "9.83",
+      "discount": null,
+      "amount": "260.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Contenedor y retirada de escombros",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "185.00",
+      "discount": null,
+      "amount": "370.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Tabique de ladrillo hueco doble",
+      "quantity": "15",
+      "unit": "m²",
+      "unit_price": "25.50",
+      "discount": null,
+      "amount": "382.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Trasdosado de placa de yeso laminado",
+      "quantity": "31.5",
+      "unit": "m²",
+      "unit_price": "22.50",
+      "discount": null,
+      "amount": "708.75",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Solado de gres porcelánico",
+      "quantity": "40",
+      "unit": "m²",
+      "unit_price": "27.50",
+      "discount": null,
+      "amount": "1100.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "48",
+      "unit": "h",
+      "unit_price": "27.50",
+      "discount": null,
+      "amount": "1320.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "4141.75",
+      "amount": "869.76"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "4141.75",
+    "vat_rate": "21",
+    "vat_amount": "869.76",
+    "withholding": {
+     "rate": "1",
+     "amount": "41.42"
+    },
+    "guarantee": null,
+    "total": "4970.09",
+    "amount_due": "4970.09"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-057.pdf",
+   "name": "doc-057.pdf",
+   "sha256": "2974c8c42356c005fc0873b13cd520cc4a502e91d781522afa28a24525b5f60a",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Construcciones Borrás S.L.",
+     "tax_id": "B39410469",
+     "address": "Paseo Pánfilo Iglesia, 62, 2.º A, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2025-0034",
+    "date": "2025-12-15",
+    "valid_until": null,
+    "due_date": "2026-02-13",
+    "subject": "Certificación n.º 1 de la obra «Solados y alicatados»",
+    "lines": [
+     {
+      "concept": "Solado de gres porcelánico",
+      "quantity": "117.82",
+      "unit": "m²",
+      "unit_price": "28.50",
+      "discount": null,
+      "amount": "3357.87",
+      "vat_rate": null
+     },
+     {
+      "concept": "Alicatado de paredes",
+      "quantity": "53.97",
+      "unit": "m²",
+      "unit_price": "27.00",
+      "discount": null,
+      "amount": "1457.19",
+      "vat_rate": null
+     },
+     {
+      "concept": "Recrecido de mortero autonivelante",
+      "quantity": "144.91",
+      "unit": "m²",
+      "unit_price": "12.47",
+      "discount": null,
+      "amount": "1807.03",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "6622.09",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "6622.09",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "66.22"
+    },
+    "guarantee": null,
+    "total": "6555.87",
+    "amount_due": "6555.87"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-059.pdf",
+   "name": "doc-059.pdf",
+   "sha256": "92074813c6d5f6bce25277f4dc44d20d8b698fdb6b602c2fda2fc85856723ecb",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Construcciones Borrás S.L.",
+     "tax_id": "B39410469",
+     "address": "Paseo Pánfilo Iglesia, 62, 2.º A, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2026-0001",
+    "date": "2026-01-12",
+    "valid_until": null,
+    "due_date": "2026-03-13",
+    "subject": "Certificación n.º 2 de la obra «Solados y alicatados»",
+    "lines": [
+     {
+      "concept": "Solado de gres porcelánico",
+      "quantity": "156.18",
+      "unit": "m²",
+      "unit_price": "28.50",
+      "discount": null,
+      "amount": "4451.13",
+      "vat_rate": null
+     },
+     {
+      "concept": "Alicatado de paredes",
+      "quantity": "71.53",
+      "unit": "m²",
+      "unit_price": "27.00",
+      "discount": null,
+      "amount": "1931.31",
+      "vat_rate": null
+     },
+     {
+      "concept": "Recrecido de mortero autonivelante",
+      "quantity": "192.09",
+      "unit": "m²",
+      "unit_price": "12.47",
+      "discount": null,
+      "amount": "2395.36",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "8777.80",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "8777.80",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "87.78"
+    },
+    "guarantee": null,
+    "total": "8690.02",
+    "amount_due": "8690.02"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-060.pdf",
+   "name": "doc-060.pdf",
+   "sha256": "b55abf5fb1a86ec16fe071dbbe6deae0f6028df63e31c8576de398261f6357f8",
+   "document_type": "factura",
+   "scanned": true,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Prudencia Franch Águila",
+     "tax_id": "61440367F",
+     "address": "Acceso de Plácido Valbuena, 51, 3.º D, 39750 Colindres (Cantabria)"
+    },
+    "number": "FA-2026-0002",
+    "date": "2026-01-15",
+    "valid_until": null,
+    "due_date": "2026-01-30",
+    "subject": "Reforma de baño",
+    "lines": [
+     {
+      "concept": "Demolición de tabique",
+      "quantity": "6",
+      "unit": "m²",
+      "unit_price": "10.21",
+      "discount": null,
+      "amount": "61.26",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Contenedor y retirada de escombros",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "189.50",
+      "discount": null,
+      "amount": "189.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Alicatado de paredes",
+      "quantity": "17.5",
+      "unit": "m²",
+      "unit_price": "26.00",
+      "discount": null,
+      "amount": "455.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Solado de gres porcelánico",
+      "quantity": "8",
+      "unit": "m²",
+      "unit_price": "26.50",
+      "discount": null,
+      "amount": "212.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cemento cola flexible C2",
+      "quantity": "5",
+      "unit": "saco",
+      "unit_price": "13.77",
+      "discount": null,
+      "amount": "68.85",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cemento gris en saco de 25 kg",
+      "quantity": "11",
+      "unit": "saco",
+      "unit_price": "6.71",
+      "discount": null,
+      "amount": "73.81",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "28",
+      "unit": "h",
+      "unit_price": "25.00",
+      "discount": null,
+      "amount": "700.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Peón de albañil",
+      "quantity": "9",
+      "unit": "h",
+      "unit_price": "22.00",
+      "discount": null,
+      "amount": "198.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Trabajos adicionales no presupuestados: oficial de primera albañil",
+      "quantity": "4",
+      "unit": "h",
+      "unit_price": "29.00",
+      "discount": null,
+      "amount": "116.00",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "2074.42",
+      "amount": "207.44"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "2074.42",
+    "vat_rate": "10",
+    "vat_amount": "207.44",
+    "withholding": null,
+    "guarantee": null,
+    "total": "2281.86",
+    "amount_due": "2281.86"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-061.pdf",
+   "name": "doc-061.pdf",
+   "sha256": "58dc5cb87cbe718bcc7474f792599779d651a4bc098478460f723762720cb349",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Clínica Dental Arévalo S.L.",
+     "tax_id": "B39944962",
+     "address": "Pasadizo de Marcio Valdés, 46, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2026-0003",
+    "date": "2026-01-15",
+    "valid_until": null,
+    "due_date": "2026-03-16",
+    "subject": "Reforma del local",
+    "lines": [
+     {
+      "concept": "Demolición de tabique",
+      "quantity": "11.5",
+      "unit": "m²",
+      "unit_price": "9.67",
+      "discount": null,
+      "amount": "111.21",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Contenedor y retirada de escombros",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "206.50",
+      "discount": null,
+      "amount": "206.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Tabique de ladrillo hueco doble",
+      "quantity": "17.5",
+      "unit": "m²",
+      "unit_price": "25.50",
+      "discount": null,
+      "amount": "446.25",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Trasdosado de placa de yeso laminado",
+      "quantity": "36.5",
+      "unit": "m²",
+      "unit_price": "23.00",
+      "discount": null,
+      "amount": "839.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Solado de gres porcelánico",
+      "quantity": "37.5",
+      "unit": "m²",
+      "unit_price": "27.50",
+      "discount": null,
+      "amount": "1031.25",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "44",
+      "unit": "h",
+      "unit_price": "25.50",
+      "discount": null,
+      "amount": "1122.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Trabajos adicionales no presupuestados: oficial de primera albañil",
+      "quantity": "1",
+      "unit": "h",
+      "unit_price": "26.00",
+      "discount": null,
+      "amount": "26.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "3782.71",
+      "amount": "794.37"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "3782.71",
+    "vat_rate": "21",
+    "vat_amount": "794.37",
+    "withholding": {
+     "rate": "1",
+     "amount": "37.83"
+    },
+    "guarantee": null,
+    "total": "4539.25",
+    "amount_due": "4539.25"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-062.pdf",
+   "name": "doc-062.pdf",
+   "sha256": "80fe83e5ca05a6e403907c644689903dce82860e2e2c05f423d59793820cdc7b",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Edificaciones Cuadrado S.L.",
+     "tax_id": "B39145198",
+     "address": "Urbanización de Arsenio Boix, 82, 2.º A, 39011 Santander (Cantabria)"
+    },
+    "number": "FA-2026-0004",
+    "date": "2026-01-15",
+    "valid_until": null,
+    "due_date": "2026-03-16",
+    "subject": "Trabajos de albañilería por administración",
+    "lines": [
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "37",
+      "unit": "h",
+      "unit_price": "29.50",
+      "discount": null,
+      "amount": "1091.50",
+      "vat_rate": null
+     },
+     {
+      "concept": "Peón de albañil",
+      "quantity": "100",
+      "unit": "h",
+      "unit_price": "23.00",
+      "discount": null,
+      "amount": "2300.00",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "3391.50",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "3391.50",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "33.92"
+    },
+    "guarantee": null,
+    "total": "3357.58",
+    "amount_due": "3357.58"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-063.pdf",
+   "name": "doc-063.pdf",
+   "sha256": "70eaf02b164e56f59487e47f700285a1facda06d08b122993a974e00ec866ad3",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Edificaciones Cuadrado S.L.",
+     "tax_id": "B39145198",
+     "address": "Urbanización de Arsenio Boix, 82, 2.º A, 39011 Santander (Cantabria)"
+    },
+    "number": "FA-2026-0005",
+    "date": "2026-01-19",
+    "valid_until": null,
+    "due_date": "2026-03-20",
+    "subject": "Solados y alicatados",
+    "lines": [
+     {
+      "concept": "Solado de gres porcelánico",
+      "quantity": "222",
+      "unit": "m²",
+      "unit_price": "28.50",
+      "discount": null,
+      "amount": "6327.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Alicatado de paredes",
+      "quantity": "127",
+      "unit": "m²",
+      "unit_price": "28.50",
+      "discount": null,
+      "amount": "3619.50",
+      "vat_rate": null
+     },
+     {
+      "concept": "Recrecido de mortero autonivelante",
+      "quantity": "96",
+      "unit": "m²",
+      "unit_price": "11.95",
+      "discount": null,
+      "amount": "1147.20",
+      "vat_rate": null
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "12",
+      "unit": "h",
+      "unit_price": "28.50",
+      "discount": null,
+      "amount": "342.00",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "11435.70",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "11435.70",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "114.36"
+    },
+    "guarantee": null,
+    "total": "11321.34",
+    "amount_due": "11321.34"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-064.pdf",
+   "name": "doc-064.pdf",
+   "sha256": "58348223094404937380f3568f7332e18c9b560d0018057878d3bad4060aae69",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Clínica Dental Arévalo S.L.",
+     "tax_id": "B39944962",
+     "address": "Pasadizo de Marcio Valdés, 46, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2026-0006",
+    "date": "2026-01-28",
+    "valid_until": null,
+    "due_date": "2026-03-29",
+    "subject": "Reforma del local",
+    "lines": [
+     {
+      "concept": "Demolición de tabique",
+      "quantity": "12.5",
+      "unit": "m²",
+      "unit_price": "10.26",
+      "discount": null,
+      "amount": "128.25",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Contenedor y retirada de escombros",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "204.50",
+      "discount": null,
+      "amount": "409.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Tabique de ladrillo hueco doble",
+      "quantity": "39",
+      "unit": "m²",
+      "unit_price": "26.50",
+      "discount": null,
+      "amount": "1033.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Trasdosado de placa de yeso laminado",
+      "quantity": "51",
+      "unit": "m²",
+      "unit_price": "22.50",
+      "discount": null,
+      "amount": "1147.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Solado de gres porcelánico",
+      "quantity": "63",
+      "unit": "m²",
+      "unit_price": "30.00",
+      "discount": null,
+      "amount": "1890.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "39",
+      "unit": "h",
+      "unit_price": "26.50",
+      "discount": null,
+      "amount": "1033.50",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "5641.75",
+      "amount": "1184.77"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "5641.75",
+    "vat_rate": "21",
+    "vat_amount": "1184.77",
+    "withholding": {
+     "rate": "1",
+     "amount": "56.42"
+    },
+    "guarantee": null,
+    "total": "6770.10",
+    "amount_due": "6770.10"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-066.pdf",
+   "name": "doc-066.pdf",
+   "sha256": "181cfb250850898300c1aa626dd78d395825e602ec9932179c070a83063d9130",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Clínica Dental Arévalo S.L.",
+     "tax_id": "B39944962",
+     "address": "Pasadizo de Marcio Valdés, 46, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2026-0007",
+    "date": "2026-03-04",
+    "valid_until": null,
+    "due_date": "2026-05-03",
+    "subject": "Reforma del local",
+    "lines": [
+     {
+      "concept": "Demolición de tabique",
+      "quantity": "15",
+      "unit": "m²",
+      "unit_price": "9.71",
+      "discount": null,
+      "amount": "145.65",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Contenedor y retirada de escombros",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "180.50",
+      "discount": null,
+      "amount": "361.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Tabique de ladrillo hueco doble",
+      "quantity": "24",
+      "unit": "m²",
+      "unit_price": "23.50",
+      "discount": null,
+      "amount": "564.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Trasdosado de placa de yeso laminado",
+      "quantity": "52.5",
+      "unit": "m²",
+      "unit_price": "22.50",
+      "discount": null,
+      "amount": "1181.25",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Solado de gres porcelánico",
+      "quantity": "72.5",
+      "unit": "m²",
+      "unit_price": "26.50",
+      "discount": null,
+      "amount": "1921.25",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "56",
+      "unit": "h",
+      "unit_price": "27.00",
+      "discount": null,
+      "amount": "1512.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "5685.15",
+      "amount": "1193.88"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "5685.15",
+    "vat_rate": "21",
+    "vat_amount": "1193.88",
+    "withholding": {
+     "rate": "1",
+     "amount": "56.85"
+    },
+    "guarantee": null,
+    "total": "6822.18",
+    "amount_due": "6822.18"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-067.pdf",
+   "name": "doc-067.pdf",
+   "sha256": "d358feaae79a06206d1e37e32db7b1a0713e2c77269203b905340d43fb4a6997",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Prudencia Franch Águila",
+     "tax_id": "50774958C",
+     "address": "Plaza José Antonio Moliner, 2, 1.º B, 39313 Polanco (Cantabria)"
+    },
+    "number": "FA-2026-0008",
+    "date": "2026-03-11",
+    "valid_until": null,
+    "due_date": "2026-03-26",
+    "subject": "Reforma de baño",
+    "lines": [
+     {
+      "concept": "Demolición de tabique",
+      "quantity": "8",
+      "unit": "m²",
+      "unit_price": "9.69",
+      "discount": null,
+      "amount": "77.52",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Contenedor y retirada de escombros",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "186.00",
+      "discount": null,
+      "amount": "186.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Alicatado de paredes",
+      "quantity": "19",
+      "unit": "m²",
+      "unit_price": "25.50",
+      "discount": null,
+      "amount": "484.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Solado de gres porcelánico",
+      "quantity": "6.5",
+      "unit": "m²",
+      "unit_price": "29.50",
+      "discount": null,
+      "amount": "191.75",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Cemento cola flexible C2",
+      "quantity": "5",
+      "unit": "saco",
+      "unit_price": "14.43",
+      "discount": null,
+      "amount": "72.15",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Cemento gris en saco de 25 kg",
+      "quantity": "11",
+      "unit": "saco",
+      "unit_price": "7.03",
+      "discount": null,
+      "amount": "77.33",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "32",
+      "unit": "h",
+      "unit_price": "27.50",
+      "discount": null,
+      "amount": "880.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Peón de albañil",
+      "quantity": "13",
+      "unit": "h",
+      "unit_price": "21.00",
+      "discount": null,
+      "amount": "273.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "2242.25",
+      "amount": "470.87"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "2242.25",
+    "vat_rate": "21",
+    "vat_amount": "470.87",
+    "withholding": null,
+    "guarantee": null,
+    "total": "2713.12",
+    "amount_due": "2713.12"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-069.pdf",
+   "name": "doc-069.pdf",
+   "sha256": "10f5b0e2965e8596ad1a6f597e0e4b6e3733cd98f4a222ccf3407980a3efeb7e",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [
+    "falta_nif_cliente"
+   ],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Albina Carmona Macias",
+     "tax_id": null,
+     "address": "Plaza de Emma Montaña, 105, 4.º izda., 39600 Camargo (Cantabria)"
+    },
+    "number": "FA-2026-0009",
+    "date": "2026-04-20",
+    "valid_until": null,
+    "due_date": "2026-05-05",
+    "subject": "Reparación de humedades y enfoscado",
+    "lines": [
+     {
+      "concept": "Enfoscado de mortero",
+      "quantity": "17",
+      "unit": "m²",
+      "unit_price": "14.95",
+      "discount": null,
+      "amount": "254.15",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Cemento gris en saco de 25 kg",
+      "quantity": "10",
+      "unit": "saco",
+      "unit_price": "7.08",
+      "discount": null,
+      "amount": "70.80",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Arena de río lavada",
+      "quantity": "1.5",
+      "unit": "m³",
+      "unit_price": "35.09",
+      "discount": null,
+      "amount": "52.64",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "6",
+      "unit": "h",
+      "unit_price": "28.50",
+      "discount": null,
+      "amount": "171.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Trabajos adicionales no presupuestados: oficial de primera albañil",
+      "quantity": "2",
+      "unit": "h",
+      "unit_price": "29.50",
+      "discount": null,
+      "amount": "59.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "607.59",
+      "amount": "127.59"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "607.59",
+    "vat_rate": "21",
+    "vat_amount": "127.59",
+    "withholding": null,
+    "guarantee": null,
+    "total": "735.18",
+    "amount_due": "735.18"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-071.pdf",
+   "name": "doc-071.pdf",
+   "sha256": "252efbff21e058eaba1194e46ab3fcf1a6636f04b21637e6b9fe5ccb19e270e3",
+   "document_type": "factura",
+   "scanned": true,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Promociones Montserrat S.L.",
+     "tax_id": "B39151113",
+     "address": "Acceso Elías Requena, 96, 3.º D, 39313 Polanco (Cantabria)"
+    },
+    "number": "FA-2026-0010",
+    "date": "2026-05-18",
+    "valid_until": null,
+    "due_date": "2026-07-17",
+    "subject": "Tabiquería y enfoscados",
+    "lines": [
+     {
+      "concept": "Tabique de ladrillo hueco doble",
+      "quantity": "346",
+      "unit": "m²",
+      "unit_price": "24.50",
+      "discount": null,
+      "amount": "8477.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Enfoscado de mortero",
+      "quantity": "573",
+      "unit": "m²",
+      "unit_price": "15.37",
+      "discount": null,
+      "amount": "8807.01",
+      "vat_rate": null
+     },
+     {
+      "concept": "Oficial de primera albañil",
+      "quantity": "43",
+      "unit": "h",
+      "unit_price": "26.00",
+      "discount": null,
+      "amount": "1118.00",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "18402.01",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "18402.01",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "184.02"
+    },
+    "guarantee": null,
+    "total": "18217.99",
+    "amount_due": "18217.99"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-073.pdf",
+   "name": "doc-073.pdf",
+   "sha256": "34314b18f6a7110c5d3d2dc7e8fa4dd9f9cbdd141f57063243bf425f8cdb598f",
+   "document_type": "factura",
+   "scanned": true,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Construcciones Borrás S.L.",
+     "tax_id": "B39410469",
+     "address": "Paseo Pánfilo Iglesia, 62, 2.º A, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2026-0011",
+    "date": "2026-05-26",
+    "valid_until": null,
+    "due_date": "2026-07-25",
+    "subject": "Certificación n.º 1 de la obra «Tabiquería y enfoscados»",
+    "lines": [
+     {
+      "concept": "Tabique de ladrillo hueco doble",
+      "quantity": "80.48",
+      "unit": "m²",
+      "unit_price": "25.00",
+      "discount": null,
+      "amount": "2012.00",
+      "vat_rate": null
+     },
+     {
+      "concept": "Enfoscado de mortero",
+      "quantity": "144.8",
+      "unit": "m²",
+      "unit_price": "13.79",
+      "discount": null,
+      "amount": "1996.79",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "4008.79",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "4008.79",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "40.09"
+    },
+    "guarantee": {
+     "rate": "5",
+     "amount": "200.44"
+    },
+    "total": "3968.70",
+    "amount_due": "3768.26"
+   },
+   "other": null
+  },
+  {
+   "file": "albanil/doc-076.pdf",
+   "name": "doc-076.pdf",
+   "sha256": "80acafd2d048f5e12451d9b778c624968a53f54f43d1d458d544bb75b0b9c42f",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Construcciones Borrás S.L.",
+     "tax_id": "B39410469",
+     "address": "Paseo Pánfilo Iglesia, 62, 2.º A, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2026-0013",
+    "date": "2026-06-25",
+    "valid_until": null,
+    "due_date": "2026-08-24",
+    "subject": "Certificación n.º 2 de la obra «Tabiquería y enfoscados»",
+    "lines": [
+     {
+      "concept": "Tabique de ladrillo hueco doble",
+      "quantity": "70.42",
+      "unit": "m²",
+      "unit_price": "25.00",
+      "discount": null,
+      "amount": "1760.50",
+      "vat_rate": null
+     },
+     {
+      "concept": "Enfoscado de mortero",
+      "quantity": "126.7",
+      "unit": "m²",
+      "unit_price": "13.79",
+      "discount": null,
+      "amount": "1747.19",
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": null,
+      "base": "3507.69",
+      "amount": "0.00"
+     }
+    ],
+    "reverse_charge": true,
+    "base": "3507.69",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+     "rate": "1",
+     "amount": "35.08"
+    },
+    "guarantee": {
+     "rate": "5",
+     "amount": "175.38"
+    },
+    "total": "3472.61",
+    "amount_due": "3297.23"
+   },
+   "other": null
+  },
+  {
+   "file": "purchases/albanil/doc-012.pdf",
+   "name": "oferta-012.pdf",
+   "sha256": "4a388f90878ff9f57c6bef771b1bb82137789d8280d56bb1f9c8949ccb7d7ac3",
+   "document_type": "oferta_proveedor",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Material Nogués S.L.",
+     "tax_id": "B39667126",
+     "address": "Camino Teodoro Barranco, 100, 39313 Polanco (Cantabria)"
+    },
+    "customer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "number": "OF-2025-612",
+    "date": "2025-06-30",
+    "valid_until": "2025-07-30",
+    "due_date": null,
+    "subject": null,
+    "lines": [
+     {
+      "concept": "Ladrillo hueco doble",
+      "item_reference": "RM-6877",
+      "quantity": "11",
+      "unit": "ud",
+      "unit_price": "0.27",
+      "discount": null,
+      "amount": "2.97",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Cemento gris en saco de 25 kg",
+      "item_reference": "GB-3354",
+      "quantity": "4",
+      "unit": "saco",
+      "unit_price": "4.27",
+      "discount": null,
+      "amount": "17.08",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Arena de río lavada",
+      "item_reference": "FG-8577",
+      "quantity": "7",
+      "unit": "m³",
+      "unit_price": "20.75",
+      "discount": null,
+      "amount": "145.25",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "165.30",
+      "amount": "34.71"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "165.30",
+    "vat_rate": "21",
+    "vat_amount": "34.71",
+    "withholding": null,
+    "guarantee": null,
+    "total": "200.01",
+    "amount_due": "200.01"
+   },
+   "other": null
+  },
+  {
+   "file": "purchases/albanil/doc-013.pdf",
+   "name": "oferta-013.pdf",
+   "sha256": "76fa3a4e559bb7a1c2d1b7af120f9b39ae7b3bbc50e37072ab88562c87c229d9",
+   "document_type": "oferta_proveedor",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Adrián Montero Posada",
+     "tax_id": "71237763R",
+     "address": "Camino de Rosenda Carpio, 9, bajo, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "number": "OF-2026-492",
+    "date": "2026-01-30",
+    "valid_until": "2026-03-01",
+    "due_date": null,
+    "subject": null,
+    "lines": [
+     {
+      "concept": "Cemento cola flexible C2",
+      "item_reference": null,
+      "quantity": "5",
+      "unit": "saco",
+      "unit_price": "9.15",
+      "discount": null,
+      "amount": "45.75",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Cemento gris en saco de 25 kg",
+      "item_reference": null,
+      "quantity": "3",
+      "unit": "saco",
+      "unit_price": "4.26",
+      "discount": null,
+      "amount": "12.78",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Ladrillo hueco doble",
+      "item_reference": null,
+      "quantity": "10",
+      "unit": "ud",
+      "unit_price": "0.26",
+      "discount": null,
+      "amount": "2.60",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "61.13",
+      "amount": "12.84"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "61.13",
+    "vat_rate": "21",
+    "vat_amount": "12.84",
+    "withholding": null,
+    "guarantee": null,
+    "total": "73.97",
+    "amount_due": "73.97"
+   },
+   "other": null
+  },
+  {
+   "file": "purchases/albanil/doc-014.pdf",
+   "name": "oferta-014.pdf",
+   "sha256": "2830448e931712ca123aeb83b0093dabde9aaf45e91b675c8e73b6abb9f33824",
+   "document_type": "oferta_proveedor",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Materiales Carranza S.L.",
+     "tax_id": "B39564406",
+     "address": "Acceso Chema Manrique, 18, 39500 Cabezón de la Sal (Cantabria)"
+    },
+    "customer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "number": "T-2026-09",
+    "date": "2026-05-19",
+    "valid_until": "2026-06-18",
+    "due_date": null,
+    "subject": null,
+    "lines": [
+     {
+      "concept": "Cemento cola flexible C2",
+      "item_reference": "HD-7813",
+      "quantity": null,
+      "unit": "saco",
+      "unit_price": "8.6420",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Cemento gris en saco de 25 kg",
+      "item_reference": "JL-8224",
+      "quantity": null,
+      "unit": "saco",
+      "unit_price": "4.4237",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Arena de río lavada",
+      "item_reference": "FH-8923",
+      "quantity": null,
+      "unit": "m³",
+      "unit_price": "20.7876",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Ladrillo hueco doble",
+      "item_reference": "CV-1246",
+      "quantity": null,
+      "unit": "ud",
+      "unit_price": "0.3153",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [],
+    "reverse_charge": false,
+    "base": null,
+    "vat_rate": null,
+    "vat_amount": null,
+    "withholding": null,
+    "guarantee": null,
+    "total": null,
+    "amount_due": null
+   },
+   "other": null
+  },
+  {
+   "file": "purchases/albanil/doc-015.pdf",
+   "name": "oferta-015.pdf",
+   "sha256": "8ac39c4e8a1a698e07fb88b724988fe884ba6ed7334f9067489a854e4b261879",
+   "document_type": "oferta_proveedor",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Jiménez Material GmbH",
+     "tax_id": "DE205204761",
+     "address": "Musterstraße 88, 80337 München (Alemania)"
+    },
+    "customer": {
+     "name": "Victoriano Garrido Sandoval",
+     "tax_id": "52381187K",
+     "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "number": "T-2025-10",
+    "date": "2025-07-02",
+    "valid_until": "2025-08-01",
+    "due_date": null,
+    "subject": null,
+    "lines": [
+     {
+      "concept": "Ladrillo hueco doble",
+      "item_reference": "LP-2544",
+      "quantity": null,
+      "unit": "ud",
+      "unit_price": "0.2588",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Cemento cola flexible C2",
+      "item_reference": "NM-9373",
+      "quantity": null,
+      "unit": "saco",
+      "unit_price": "10.0933",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Cemento gris en saco de 25 kg",
+      "item_reference": "PT-7294",
+      "quantity": null,
+      "unit": "saco",
+      "unit_price": "3.9942",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Arena de río lavada",
+      "item_reference": "SK-1797",
+      "quantity": null,
+      "unit": "m³",
+      "unit_price": "26.3636",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [],
+    "reverse_charge": false,
+    "base": null,
+    "vat_rate": null,
+    "vat_amount": null,
+    "withholding": null,
+    "guarantee": null,
+    "total": null,
+    "amount_due": null
+   },
+   "other": null
+  }
+ ]
+}

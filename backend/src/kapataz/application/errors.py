@@ -97,6 +97,12 @@ class AuditLogAppendOnlyError(DatabaseRuleError):
     slug = "registro-de-eventos-inmutable"
 
 
+class DemoLoadFailedError(ApplicationError):
+    """Los datos de ejemplo no se han cargado enteros y se han quitado: se puede repetir."""
+
+    slug = "demostracion-no-cargada"
+
+
 class AccountInUseError(ApplicationError):
     """Otra transacción escribe en la cuenta que se borra y la base de datos ha cortado esta.
 
