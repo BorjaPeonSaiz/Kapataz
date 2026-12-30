@@ -4,7 +4,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10 en curso: fases 1 a 5, 8 reducida y 9, integradas; la 14 (PWA), cerrada en local, sin push; toca la 15.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10 en curso: fases 1 a 5, 8 reducida, 9 y 14, integradas; toca la 15 (estados de vacío, carga y error).** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
 **Meta: el cierre de portafolio**, en local y sin servidor. Orden: 8 reducida, 9 y 14 (hechas), 15, 19 reducida y 20; lo último, de pago, el piloto y la demo en local con Claude real.
 
@@ -25,7 +25,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 5, superadministración en el servidor | #38 (`babc13c`) | `docs/02` §5.3; ADR-031, «Cómo queda en la fase 5»; `despliegue.md` §4.5 a §4.8 |
 | 10, fase 8 reducida, borrado | #39 (`cf1bdb7`) | ADR-039, «Precisiones de la fase 8»; `docs/02` §5.4 |
 | 10, fase 9, demostración desde la app | #41 (`903df99`) | `docs/11` §7; ADR-020 y ADR-024, «Precisiones de la fase 9» |
-| 10, fase 14, PWA | En `bloque-10-fase-14-pwa`, sin PR | ADR-027, «Precisiones de la fase 14»; `docs/11` §11 |
+| 10, fase 14, PWA | #42 (`fa57332`) | ADR-027, «Precisiones de la fase 14»; `docs/11` §11 |
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 | Aviso de IA, texto nuevo (`2026-12-30`) | #40 (`5787ad2`) | `docs/02`, «Microcopias clave» |
 
@@ -35,6 +35,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 - **Prueba manual de la fase 5** (Borja, 29/12/2026, PowerShell en Windows, en local): bien los ajustes, los valores rechazados y el alta del superadministrador con `kapataz-admin`. Encontró que `local-up.sh` no creaba los roles desde Git Bash; corregido. Sin probar a mano: la petición del código al subir un límite, que aún no tiene pantalla.
 - **Prueba manual de la fase 8** (Borja, 29/12/2026, en local, ya integrada): bien subir dos PDF dañados, cancelar, borrar y borrar el mismo desde dos pestañas. Vaciar la demostración se prueba con la fase 9.
 - **Prueba manual del aviso de IA nuevo** (Borja, 30/12/2026, en local, ya integrado): todos los pasos bien. El abogado lo ve igualmente antes de usar datos reales.
+- **Prueba manual de la fase 14** (Borja, 30/12/2026, Chrome en Windows, en local): bien instalar la app, quedarse sin conexión y volver, y cerrar sesión con dos ventanas. Sin probar a mano: el aviso de versión nueva y los móviles reales (fase 20).
 - **`main`:** protegida. Check `ci` obligatorio, rama al día, conversaciones resueltas y sin force push.
 - **Nada que cueste dinero hasta el final** (Borja, 28/12/2026): ni servidor, ni demo en producción, ni API de Claude. Lista y orden, en `docs/pendientes.md`, «Lo que cuesta dinero».
 - **Excepciones aprobadas, abiertas hasta la 1.0.0** (`docs/pendientes.md`): móvil real de los Bloques 1, 9 y 9b; medida de la voz y de las 20 fotos reales, con `base`, 120 s, umbral 79 y 90 % como valores provisionales; evaluaciones de pago de los Bloques 4 y 6. El reindexado en menos de 2 min se mide en el Bloque 12.
@@ -42,13 +43,12 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Push y PR de la fase 14**, con permiso de Borja. «Para leer tú»: la dependencia nueva (`frontend/package.json`) y la hoja de cobro (`PaymentSheet.vue`); no hay migraciones ni cambios de permisos.
-2. Integrada la 14, la **fase 15** (plan maestro, §7), en su propia rama y tras un `/clear`. La 6 (pantallas de superadministración) va tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
-3. Si Borja encuentra algo al probar la fase 9, se arregla antes, en su propia rama.
+1. **Fase 15** (plan maestro, §7; propuesta 04, tabla de fases y fila 15 de los pendientes), en la rama `bloque-10-fase-15-estados`, ya creada desde `main` con el PR #42 dentro. La 6 (pantallas de superadministración) va tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
+2. Si Borja encuentra algo al probar la fase 9, se arregla antes, en su propia rama.
 
 ## Espera a Borja
 
-- **Probar la fase 14 en local** (unos 10 minutos; la imagen local la lleva): instalarla en Chrome, sin conexión y cerrar sesión con dos ventanas. El móvil real, en la fase 20.
+- **Decidir si se puede obligar a actualizar por un fallo de seguridad** (S10-52, `docs/pendientes.md`), antes de la 1.0.0. Propuesta hecha: solo en casos graves, sin dejar escribir hasta actualizar. Cambia RF-MO-04.
 - **Probar la fase 9 en local**, ya integrada (unos 10 minutos; la imagen local ya la lleva): cargar, entrar, vaciar y volver a cargar.
 - **Confirmar las ofertas de la demo:** salen de `samples/purchases/`, que el 26/12/2026 se dejó solo para evaluación (ADR-020, «Precisiones de la fase 9»).
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).
