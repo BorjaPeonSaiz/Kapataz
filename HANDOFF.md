@@ -4,7 +4,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10 en curso: fases 1 a 5, 8 reducida, 9 y 14, integradas; la 15 (estados, conversaciones y «Parar»), cerrada en local, sin push.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10 en curso: fases 1 a 5, 8 reducida, 9, 14 y 15, integradas; toca la 19 reducida.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
 **Meta: el cierre de portafolio**, en local y sin servidor. Orden: 8 reducida, 9, 14 y 15 (hechas), 19 reducida y 20; lo último, de pago, el piloto y la demo en local con Claude real.
 
@@ -26,7 +26,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 8 reducida, borrado | #39 (`cf1bdb7`) | ADR-039, «Precisiones de la fase 8»; `docs/02` §5.4 |
 | 10, fase 9, demostración desde la app | #41 (`903df99`) | `docs/11` §7; ADR-020 y ADR-024, «Precisiones de la fase 9» |
 | 10, fase 14, PWA | #42 (`fa57332`) | ADR-027, «Precisiones de la fase 14»; `docs/11` §11 |
-| 10, fase 15, estados, conversaciones y «Parar» | Rama `bloque-10-fase-15-estados`, sin push | `docs/11` §5.5 y §13.1; ADR-028, «Precisiones de la fase 15» |
+| 10, fase 15, estados, conversaciones y «Parar» | #43 | `docs/11` §5.5 y §13.1; ADR-028, «Precisiones de la fase 15» |
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 | Aviso de IA, texto nuevo (`2026-12-30`) | #40 (`5787ad2`) | `docs/02`, «Microcopias clave» |
 
@@ -37,6 +37,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 - **Prueba manual de la fase 8** (Borja, 29/12/2026, en local, ya integrada): bien subir dos PDF dañados, cancelar, borrar y borrar el mismo desde dos pestañas. Vaciar la demostración se prueba con la fase 9.
 - **Prueba manual del aviso de IA nuevo** (Borja, 30/12/2026, en local, ya integrado): todos los pasos bien. El abogado lo ve igualmente antes de usar datos reales.
 - **Prueba manual de la fase 14** (Borja, 30/12/2026, Chrome en Windows, en local): bien instalar la app, quedarse sin conexión y volver, y cerrar sesión con dos ventanas. Sin probar a mano: el aviso de versión nueva y los móviles reales (fase 20).
+- **Prueba manual de la fase 15** (Borja, 30/12/2026, Chrome en Windows, en local): bien parar una respuesta, reabrir y borrar una conversación, la sesión cerrada desde otra ventana, y sin conexión y volver. Acepta cómo cuenta una respuesta parada (ADR-028).
 - **`main`:** protegida. Check `ci` obligatorio, rama al día, conversaciones resueltas y sin force push.
 - **Nada que cueste dinero hasta el final** (Borja, 28/12/2026): ni servidor, ni demo en producción, ni API de Claude. Lista y orden, en `docs/pendientes.md`, «Lo que cuesta dinero».
 - **Excepciones aprobadas, abiertas hasta la 1.0.0** (`docs/pendientes.md`): móvil real de los Bloques 1, 9 y 9b; medida de la voz y de las 20 fotos reales, con `base`, 120 s, umbral 79 y 90 % como valores provisionales; evaluaciones de pago de los Bloques 4 y 6. El reindexado en menos de 2 min se mide en el Bloque 12.
@@ -44,13 +45,11 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Fase 15:** pedir permiso a Borja para el push y el PR, y, con el CI en verde, integrarla. Después, tras un `/clear`, la 19 reducida y la 20 (plan maestro, §7; propuesta 05). La 6 y la 16 van tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
+1. **Fase 19 reducida** (plan maestro, §7; propuesta 05), en una rama nueva sacada de `origin/main`. Después, la 20. La 6 y la 16 van tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
 2. Si Borja encuentra algo al probar la fase 9, se arregla antes, en su propia rama.
 
 ## Espera a Borja
 
-- **Probar la fase 15 en local** (unos 10 minutos): parar una respuesta, «Conversaciones», la sesión cerrada desde otro navegador y sin conexión.
-- **Confirmar cómo cuenta una respuesta parada** (ADR-028, «Precisiones de la fase 15»): la entrada que informa la API más la salida estimada por el texto.
 - **Probar la fase 9 en local**, ya integrada (unos 10 minutos; la imagen local ya la lleva): cargar, entrar, vaciar y volver a cargar.
 - **Confirmar las ofertas de la demo:** salen de `samples/purchases/`, que el 26/12/2026 se dejó solo para evaluación (ADR-020, «Precisiones de la fase 9»).
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).
