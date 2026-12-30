@@ -14,6 +14,7 @@ import { api } from "@/api/client";
 import { navigation } from "@/api/space";
 import settingsTexts from "@/i18n/settings";
 import AiNoticeSheet from "@/features/aiNotice/AiNoticeSheet.vue";
+import AiNoticeText from "@/features/aiNotice/AiNoticeText.vue";
 import { PENDING_NOTICE, testUser } from "@/test/user";
 import { AI_NOTICE_VERSION, useAiNoticeStore } from "./aiNotice";
 import { useSessionStore } from "./session";
@@ -57,15 +58,19 @@ describe("Aviso de IA (docs/11 §4.1)", () => {
     expect(notice.asking).toBe(false);
   });
 
-  it("dice qué se envía, a quién y qué no sale del servidor req('RNF-01')", async () => {
+  it("dice qué se envía, a quién, qué guarda y qué no se envía req('RNF-01')", async () => {
     await ask();
     const text = w.get("[role='dialog']").text();
     expect(text).toContain("Claude, de Anthropic");
     expect(text).toContain("[CLIENTE_1]");
-    expect(text).toContain("no salen de nuestros servidores");
+    expect(text).toContain("no una persona");
+    expect(text).toContain("los datos de tu cuenta que hagan falta");
+    expect(text).toContain("PDF, fotos y audios no se envían a la IA");
+    expect(text).toContain("Lo borra en 30 días");
     expect(text).toContain("puede equivocarse");
+    expect(text).toContain("contacto@kodigolab.es");
     // Lo que R-01 acepta no se promete (S10-25).
-    expect(text).toContain("puede escaparse un nombre");
+    expect(text).toContain("puede escaparse alguno");
     // El foco empieza en el título: se lee desde el principio y un Intro no acepta nada.
     expect(document.activeElement).toBe(w.get("[role='dialog'] h2").element);
   });
@@ -152,9 +157,12 @@ describe("Aviso de IA (docs/11 §4.1)", () => {
     // sin borrar las anteriores. Es lo que demuestra qué aceptó cada persona.
     const TEXTS: Record<string, string> = {
       "2026-12-27": "a9271bff69fa26480671a8cef030e6cfb8ff41e5af34db2c43cb12b745572d6d",
+      "2026-12-30": "2d9ad2800dadc8dc9cacc942a62c3db5d7a2d9434308ba08b54465f332dfc162",
     };
-    const { title, what, masked, files, amounts } = settingsTexts.aiNotice;
-    const text = [title, what, masked, files, amounts].join("\n");
+    // Los párrafos, como se ven: uno nuevo también cambia la huella.
+    w = mount(AiNoticeText);
+    const paragraphs = w.findAll("p").map((p) => p.text());
+    const text = [settingsTexts.aiNotice.title, ...paragraphs].join("\n");
     expect(createHash("sha256").update(text).digest("hex")).toBe(TEXTS[AI_NOTICE_VERSION]);
   });
 });

@@ -1694,10 +1694,12 @@ Tono: tuteo, directo, sin tecnicismos, sin exclamaciones. Todos los textos van e
 **Aviso de uso de IA (primera interacción con el asistente, RNF-01).** Hoja que hay que aceptar una vez; queda registrado cuándo se aceptó y se puede releer en Ajustes. Si cambia lo que dice, cambia su versión en tres sitios (`domain/accounts/ai_notice.py`, `api/schemas/auth.py` y `stores/aiNotice.ts`) y hay que volver a aceptarla.
 
 > **Antes de empezar: cómo usa Kapataz la inteligencia artificial**
-> Para responderte y para leer tus documentos, Kapataz envía a Claude, de Anthropic (Estados Unidos), tus mensajes y el texto de los documentos que subes.
-> Antes sustituye por etiquetas como «[CLIENTE_1]» los nombres, NIF, direcciones y datos de contacto que reconoce, tuyos y de tus clientes y proveedores. Alguna vez puede escaparse un nombre que no tengas guardado.
-> Los ficheros no se envían: tus PDF, tus fotos y tus audios no salen de nuestros servidores.
-> Los totales los calcula Kapataz, no la IA. Los datos de tus documentos los lee la IA y puede equivocarse: revisa siempre antes de confirmar.
+> El asistente de Kapataz es una inteligencia artificial, no una persona. Para responderte y leer tus documentos, enviamos a Claude, de Anthropic, el texto de tus mensajes, dictados y documentos, y los datos de tu cuenta que hagan falta, como presupuestos, facturas y precios.
+> Antes sustituimos por etiquetas como «[CLIENTE_1]» los nombres, NIF, direcciones y datos de contacto que reconocemos, tuyos y de tus clientes y proveedores. No es infalible: puede escaparse alguno. No escribas datos de salud ni otros datos delicados.
+> Tus PDF, fotos y audios no se envían a la IA.
+> Anthropic guarda el texto en Estados Unidos y puede procesarlo en otros países. Lo borra en 30 días, salvo lo que marque por seguridad, que puede guardar hasta 2 años. No lo usa para entrenar sus modelos.
+> Los totales los calcula Kapataz, no la IA. La IA puede equivocarse al contestarte y al leer tus documentos: revisa siempre antes de confirmar.
+> ¿Dudas? contacto@kodigolab.es
 > [Entendido, continuar] [Ahora no]
 
 «Más información» se añade con los textos legales (Bloque 10, fase 11).

@@ -14,7 +14,7 @@ import { useSessionStore } from "./session";
  * cambiar el texto a la vez. En el servidor está en `domain/accounts/ai_notice.py` y en
  * `api/schemas/auth.py`.
  */
-export const AI_NOTICE_VERSION: components["schemas"]["AiNoticeOut"]["version"] = "2026-12-27";
+export const AI_NOTICE_VERSION: components["schemas"]["AiNoticeOut"]["version"] = "2026-12-30";
 
 export const useAiNoticeStore = defineStore("aiNotice", () => {
   const session = useSessionStore();

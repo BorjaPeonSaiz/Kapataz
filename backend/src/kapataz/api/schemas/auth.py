@@ -81,7 +81,7 @@ class SpaceRequest(BaseModel):
 
 
 # La versión vigente del aviso, como literal: la SPA no compila si su texto es de otra.
-AiNoticeVersionValue = Literal["2026-12-27"]
+AiNoticeVersionValue = Literal["2026-12-30"]
 
 
 class AiNoticeRequest(BaseModel):
