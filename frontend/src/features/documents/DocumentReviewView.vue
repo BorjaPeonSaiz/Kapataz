@@ -16,6 +16,7 @@ import BaseBadge from "@/components/base/BaseBadge.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import LinkButton from "@/components/base/LinkButton.vue";
 import { PROBLEM } from "@/api/problem";
+import { failedState } from "@/api/result";
 import { formatDate, formatMoney } from "@/lib/format";
 import { useAiNoticeStore } from "@/stores/aiNotice";
 import { useDocumentsStore } from "@/stores/documents";
@@ -38,6 +39,7 @@ import {
 } from "./api";
 import { REVIEW_CONTEXT, type FieldInfo } from "./context";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
+import LoadState from "@/components/base/LoadState.vue";
 import { leaveQuestion } from "@/components/editor/leaveQuestion";
 import ExtractionFields from "./ExtractionFields.vue";
 import { fromValues, locToPath, toValues, type ExtractionForm } from "./form";
@@ -67,10 +69,11 @@ const documents = useDocumentsStore();
 const aiNotice = useAiNoticeStore();
 const id = computed(() => String(route.params.id));
 
-type View = "loading" | "ready" | "error" | "notFound";
+type View = "loading" | "ready" | "error" | "offline" | "notFound";
 const view = ref<View>("loading");
 const detail = ref<DocumentDetail | null>(null);
 const file = ref<Blob | null>(null);
+const fileState = ref<"loading" | "ready" | "error" | "offline">("loading");
 /** Fotos que no se llegaron a convertir: no hay PDF que enseñar. */
 const withoutPdf = ref(false);
 // Los clientes o, si es una compra, los proveedores con los que se puede enlazar.
@@ -247,6 +250,24 @@ async function loadCandidates() {
   }
 }
 
+function applyFile(f: ApiResult<Blob>) {
+  file.value = f.ok ? f.data : null;
+  withoutPdf.value = !f.ok && f.type === PROBLEM.documentWithoutPdf;
+  fileState.value = f.ok ? "ready" : failedState(f);
+}
+
+/** Solo el PDF: volver a leer los datos borraría lo que se esté corrigiendo. */
+async function loadFile() {
+  const mine = loadSeq;
+  fileState.value = "loading";
+  try {
+    const f = await getDocumentFile(id.value);
+    if (mine === loadSeq) applyFile(f);
+  } catch {
+    if (mine === loadSeq) fileState.value = "offline";
+  }
+}
+
 async function load(keepMessage = false) {
   if (!keepMessage) message.value = null;
   if (!detail.value) view.value = "loading";
@@ -259,12 +280,11 @@ async function load(keepMessage = false) {
       return;
     }
     applyDetail(d.data);
-    file.value = f.ok ? f.data : null;
-    withoutPdf.value = !f.ok && f.type === PROBLEM.documentWithoutPdf;
+    applyFile(f);
     view.value = "ready";
     await loadCandidates();
   } catch {
-    if (mine === loadSeq) view.value = "error";
+    if (mine === loadSeq) view.value = "offline";
   }
 }
 
@@ -589,21 +609,28 @@ onBeforeUnmount(() => documents.disconnect());
       ‹ {{ fromPurchases ? t("purchases.title") : t("documents.review.back") }}
     </RouterLink>
 
-    <p v-if="view === 'loading'" role="status" class="py-8 text-muted">
-      {{ t("documents.review.loading") }}
-    </p>
-    <BaseAlert
-      v-else-if="view === 'notFound'"
-      tone="danger"
-      :title="t('documents.review.notFound')"
-    />
-    <BaseAlert v-else-if="view === 'error'" tone="danger" :title="t('documents.review.error')">
-      <template #actions>
-        <BaseButton variant="secondary" @click="load()">{{
-          t("documents.error.retry")
-        }}</BaseButton>
-      </template>
-    </BaseAlert>
+    <BaseAlert v-if="view === 'notFound'" tone="danger" :title="t('documents.review.notFound')" />
+    <LoadState
+      v-else-if="view !== 'ready'"
+      :state="view"
+      :loading="t('documents.review.loading')"
+      :error="t('documents.review.error')"
+      @retry="load()"
+    >
+      <!-- Con la forma de la revisión: el documento a un lado y sus datos al otro. -->
+      <div class="grid gap-6 lg:grid-cols-12">
+        <div
+          class="hidden aspect-[210/297] animate-pulse rounded-md bg-surface-alt motion-reduce:animate-none sm:block lg:col-span-5"
+        />
+        <div class="flex flex-col gap-3 lg:col-span-7">
+          <div
+            v-for="n in 5"
+            :key="n"
+            class="h-14 animate-pulse rounded-md bg-surface-alt motion-reduce:animate-none"
+          />
+        </div>
+      </div>
+    </LoadState>
 
     <template v-else-if="detail">
       <header class="flex flex-col gap-2">
@@ -710,6 +737,13 @@ onBeforeUnmount(() => documents.disconnect());
           <p v-else-if="withoutPdf" class="text-muted">
             {{ t("errors.problem.documentWithoutPdf") }}
           </p>
+          <LoadState
+            v-else-if="fileState !== 'ready'"
+            :state="fileState"
+            :loading="t('documents.pdf.loading')"
+            :error="t('documents.pdf.loadError')"
+            @retry="loadFile"
+          />
         </section>
 
         <section

@@ -6,8 +6,10 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 import { problemMessageKey } from "@/api/problem";
+import { failedState } from "@/api/result";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
+import LoadState from "@/components/base/LoadState.vue";
 import BaseField from "@/components/base/BaseField.vue";
 import DemoTryButton from "@/features/demo/DemoTryButton.vue";
 import { formatMoney } from "@/lib/format";
@@ -27,7 +29,7 @@ const query = ref("");
 const items = ref<CatalogItem[]>([]);
 const loading = ref(true);
 const loaded = ref(false);
-const problem = ref<"server" | "offline" | null>(null);
+const problem = ref<"error" | "offline" | null>(null);
 const sheet = ref<{ item: CatalogItem | null } | null>(null);
 const note = ref<{ kind: "archived" | "restored"; item: CatalogItem } | null>(null);
 const live = ref("");
@@ -73,7 +75,7 @@ async function load() {
     if (!r.data.items.length && !query.value && view.value === "active") {
       suggestionsOpen.value = true;
     }
-  } else problem.value = r.offline ? "offline" : "server";
+  } else problem.value = failedState(r);
 }
 
 watch(search, () => {
@@ -228,28 +230,21 @@ async function restore(item: CatalogItem, undo = false) {
       </template>
     </BaseAlert>
 
-    <ul
-      v-if="loading && !loaded"
-      :aria-busy="true"
-      class="flex flex-col gap-2"
-      data-testid="skeleton"
+    <LoadState
+      v-if="problem || (loading && !loaded)"
+      :state="problem ?? 'loading'"
+      :loading="t('catalog.loading')"
+      :error="t('catalog.error')"
+      @retry="load"
     >
-      <li
-        v-for="n in 4"
-        :key="n"
-        class="h-20 animate-pulse rounded-md bg-surface-alt motion-reduce:animate-none"
-      />
-    </ul>
-    <BaseAlert v-else-if="problem === 'offline'" tone="warning" :title="t('quotes.offline.title')">
-      <template #actions>
-        <BaseButton variant="secondary" @click="load">{{ t("catalog.retry") }}</BaseButton>
-      </template>
-    </BaseAlert>
-    <BaseAlert v-else-if="problem" tone="danger" :title="t('catalog.error')">
-      <template #actions>
-        <BaseButton variant="secondary" @click="load">{{ t("catalog.retry") }}</BaseButton>
-      </template>
-    </BaseAlert>
+      <div class="flex flex-col gap-2">
+        <div
+          v-for="n in 4"
+          :key="n"
+          class="h-20 animate-pulse rounded-md bg-surface-alt motion-reduce:animate-none"
+        />
+      </div>
+    </LoadState>
 
     <section v-else-if="empty" class="flex flex-col items-center gap-3 py-8 text-center">
       <template v-if="emptyKind === 'none'">
@@ -266,10 +261,18 @@ async function restore(item: CatalogItem, undo = false) {
         >
         <DemoTryButton />
       </template>
-      <p v-else-if="emptyKind === 'archived'" class="text-text">
-        {{ t("catalog.empty.archived") }}
-      </p>
-      <p v-else class="text-text">{{ t("catalog.empty.search", { query }) }}</p>
+      <template v-else-if="emptyKind === 'archived'">
+        <p class="text-text">{{ t("catalog.empty.archived") }}</p>
+        <BaseButton variant="secondary" @click="setView('active')">
+          {{ t("catalog.empty.showActive") }}
+        </BaseButton>
+      </template>
+      <template v-else>
+        <p class="text-text">{{ t("catalog.empty.search", { query }) }}</p>
+        <BaseButton variant="secondary" @click="search = ''">
+          {{ t("catalog.empty.searchClear") }}
+        </BaseButton>
+      </template>
     </section>
 
     <ul v-else ref="list" class="flex flex-col gap-2" :aria-label="t('catalog.title')">

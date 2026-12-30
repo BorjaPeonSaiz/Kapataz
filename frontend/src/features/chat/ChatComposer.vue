@@ -24,10 +24,12 @@ defineProps<{
   showAttach: boolean;
   placeholder: string;
   sending: boolean;
+  /** Se ha pulsado «Parar» y aún no se ha cortado. */
+  stopping: boolean;
   blocked: boolean;
 }>();
 const draft = defineModel<string>({ required: true });
-const emit = defineEmits<{ submit: []; pressMic: []; cancelVoice: [] }>();
+const emit = defineEmits<{ submit: []; stop: []; pressMic: []; cancelVoice: [] }>();
 
 const { t } = useI18n();
 const form = ref<HTMLFormElement | null>(null);
@@ -84,8 +86,20 @@ defineExpose({
             :describedby="blocked ? 'chat-notice' : undefined"
           />
         </div>
-        <BaseButton write type="submit" size="lg" :loading="sending" :disabled="blocked">
-          {{ sending ? t("chat.sending") : t("chat.send") }}
+        <!-- Parar no escribe nada: también vale si se ha ido la conexión. -->
+        <BaseButton
+          v-if="sending"
+          key="stop"
+          variant="secondary"
+          size="lg"
+          :loading="stopping"
+          :aria-label="t('chat.stopLabel')"
+          @click="emit('stop')"
+        >
+          {{ t("chat.stop") }}
+        </BaseButton>
+        <BaseButton v-else key="send" write type="submit" size="lg" :disabled="blocked">
+          {{ t("chat.send") }}
         </BaseButton>
       </template>
     </form>

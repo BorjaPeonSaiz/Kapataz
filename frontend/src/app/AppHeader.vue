@@ -30,7 +30,7 @@ type Section = {
   also?: readonly string[];
 };
 const SECTIONS: readonly Section[] = [
-  { name: "chat", from: "always" },
+  { name: "chat", from: "always", also: ["conversations"] },
   {
     name: "quotes",
     from: "always",

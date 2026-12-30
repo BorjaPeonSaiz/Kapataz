@@ -7,6 +7,7 @@
 // Los importes los da el servidor: aquí no se calcula ninguno (RN-02).
 import { computed, nextTick, reactive, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import type { ViewState } from "@/api/result";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { PROBLEM, problemMessageKey } from "@/api/problem";
 import BaseAlert from "@/components/base/BaseAlert.vue";
@@ -26,7 +27,6 @@ import {
 } from "./api";
 import InvoiceStateAlerts from "./InvoiceStateAlerts.vue";
 import SignedAmount from "@/components/base/SignedAmount.vue";
-import type { LoadState } from "./useLoadInvoice";
 
 type Phase = BillingPhase["phase"];
 
@@ -39,7 +39,7 @@ const uid = useId();
 
 const quoteId = computed(() => String(route.params.id));
 const billing = ref<QuoteBilling | null>(null);
-const state = ref<LoadState>("loading");
+const state = ref<ViewState>("loading");
 const chosen = ref<Phase | null>(null);
 const gross = ref("");
 const done = reactive<Record<string, string>>({});

@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from kapataz.infrastructure.persistence.agent_store import PostgresAgentStore
 from kapataz.infrastructure.persistence.database import SqlDatabaseProbe
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
 from tests.assistant_support import INSERT_CONVERSATION
@@ -45,6 +46,7 @@ def test_a01_idor_con_postgres(database):
         uow_factory=SqlAlchemyUnitOfWorkFactory(engine),
         database_probe=SqlDatabaseProbe(engine),
         action_executors=executors_with(executor),
+        agent_store=PostgresAgentStore(engine),
     ) as h:
         resources = create_resources(h, OWNER, add_proposal)
         assert_foreign_ids_do_not_exist(h, resources, STRANGER)

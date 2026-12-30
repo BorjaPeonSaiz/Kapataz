@@ -10,9 +10,11 @@ import { computed, nextTick, onMounted, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { PROBLEM, problemMessageKey } from "@/api/problem";
+import { failedState } from "@/api/result";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import BaseField from "@/components/base/BaseField.vue";
+import LoadState from "@/components/base/LoadState.vue";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
 import { leaveQuestion } from "@/components/editor/leaveQuestion";
 import { useQuotesStore } from "@/stores/quotes";
@@ -46,7 +48,7 @@ const route = useRoute();
 const router = useRouter();
 const quotes = useQuotesStore();
 
-const state = ref<"loading" | "ready" | "error">("loading");
+const state = ref<"loading" | "ready" | "error" | "offline">("loading");
 const data = ref<Professional | null>(null);
 const form = reactive<Record<Field, string>>({
   name: "",
@@ -107,7 +109,7 @@ async function load() {
   state.value = "loading";
   const r = quotes.observe(await getProfessional());
   if (!r.ok) {
-    state.value = "error";
+    state.value = failedState(r);
     return;
   }
   fill(r.data);
@@ -243,19 +245,21 @@ onMounted(async () => {
       <p class="text-text">{{ t("profile.intro") }}</p>
     </header>
 
-    <div v-if="state === 'loading'" aria-busy="true" class="flex flex-col gap-3">
-      <div
-        v-for="n in 4"
-        :key="n"
-        class="h-16 animate-pulse rounded-md bg-surface-alt motion-reduce:animate-none"
-      />
-      <p class="sr-only" role="status">{{ t("profile.loading") }}</p>
-    </div>
-    <BaseAlert v-else-if="state === 'error' || !data" tone="danger" :title="t('profile.loadError')">
-      <template #actions>
-        <BaseButton variant="secondary" @click="load">{{ t("profile.retry") }}</BaseButton>
-      </template>
-    </BaseAlert>
+    <LoadState
+      v-if="state !== 'ready' || !data"
+      :state="state === 'ready' ? 'loading' : state"
+      :loading="t('profile.loading')"
+      :error="t('profile.loadError')"
+      @retry="load"
+    >
+      <div class="flex flex-col gap-3">
+        <div
+          v-for="n in 4"
+          :key="n"
+          class="h-16 animate-pulse rounded-md bg-surface-alt motion-reduce:animate-none"
+        />
+      </div>
+    </LoadState>
 
     <form v-else class="flex flex-col gap-6" novalidate @submit.prevent="save">
       <BaseAlert v-if="readOnly" tone="info" quiet :title="t('profile.readOnly')" />

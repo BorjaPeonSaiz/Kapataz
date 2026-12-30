@@ -48,6 +48,7 @@ async function mountChat() {
     history: createMemoryHistory(),
     routes: [
       { path: "/", name: "chat", component: ChatView },
+      { path: "/conversaciones", name: "conversations", component: { template: "<div />" } },
       { path: "/documentos", name: "documents", component: { template: "<div />" } },
       { path: "/documentos/:id", name: "document-review", component: { template: "<div />" } },
       { path: "/presupuestos/:id", name: "quote", component: { template: "<div />" } },
@@ -130,8 +131,8 @@ describe("chat: un turno", () => {
     expect(log(w).text()).toContain("¿Cuánto facturé?");
     expect(live(w).exists()).toBe(true);
     expect(live(w).text()).toContain("El asistente está escribiendo");
-    expect(sendButton(w).attributes("aria-busy")).toBe("true");
-    expect(sendButton(w).text()).toBe("Enviando…");
+    expect(w.find("button[type='submit']").exists()).toBe(false);
+    expect(buttonNamed(w, "Parar")!.attributes("aria-label")).toBe("Parar la respuesta");
     expect(input(w).element).toBe(document.activeElement);
     stream.send("done");
     stream.close();
@@ -203,14 +204,14 @@ describe("chat: un turno", () => {
     }
   });
 
-  it("CA-CH-06: durante el turno «Enviar» está ocupado, Intro no envía y «Nueva conversación» está desactivado con su motivo req('RNF-10')", async () => {
+  it("CA-CH-06: durante el turno «Parar» sustituye a «Enviar», Intro no envía y «Nueva conversación» está desactivado con su motivo req('RNF-10')", async () => {
     const stream = chatStream();
     fetchMock.mockResolvedValue(stream.response());
     const w = await mountChat();
     await say(w, "uno");
     await say(w, "dos");
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(sendButton(w).attributes("aria-disabled")).toBe("true");
+    expect(w.find("button[type='submit']").exists()).toBe(false);
     // El texto que se siga escribiendo se conserva.
     expect((input(w).element as HTMLInputElement).value).toBe("dos");
     const fresh = buttonNamed(w, "Nueva conversación")!;
@@ -220,6 +221,34 @@ describe("chat: un turno", () => {
     stream.send("done");
     stream.close();
     await flushPromises();
+  });
+
+  it("«Parar» deja lo recibido con «Respuesta interrumpida», y no corta con un doble clic req('RF-CO-01')", async () => {
+    const stream = chatStream();
+    fetchMock.mockImplementation((request: Request) => {
+      request.signal.addEventListener("abort", () =>
+        stream.fail(new DOMException("", "AbortError")),
+      );
+      return Promise.resolve(stream.response());
+    });
+    const now = vi.spyOn(performance, "now").mockReturnValue(1_000);
+    const w = await mountChat();
+    await say(w, "¿Cuánto facturé?");
+    stream.send("conversation", { conversation_id: CONV_ID });
+    stream.send("token", { text: "Este trimestre has" });
+    await vi.waitFor(() => expect(live(w).text()).toContain("Este trimestre has"));
+    now.mockReturnValue(1_300);
+    await buttonNamed(w, "Parar")!.trigger("click");
+    await flushPromises();
+    expect(buttonNamed(w, "Parar")).toBeDefined();
+    now.mockReturnValue(1_600);
+    await buttonNamed(w, "Parar")!.trigger("click");
+    await vi.waitFor(() => expect(log(w).text()).toContain("Este trimestre has"));
+    expect(log(w).text()).toContain("Respuesta interrumpida");
+    expect(sendButton(w).text()).toBe("Enviar");
+    expect(w.find("[role='alert']").exists()).toBe(false);
+    expect(buttonNamed(w, "Volver a intentarlo")).toBeUndefined();
+    now.mockRestore();
   });
 
   it("CA-CH-07: al terminar el turno el foco sigue en el campo req('RNF-10')", async () => {
@@ -266,7 +295,7 @@ describe("chat: fuentes y panel", () => {
   it("CA-CH-23/28: la respuesta lleva «Fuentes» y «Cómo lo he calculado» plegado req('RF-CO-03')", async () => {
     const w = await answered();
     expect(w.get("section").attributes("aria-label")).toBe("Fuentes");
-    expect(w.get("a").attributes("href")).toBe(`/documentos/${DOC_ID}`);
+    expect(w.get("section a").attributes("href")).toBe(`/documentos/${DOC_ID}`);
     const panel = buttonNamed(w, "Cómo lo he calculado")!;
     expect(panel.attributes("aria-expanded")).toBe("false");
     expect(w.find("ol ol").exists()).toBe(false);
@@ -406,8 +435,9 @@ describe("chat: errores y límite", () => {
       ),
     );
     expect((input(w).element as HTMLInputElement).value).toBe("dos");
-    expect(log(w).text()).not.toContain("dos");
-    expect(JSON.parse(sessionStorage.getItem("kapataz.chat")!).conversationId).toBeNull();
+    // Puede que se haya borrado en otro sitio: no queda nada de ella.
+    expect(log(w).text()).not.toContain("uno");
+    expect(sessionStorage.getItem("kapataz.chat")).toBeNull();
   });
 
   it("429: avisa, devuelve el texto al campo y no lo bloquea req('RNF-16')", async () => {
@@ -814,6 +844,11 @@ describe("chat: adjuntar un documento", () => {
             history: createMemoryHistory(),
             routes: [
               { path: "/", component: ChatView },
+              {
+                path: "/conversaciones",
+                name: "conversations",
+                component: { template: "<div />" },
+              },
               { path: "/facturas", name: "invoices", component: { template: "<div />" } },
               { path: "/documentos", name: "documents", component: { template: "<div />" } },
             ],

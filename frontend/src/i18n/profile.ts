@@ -5,7 +5,6 @@ export default {
     intro: "Salen en tus presupuestos y facturas.",
     loading: "Cargando tus datos",
     loadError: "No se han podido cargar tus datos. No se ha perdido nada.",
-    retry: "Volver a intentarlo",
     required: "Obligatorio",
     neededToIssue: "Necesario para emitir",
     sections: {
@@ -107,6 +106,7 @@ export default {
     nameError: "Escribe el nombre del cliente.",
     duplicate:
       "Otro cliente ya tiene ese NIF. Todavía no se pueden juntar dos clientes, así que no se ha guardado nada.",
+    loading: "Cargando los datos del cliente",
     loadError: "No se han podido cargar los datos del cliente.",
     saved: "Datos del cliente guardados.",
     edit: "Editar datos",

@@ -6,7 +6,7 @@ Es opaco para el cliente: base64 de los campos por los que se ordena.
 import base64
 import binascii
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 
 from kapataz.application.errors import ApplicationError
 
@@ -37,4 +37,8 @@ def cursor_instant(text: str) -> datetime:
     if at.tzinfo is None:
         msg = "El instante de un cursor lleva zona horaria."
         raise ValueError(msg)
-    return at
+    try:
+        return at.astimezone(UTC)
+    except OverflowError as error:
+        msg = "El instante de un cursor no cabe en UTC."
+        raise ValueError(msg) from error

@@ -1,8 +1,9 @@
 // El PDF de un presupuesto: pedirlo con la sesión, descargarlo o abrir el menú de compartir del
 // sistema (docs/07 §6, RF-PR-08). Aquí no se envía nada al cliente ni se cambia el estado.
-import { onBeforeUnmount, ref, shallowRef } from "vue";
+import { onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import { online } from "@/lib/online";
 import { useQuotesStore } from "@/stores/quotes";
-import type { ApiResult } from "@/api/result";
+import { failedState, type ApiResult } from "@/api/result";
 import { getQuotePdf } from "./api";
 
 export type DeliveryMode = "share" | "download";
@@ -51,10 +52,14 @@ type PdfFetcher = (id: string, version?: number) => Promise<ApiResult<Blob>>;
 export function usePdfDelivery(fetchPdf: PdfFetcher = getQuotePdf) {
   const quotes = useQuotesStore();
   const blob = shallowRef<Blob | null>(null);
-  const state = ref<"idle" | "loading" | "ready" | "error">("idle");
+  const state = ref<"idle" | "loading" | "ready" | "error" | "offline">("idle");
   const notice = ref<DeliveryNotice>(null);
   let seq = 0;
+  let last: [id: string, version?: number] | null = null;
   onBeforeUnmount(() => seq++);
+  watch(online, (now) => {
+    if (now && state.value === "offline" && last) void load(...last);
+  });
 
   /** Olvida el PDF cargado: se ha cambiado de presupuesto o de versión. */
   function reset() {
@@ -67,12 +72,13 @@ export function usePdfDelivery(fetchPdf: PdfFetcher = getQuotePdf) {
   /** Pide el PDF al servidor. Una respuesta vieja no pisa a una nueva. */
   async function load(id: string, version?: number): Promise<boolean> {
     const mine = ++seq;
+    last = [id, version];
     state.value = "loading";
     blob.value = null;
     const r = quotes.observe(await fetchPdf(id, version));
     if (mine !== seq) return false;
     if (!r.ok) {
-      state.value = "error";
+      state.value = failedState(r);
       return false;
     }
     blob.value = r.data;

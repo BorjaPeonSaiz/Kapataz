@@ -1,7 +1,8 @@
 """FakeLlm: el gemelo determinista de ``ClaudeLlm`` para CI, pruebas y la demo sin clave (ADR-008).
 
-Sigue el mismo contrato que ``LlmPort``: texto por trozos, llamadas a
-herramientas solo al terminar bien, un ``UsageReported`` y el ``ChatFinished``
+Sigue el mismo contrato que ``LlmPort``: un ``UsageReported`` con la entrada,
+texto por trozos, llamadas a herramientas solo al terminar bien, otro
+``UsageReported`` con el total y el ``ChatFinished``
 con su ``ModelTurn``, o el error tipado que daría el adaptador real.
 
 - **Modo de demostración** (``LLM_BACKEND=fake``): sin guion, responde siempre
@@ -149,6 +150,7 @@ class FakeLlm:
         if reply.failure in _BEFORE_STREAM:
             raise _before_stream_error(reply.failure)
         usage = LlmUsage(input_tokens=_input_tokens(request), output_tokens=0)
+        yield UsageReported(usage, FAKE_MODEL, complete=False)
         chunks = reply.chunks
         limit = reply.fail_after_chunks
         if limit is None and reply.failure in {FakeFailure.CUT, FakeFailure.TIMEOUT}:

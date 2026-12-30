@@ -4,9 +4,9 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10 en curso: fases 1 a 5, 8 reducida y 9, integradas; la 14 (PWA), cerrada en local, sin push; toca la 15.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10 en curso: fases 1 a 5, 8 reducida, 9, 14 y 15, integradas; toca la 19 reducida.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
-**Meta: el cierre de portafolio**, en local y sin servidor. Orden: 8 reducida, 9 y 14 (hechas), 15, 19 reducida y 20; lo último, de pago, el piloto y la demo en local con Claude real.
+**Meta: el cierre de portafolio**, en local y sin servidor. Orden: 8 reducida, 9, 14 y 15 (hechas), 19 reducida y 20; lo último, de pago, el piloto y la demo en local con Claude real.
 
 | Bloque | PR y commit en `main` | Dónde está el detalle |
 |---|---|---|
@@ -25,16 +25,19 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 5, superadministración en el servidor | #38 (`babc13c`) | `docs/02` §5.3; ADR-031, «Cómo queda en la fase 5»; `despliegue.md` §4.5 a §4.8 |
 | 10, fase 8 reducida, borrado | #39 (`cf1bdb7`) | ADR-039, «Precisiones de la fase 8»; `docs/02` §5.4 |
 | 10, fase 9, demostración desde la app | #41 (`903df99`) | `docs/11` §7; ADR-020 y ADR-024, «Precisiones de la fase 9» |
-| 10, fase 14, PWA | En `bloque-10-fase-14-pwa`, sin PR | ADR-027, «Precisiones de la fase 14»; `docs/11` §11 |
+| 10, fase 14, PWA | #42 (`fa57332`) | ADR-027, «Precisiones de la fase 14»; `docs/11` §11 |
+| 10, fase 15, estados, conversaciones y «Parar» | #43 | `docs/11` §5.5 y §13.1; ADR-028, «Precisiones de la fase 15» |
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 | Aviso de IA, texto nuevo (`2026-12-30`) | #40 (`5787ad2`) | `docs/02`, «Microcopias clave» |
 
-**Última verificación completa** (30/12/2026, fase 14, tras las correcciones): estáticas en verde; 6.670 pruebas del backend con PostgreSQL (22 saltadas porque piden Linux, Tesseract o modelos de voz que no están en local), `domain/` al 97 % solo con sus pruebas unitarias; SPA con type-check, eslint, 1.171 pruebas, build y 20 de navegador; gitleaks, Trivy, Semgrep y audits sin hallazgos. `/code-review medium` (9 hallazgos) y las dos revisiones, sin bloqueantes ni altos: corregidos R10-55 a R10-67 y S10-47 a S10-53, salvo R10-61 (aceptado, ADR-027) y S10-52 (`docs/pendientes.md`).
+**Última verificación completa** (30/12/2026, fase 15, tras las correcciones): estáticas en verde; 6.696 pruebas del backend con PostgreSQL (22 saltadas porque piden Linux, Tesseract o modelos de voz que no están en local), `domain/` al 99 % con las pruebas sin base de datos; SPA con type-check, eslint, 1.207 pruebas, build y 24 de navegador; gitleaks, Trivy, Semgrep y audits sin hallazgos. `/code-review medium` (7 hallazgos) y las dos revisiones: `seguridad-ia` encontró uno alto, S15-01 (al parar una respuesta, su gasto de IA contaba cero), corregido. Corregidos también RC-15-01 a 08, S15-02, S15-04, S15-05 y dos anteriores a la fase; el resto, en `docs/pendientes.md`.
 
 - **Prueba manual de las fases 3 y 4** (Borja, 28/12/2026, Chrome en Windows, en local): bien el registro, la verificación del correo, la verificación en dos pasos con una app de códigos, el código de recuperación y el cierre de otra sesión. Sin probar a mano: el bloqueo por intentos, la recuperación de la contraseña y la app en un móvil real.
 - **Prueba manual de la fase 5** (Borja, 29/12/2026, PowerShell en Windows, en local): bien los ajustes, los valores rechazados y el alta del superadministrador con `kapataz-admin`. Encontró que `local-up.sh` no creaba los roles desde Git Bash; corregido. Sin probar a mano: la petición del código al subir un límite, que aún no tiene pantalla.
 - **Prueba manual de la fase 8** (Borja, 29/12/2026, en local, ya integrada): bien subir dos PDF dañados, cancelar, borrar y borrar el mismo desde dos pestañas. Vaciar la demostración se prueba con la fase 9.
 - **Prueba manual del aviso de IA nuevo** (Borja, 30/12/2026, en local, ya integrado): todos los pasos bien. El abogado lo ve igualmente antes de usar datos reales.
+- **Prueba manual de la fase 14** (Borja, 30/12/2026, Chrome en Windows, en local): bien instalar la app, quedarse sin conexión y volver, y cerrar sesión con dos ventanas. Sin probar a mano: el aviso de versión nueva y los móviles reales (fase 20).
+- **Prueba manual de la fase 15** (Borja, 30/12/2026, Chrome en Windows, en local): bien parar una respuesta, reabrir y borrar una conversación, la sesión cerrada desde otra ventana, y sin conexión y volver. Acepta cómo cuenta una respuesta parada (ADR-028).
 - **`main`:** protegida. Check `ci` obligatorio, rama al día, conversaciones resueltas y sin force push.
 - **Nada que cueste dinero hasta el final** (Borja, 28/12/2026): ni servidor, ni demo en producción, ni API de Claude. Lista y orden, en `docs/pendientes.md`, «Lo que cuesta dinero».
 - **Excepciones aprobadas, abiertas hasta la 1.0.0** (`docs/pendientes.md`): móvil real de los Bloques 1, 9 y 9b; medida de la voz y de las 20 fotos reales, con `base`, 120 s, umbral 79 y 90 % como valores provisionales; evaluaciones de pago de los Bloques 4 y 6. El reindexado en menos de 2 min se mide en el Bloque 12.
@@ -42,13 +45,11 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Push y PR de la fase 14**, con permiso de Borja. «Para leer tú»: la dependencia nueva (`frontend/package.json`) y la hoja de cobro (`PaymentSheet.vue`); no hay migraciones ni cambios de permisos.
-2. Integrada la 14, la **fase 15** (plan maestro, §7), en su propia rama y tras un `/clear`. La 6 (pantallas de superadministración) va tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
-3. Si Borja encuentra algo al probar la fase 9, se arregla antes, en su propia rama.
+1. **Fase 19 reducida** (plan maestro, §7; propuesta 05), en una rama nueva sacada de `origin/main`. Después, la 20. La 6 y la 16 van tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
+2. Si Borja encuentra algo al probar la fase 9, se arregla antes, en su propia rama.
 
 ## Espera a Borja
 
-- **Probar la fase 14 en local** (unos 10 minutos; la imagen local la lleva): instalarla en Chrome, sin conexión y cerrar sesión con dos ventanas. El móvil real, en la fase 20.
 - **Probar la fase 9 en local**, ya integrada (unos 10 minutos; la imagen local ya la lleva): cargar, entrar, vaciar y volver a cargar.
 - **Confirmar las ofertas de la demo:** salen de `samples/purchases/`, que el 26/12/2026 se dejó solo para evaluación (ADR-020, «Precisiones de la fase 9»).
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).
@@ -59,13 +60,14 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 Solo lo del bloque en curso. Lo demás está en `docs/pendientes.md`, y lo nuevo que no sea de este bloque se apunta allí.
 
 - La propuesta 04 (fila de la fase 2) cita RF-CF-03 como «navegación», pero RF-CF-03 es la exportación de datos. Las pruebas del menú llevan RNF-10 y las del cierre de sesión, RF-AC-02.
-- Los arreglos de las revisiones de las fases 1 (S10-18 a 21), 2, 3, 3b, 4, 5, 8, 9 y 14 no han vuelto a pasar por ellas.
+- Los arreglos de las revisiones de las fases 1 (S10-18 a 21), 2, 3, 3b, 4, 5, 8, 9, 14 y 15 no han vuelto a pasar por ellas.
 - Las pruebas de navegador no cubren WebKit, axe ni los escenarios Gherkin (Bloque 11), y descargan el PDF en vez de compartirlo. `ScriptedLlm` repite el identificador de las llamadas entre iteraciones del turno: el orquestador solo los empareja dentro de cada una.
 
 ## Trampas del entorno
 
 Las de la verificación (vitest, Prettier, mypy, puertos, PostgreSQL de pruebas, gitleaks y Trivy) están en la skill `kapataz-verificar`, y la del reloj parado, en `.claude/rules/pruebas.md`.
 
+- **`npm run build`, desde PowerShell:** desde Bash (`/d/...`), Vite mete `pinia` dos veces y la app compilada no arranca.
 - **Python en Windows:** no te fíes de `python` ni de `python3`. En `backend/`, `uv run …`; fuera, `uv run --no-project --python 3.12 python …`.
 - **Docker Desktop:** hay que arrancarlo a mano antes de las pruebas de integración o de `deploy/local-up.sh`.
 - **OCR en local:** Tesseract no está en el portátil. Las pruebas y medidas con OCR corren en la imagen `ocr-test`; la orden, en `docs/04` §7.9. Lleva el `src/` de cuando se construyó: tras cambiar la app, reconstrúyela.

@@ -78,7 +78,7 @@ describe("QuoteView", () => {
   });
 
   it.each([
-    ["sin conexión", { ok: false, offline: true }, "No hay conexión"],
+    ["sin conexión", { ok: false, offline: true }, "Sin conexión"],
     ["un error", { ok: false, status: 500 }, "No se ha podido cargar el presupuesto"],
   ])("%s se puede reintentar req('RNF-08')", async (_name, failure, text) => {
     api.getQuote.mockResolvedValueOnce(failure);

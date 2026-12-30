@@ -4,9 +4,11 @@
 // sale de la app si el usuario lo comparte o lo copia. Lleva datos personales: no va a los logs.
 import { computed, onMounted, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
+import { failedState } from "@/api/result";
 import { PROBLEM } from "@/api/problem";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
+import LoadState from "@/components/base/LoadState.vue";
 import { canSharePdf } from "@/features/quotes/usePdfDelivery";
 import { useQuotesStore } from "@/stores/quotes";
 import { getClaim, getInvoicePdf, type Invoice } from "./api";
@@ -17,7 +19,7 @@ const { t } = useI18n();
 const quotes = useQuotesStore();
 const uid = useId();
 
-const state = ref<"loading" | "ready" | "error" | "notOverdue">("loading");
+const state = ref<"loading" | "ready" | "error" | "offline" | "notOverdue">("loading");
 const text = ref("");
 const hasIban = ref(true);
 const attach = ref(true);
@@ -29,16 +31,18 @@ const canShare = typeof navigator.share === "function";
 const canAttach = canSharePdf();
 const ready = computed(() => state.value === "ready");
 
-onMounted(async () => {
+async function load() {
+  state.value = "loading";
   const r = quotes.observe(await getClaim(props.invoice.id));
   if (!r.ok) {
-    state.value = r.type === PROBLEM.invoiceNotOverdue ? "notOverdue" : "error";
+    state.value = r.type === PROBLEM.invoiceNotOverdue ? "notOverdue" : failedState(r);
     return;
   }
   text.value = r.data.text;
   hasIban.value = r.data.has_iban;
   state.value = "ready";
-});
+}
+onMounted(load);
 
 async function share() {
   if (!ready.value || busy.value) return;
@@ -90,12 +94,17 @@ async function copy() {
     @cancel="emit('close')"
   >
     <div class="flex flex-col gap-3">
-      <p v-if="state === 'loading'" role="status">{{ t("invoices.claim.loading") }}</p>
-      <BaseAlert v-else-if="state === 'error'" tone="danger" :title="t('invoices.claim.error')" />
       <BaseAlert
-        v-else-if="state === 'notOverdue'"
+        v-if="state === 'notOverdue'"
         tone="info"
         :title="t('invoices.claim.notOverdue')"
+      />
+      <LoadState
+        v-else-if="state !== 'ready'"
+        :state="state"
+        :loading="t('invoices.claim.loading')"
+        :error="t('invoices.claim.error')"
+        @retry="load"
       />
       <template v-else>
         <p class="text-sm text-text">{{ t("invoices.claim.intro") }}</p>

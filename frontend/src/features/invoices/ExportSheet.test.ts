@@ -127,4 +127,15 @@ describe("exportar el libro", () => {
     expect(w.text()).toContain("Elige un periodo más corto.");
     expect(confirmButton(w).attributes("aria-disabled")).toBe("true");
   });
+
+  it("si el recuento no llega, se puede volver a pedir req('RNF-08')", async () => {
+    api.getExportSummary.mockResolvedValueOnce({ ok: false, status: 0, offline: true });
+    const w = await mountSheet();
+    expect(confirmButton(w).attributes("aria-disabled")).toBe("true");
+    const retry = w.findAll("button").find((b) => b.text() === "Volver a intentarlo")!;
+    await retry.trigger("click");
+    await vi.advanceTimersByTimeAsync(400);
+    expect(w.find("[role=alert]").exists()).toBe(false);
+    expect(confirmButton(w).attributes("aria-disabled")).toBeUndefined();
+  });
 });

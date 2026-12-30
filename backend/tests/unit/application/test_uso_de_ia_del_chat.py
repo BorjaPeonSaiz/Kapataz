@@ -6,10 +6,13 @@ ponderados, y la cierra con los tokens que informa la API, también si falla.
 """
 
 import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
 from uuid import uuid4
 
 import pytest
 
+from kapataz.application.agent.events import AnswerText
 from kapataz.application.agent.results import ToolOutput
 from kapataz.application.ai_usage.metering import (
     LIMIT_REACHED_MESSAGE,
@@ -17,6 +20,7 @@ from kapataz.application.ai_usage.metering import (
     estimated_chat_input_tokens,
 )
 from kapataz.application.ports.ai_usage import AiUsageEntry, AiUsageStatus
+from kapataz.application.ports.llm import TextDelta
 from kapataz.application.ports.structured_llm import (
     LlmLimitReachedError,
     LlmRefusalError,
@@ -28,7 +32,7 @@ from kapataz.domain.ai_usage.model import CostWeights, TokenCount
 from kapataz.domain.assistant.ids import AgentRunId
 from kapataz.domain.assistant.tools import ToolName
 from kapataz.infrastructure.llm.fake_llm import FakeFailure, FakeReply, FakeToolCall
-from tests.agent_support import ScriptedExecutor, agent, run_turn
+from tests.agent_support import USER, ScriptedExecutor, agent, run_turn
 from tests.ai_usage_support import NOW, meter
 from tests.chat_support import chat_request, collect, collect_until_error
 from tests.fakes.memory_uow import AiUsageRecord, MemoryUnitOfWorkFactory
@@ -170,3 +174,53 @@ def test_la_segunda_peticion_reserva_tambien_lo_que_vuelve_del_modelo():
 
     first, second = (row.entry.reserved_tokens for row in _rows(factory))
     assert second > first
+
+
+def test_llm10_parar_la_respuesta_cuenta_la_entrada_y_lo_ya_emitido():
+    factory = MemoryUnitOfWorkFactory()
+    text = "palabra " * 30
+    metered = MeteredLlm(RecordingLlm(script=[FakeReply(text=text)]), meter(factory), TENANT, RUN)
+
+    async def stop_halfway() -> str:
+        shown = ""
+        events = metered.stream_chat(chat_request("hola"))
+        async for event in events:
+            if isinstance(event, TextDelta):
+                shown += event.text
+                if len(shown) > len(text) / 2:
+                    break
+        assert isinstance(events, AsyncGenerator)
+        await events.aclose()
+        return shown
+
+    shown = asyncio.run(stop_halfway())
+
+    [row] = _rows(factory)
+    assert row.status is AiUsageStatus.FAILED
+    assert row.model == "fake-llm"
+    assert row.tokens.input_tokens > 0
+    assert row.tokens.output_tokens >= len(shown) / 4
+
+
+def test_llm10_parar_el_turno_entero_tambien_lo_cuenta():
+    factory = MemoryUnitOfWorkFactory()
+    setup = agent(
+        RecordingLlm(script=[FakeReply(text="uno dos tres " * 20)]), binder=meter(factory)
+    )
+
+    async def stop_at_first_word() -> None:
+        prepared = await setup.orchestrator.prepare(USER, "hola", None)
+        async with aclosing(setup.orchestrator.run(prepared)) as events:
+            async for event in events:
+                if isinstance(event, AnswerText):
+                    break
+        # El generador del modelo lo cierra el bucle de eventos al soltarlo.
+        for _ in range(20):
+            await asyncio.sleep(0)
+
+    asyncio.run(stop_at_first_word())
+
+    [row] = factory.state.ai_usage.values()
+    assert row.status is AiUsageStatus.FAILED
+    assert row.tokens.input_tokens > 0
+    assert row.tokens.output_tokens > 0

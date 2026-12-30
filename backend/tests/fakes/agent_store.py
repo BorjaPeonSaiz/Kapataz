@@ -11,12 +11,15 @@ from datetime import datetime
 from kapataz.application.ports.agent import (
     AgentRunRecord,
     AgentStepRecord,
+    ConversationCursor,
+    ConversationListItem,
     MessageRole,
+    PastMessage,
     StoredMessage,
 )
 from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.assistant.ids import AgentRunId, ConversationId
-from kapataz.domain.assistant.tools import ToolName
+from kapataz.domain.assistant.tools import TOOL_CATALOG, ToolKind, ToolName
 from kapataz.domain.assistant.trace import AgentRunOutcome
 
 MAX_USER_MESSAGE = 4000
@@ -30,6 +33,8 @@ class StoredConversation:
     created_at: datetime
     last_message_at: datetime
     messages: list[tuple[StoredMessage, AgentRunId | None]] = field(default_factory=list)
+    # La hora de cada mensaje, en el mismo orden.
+    written_at: list[datetime] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,7 +103,77 @@ class InMemoryAgentStore:
             msg = "El turno no existe."
             raise LookupError(msg)
         conversation.messages.append((StoredMessage(role, content), agent_run_id))
+        conversation.written_at.append(at)
         conversation.last_message_at = max(conversation.last_message_at, at)
+
+    async def page(
+        self,
+        tenant_id: TenantId,
+        user_id: UserId,
+        *,
+        since: datetime,
+        after: ConversationCursor | None,
+        limit: int,
+    ) -> tuple[ConversationListItem, ...]:
+        found = []
+        for conversation_id, conversation in self.conversations.items():
+            if (conversation.tenant_id, conversation.user_id) != (tenant_id, user_id):
+                continue
+            alive = [
+                message.content
+                for (message, _), at in zip(
+                    conversation.messages, conversation.written_at, strict=True
+                )
+                if at >= since
+            ]
+            if alive:
+                last = conversation.last_message_at
+                found.append(ConversationListItem(conversation_id, last, alive[0]))
+        found.sort(key=lambda item: (item.last_message_at, item.id), reverse=True)
+        if after is not None:
+            seen = (after.last_message_at, after.id)
+            found = [item for item in found if (item.last_message_at, item.id) < seen]
+        return tuple(found[:limit])
+
+    async def past_messages(
+        self,
+        tenant_id: TenantId,
+        user_id: UserId,
+        conversation_id: ConversationId,
+        *,
+        since: datetime,
+        limit: int,
+    ) -> tuple[PastMessage, ...] | None:
+        if await self.recent_messages(tenant_id, user_id, conversation_id, limit=1) is None:
+            return None
+        conversation = self.conversations[conversation_id]
+        consulted = {
+            step.agent_run_id
+            for step in self.steps
+            if step.valid and step.tool and TOOL_CATALOG[step.tool].kind is ToolKind.READ
+        }
+        past = [
+            PastMessage(
+                role=message.role,
+                content=message.content,
+                created_at=at,
+                agent_run_id=run_id,
+                consulted=run_id in consulted,
+            )
+            for (message, run_id), at in zip(
+                conversation.messages, conversation.written_at, strict=True
+            )
+            if at >= since
+        ]
+        return tuple(past[-limit:])
+
+    async def delete(
+        self, tenant_id: TenantId, user_id: UserId, conversation_id: ConversationId
+    ) -> bool:
+        if await self.recent_messages(tenant_id, user_id, conversation_id, limit=1) is None:
+            return False
+        del self.conversations[conversation_id]
+        return True
 
     async def start_run(self, run: AgentRunRecord) -> None:
         conversation = self.conversations.get(run.conversation_id)

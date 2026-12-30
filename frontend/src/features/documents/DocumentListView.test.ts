@@ -462,3 +462,41 @@ describe("DocumentListView: sin resumen", () => {
     expect(w.findAll('[data-row="A"] button')).toHaveLength(0);
   });
 });
+
+describe("DocumentListView: vacío y sin conexión (docs/11 §13.1)", () => {
+  it("un filtro sin nada deja quitarlo req('RNF-10')", async () => {
+    backend = [summary("A", { status: "needs_review" })];
+    const w = await mountList();
+    await w
+      .findAll("button")
+      .find((b) => b.text().startsWith("Con problemas"))!
+      .trigger("click");
+    await flushPromises();
+    await w
+      .findAll("button")
+      .find((b) => b.text() === "Quitar el filtro")!
+      .trigger("click");
+    await flushPromises();
+    expect(w.findAll("ul[aria-label] li")).toHaveLength(1);
+  });
+
+  it("sin conexión sale un solo aviso, y no dice que no haya documentos req('RNF-08')", async () => {
+    api.listDocuments.mockRejectedValue(new TypeError("red"));
+    const w = await mountList();
+    expect(w.text().match(/Sin conexión|No hay conexión/g)).toHaveLength(1);
+    expect(w.text()).not.toContain("Quitar el filtro");
+  });
+
+  it("si falla al cambiar de filtro, no deja los del anterior req('RNF-08')", async () => {
+    backend = [summary("A", { status: "needs_review" })];
+    const w = await mountList();
+    api.listDocuments.mockResolvedValue({ ok: false, status: 500 });
+    await w
+      .findAll("button")
+      .find((b) => b.text().startsWith("Con problemas"))!
+      .trigger("click");
+    await flushPromises();
+    expect(w.findAll("ul[aria-label] li")).toHaveLength(0);
+    expect(w.text()).toContain("Volver a intentarlo");
+  });
+});

@@ -6,6 +6,12 @@ import { problemType } from "./problem";
 
 type S = components["schemas"];
 
+/** En qué punto está una pantalla con datos. */
+export type ViewState = "loading" | "ready" | "notFound" | "error" | "offline";
+
+/** Por qué una pantalla no tiene sus datos (`LoadState`). */
+export const failedState = (failure: ApiFailure) => (failure.offline ? "offline" : "error");
+
 /** Un dato que falta para enviar el presupuesto (422 `faltan-datos-para-enviar`). */
 export type MissingItem = { field: string; line_id: string | null };
 

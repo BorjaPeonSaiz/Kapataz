@@ -79,6 +79,11 @@ from kapataz.application.use_cases.catalog.update_catalog_item import UpdateCata
 from kapataz.application.use_cases.change_password import ChangePassword
 from kapataz.application.use_cases.check_health import CheckHealth
 from kapataz.application.use_cases.complete_login import CompleteLogin
+from kapataz.application.use_cases.conversations import (
+    DeleteConversation,
+    GetConversation,
+    ListConversations,
+)
 from kapataz.application.use_cases.customers.create_customer import CreateCustomer
 from kapataz.application.use_cases.customers.get_customer import GetCustomer
 from kapataz.application.use_cases.customers.search_customers import SearchCustomers
@@ -400,6 +405,9 @@ def build_services(
         stream_chat_reply=StreamChatReply(
             orchestrator, subscriptions, monthly_usage, admission=chat_admission
         ),
+        list_conversations=ListConversations(agent_store, clock),
+        get_conversation=GetConversation(agent_store, uow_factory, clock),
+        delete_conversation=DeleteConversation(agent_store),
         check_health=CheckHealth(database_probe, llm, settings.git_commit),
         import_documents=ImportDocuments(
             ImportDocument(uow_factory, storage, clock), subscriptions

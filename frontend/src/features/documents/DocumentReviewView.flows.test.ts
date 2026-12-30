@@ -457,3 +457,41 @@ describe("DocumentReviewView: solo lectura", () => {
     expect(w.text()).toContain("Tu suscripción ha terminado");
   });
 });
+
+describe("DocumentReviewView: cargando, sin conexión y fallo (docs/11 §13.1)", () => {
+  it("distingue la falta de red del fallo y deja reintentar req('RNF-08')", async () => {
+    const { w } = await open(detail());
+    w.unmount();
+    api.getDocument.mockRejectedValue(new TypeError("red"));
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: "/documentos", name: "documents", component: { template: "<div />" } },
+        { path: "/documentos/:id", name: "document-review", component: DocumentReviewView },
+      ],
+    });
+    await router.push(`/documentos/${DOC_ID}`);
+    wrapper = mount(DocumentReviewView, { global: { plugins: [router] } });
+    expect(wrapper.find("[data-testid=skeleton]").exists()).toBe(true);
+    await flushPromises();
+    expect(wrapper.text()).toContain("Sin conexión.");
+    api.getDocument.mockResolvedValue({ ok: false, status: 500 });
+    await button(wrapper, "Volver a intentarlo")!.trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).not.toContain("Sin conexión.");
+    expect(wrapper.get("[role=alert]").text()).not.toBe("");
+  });
+
+  it("si solo falla el PDF, se pide otra vez sin perder lo corregido req('RF-IN-06') req('RNF-08')", async () => {
+    const { w } = await open(detail());
+    expect(w.text()).toContain("No se ha podido cargar el documento original.");
+    const number = w.findAll("input").find((i) => i.element.value === "F-1")!;
+    await number.setValue("F-2");
+    api.getDocumentFile.mockRejectedValueOnce(new TypeError("red"));
+    await button(w, "Volver a intentarlo")!.trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("Sin conexión. Se cargará cuando vuelva.");
+    expect(api.getDocument).toHaveBeenCalledTimes(1);
+    expect(number.element.value).toBe("F-2");
+  });
+});

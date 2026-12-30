@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { nextTick } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { createI18n } from "vue-i18n";
-import { spaceChanged } from "@/api/space";
+import { sessionRejections } from "@/api/session";
+import { navigation, spaceChanged } from "@/api/space";
+import { sessionEnded, takePlace } from "@/features/account/accessState";
 import esES from "@/i18n/es-ES";
 import { useSessionStore } from "@/stores/session";
 import { useAiNoticeStore } from "@/stores/aiNotice";
@@ -12,6 +15,11 @@ import App from "./App.vue";
 
 const stub = { template: "<div />" };
 const auth = { requiresAuth: true };
+/** Una pantalla con datos y con cambios sin guardar: no deja salir. */
+const editor = {
+  template: "<main>Marta López, 1.210,00 €</main>",
+  beforeRouteLeave: () => false,
+};
 
 const MOBILE = 360;
 const TABLET = 800;
@@ -41,6 +49,7 @@ async function mountAt(path: string, { width = TABLET, space = "own" as "own" | 
     history: createMemoryHistory(),
     routes: [
       { path: "/", name: "chat", component: stub, meta: auth },
+      { path: "/conversaciones", name: "conversations", component: stub, meta: auth },
       { path: "/documentos", name: "documents", component: stub, meta: auth },
       { path: "/documentos/:id", name: "document-review", component: stub, meta: auth },
       { path: "/presupuestos", name: "quotes", component: stub, meta: auth },
@@ -53,6 +62,7 @@ async function mountAt(path: string, { width = TABLET, space = "own" as "own" | 
       { path: "/mis-datos", name: "profile", component: stub, meta: auth },
       { path: "/compras", name: "purchases", component: stub, meta: auth },
       { path: "/ajustes", name: "settings", component: stub, meta: auth },
+      { path: "/con-cambios", name: "editor", component: editor, meta: auth },
       { path: "/acceso", name: "login", component: stub },
     ],
   });
@@ -72,6 +82,8 @@ async function menuItems(w: Awaited<ReturnType<typeof mountAt>>) {
 afterEach(() => {
   vi.unstubAllGlobals();
   spaceChanged.value = false;
+  sessionEnded.value = false;
+  takePlace(undefined);
   document.body.innerHTML = "";
 });
 
@@ -239,5 +251,52 @@ describe("Espacio de la sesión", () => {
     await flushPromises();
     const alert = w.get("[data-testid='space-changed']");
     expect(alert.text()).toContain("Recargar");
+  });
+});
+
+describe("Sesión perdida con una pantalla abierta (S7-06)", () => {
+  it("quita los datos al momento y va al acceso, aunque hubiera cambios sin guardar req('RNF-08')", async () => {
+    const w = await mountAt("/con-cambios?linea=2");
+    expect(w.text()).toContain("Marta López");
+    sessionRejections.value++;
+    await nextTick();
+    expect(w.text()).not.toContain("Marta López");
+    expect(w.find("nav").exists()).toBe(false);
+    await flushPromises();
+    expect(w.vm.$route.name).toBe("login");
+    expect(sessionEnded.value).toBe(true);
+    expect(takePlace(testUser().user_id)).toBe("/con-cambios?linea=2");
+  });
+
+  it("la página no se recuerda para otra persona ni desde la demostración req('RNF-08') req('RN-10')", async () => {
+    await mountAt("/facturas");
+    sessionRejections.value++;
+    await flushPromises();
+    expect(takePlace("otra")).toBeNull();
+    expect(takePlace(testUser().user_id)).toBeNull();
+
+    await mountAt("/facturas", { space: "demo" });
+    sessionRejections.value++;
+    await flushPromises();
+    expect(takePlace(testUser().user_id)).toBeNull();
+  });
+
+  it("si el acceso no se puede cargar, recarga la página en él req('RNF-08')", async () => {
+    const reload = vi.spyOn(navigation, "reload").mockImplementation(() => undefined);
+    const w = await mountAt("/facturas");
+    vi.spyOn(w.vm.$router, "replace").mockRejectedValue(new Error("chunk"));
+    sessionRejections.value++;
+    await flushPromises();
+    expect(reload).toHaveBeenCalledWith("/acceso");
+    reload.mockRestore();
+  });
+
+  it("cerrar la sesión a propósito no dice que se haya perdido req('RF-AC-02')", async () => {
+    await mountAt("/facturas");
+    const session = useSessionStore();
+    session.closing = true;
+    session.clear();
+    await flushPromises();
+    expect(sessionEnded.value).toBe(false);
   });
 });

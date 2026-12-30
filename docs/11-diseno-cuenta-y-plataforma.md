@@ -152,6 +152,10 @@ Lista en «Seguridad»: «Chrome en Android · Activa hace 5 minutos · Esta ses
 
 **Sesión perdida (S7-06, fase 15):** si una petición responde 401 en una pantalla con sesión, la app vacía sus datos de la memoria y va al acceso con «Tu sesión se ha cerrado». Tras entrar vuelve a la misma página.
 
+- La detecta el cliente de la API, para todas las pantallas, y `App.vue` quita la vista en el momento: ningún editor pregunta antes de salir, y lo escrito sin guardar se pierde.
+- La página se recuerda en la memoria de la pestaña, y solo vale si entra la misma persona. Desde la demostración no se recuerda: se vuelve a entrar en la cuenta, y ese documento no está en ella.
+- Cerrar la sesión a propósito no dice que se haya cerrado ni recuerda la página.
+
 ## 6. Tus datos (`/ajustes/datos`)
 
 ### 6.1 Exportar (RF-CF-03, fase 7)
@@ -310,6 +314,16 @@ Página propia, sobria y pensada para el escritorio, aunque se puede usar en el 
 Cada vista con datos tiene cinco estados, y ninguno es una pantalla en blanco: cargando (esqueleto, sin saltos al llegar los datos), vacío (qué es y qué hacer), vacío por filtro («Quitar filtros»), error (qué ha pasado y «Reintentar») y sin conexión.
 
 **Chat:** «Parar» sustituye a «Enviar» mientras llega la respuesta; lo recibido se queda, marcado «Respuesta interrumpida». «Conversaciones» lista las de los últimos 90 días por fecha y primera frase, se reabren y se pueden borrar (K21). Al reabrir una, «Cómo lo he calculado» no está, y lo dice.
+
+**Cómo queda (30/12/2026):**
+
+- `LoadState` pinta cargando, sin conexión y error donde no hay un listado; `ListResults`, los listados. «Reintentar» es «Volver a intentarlo», como en el resto de la app, y al volver la red se carga solo. El aviso de facturas vencidas del chat calla si falla, a propósito.
+- En la revisión de un documento, si solo falla el PDF se vuelve a pedir solo el PDF: lo que se esté corrigiendo se queda.
+- «Parar» no corta en el primer medio segundo, porque aparece donde estaba «Enviar» y un doble toque cortaría lo recién enviado. En una conversación nueva espera hasta 2 segundos a saber cuál es, para que el siguiente mensaje siga en ella. Lo gastado hasta ese momento cuenta: la entrada que informa la API y la salida estimada por el texto emitido (ADR-028).
+- Una respuesta parada o cortada no se guarda en el servidor: al reabrir la conversación, el mensaje sale sin respuesta.
+- Se enseñan los últimos 200 mensajes, y si había más lo dice. La conversación abierta en la pestaña no se vuelve a pedir, para no perder sus fuentes.
+- Borrar pide confirmación y se lleva los mensajes y las propuestas sin confirmar. Las demás pestañas del navegador la olvidan también. Lo creado desde ella se queda, y las trazas del agente, que no llevan texto, también.
+- Ver, abrir y borrar conversaciones no exige suscripción activa ni haber aceptado el aviso de IA. Mientras el asistente responde no se abre ni se borra ninguna.
 
 ### 13.2 Accesibilidad específica
 

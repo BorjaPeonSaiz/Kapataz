@@ -2,15 +2,14 @@
 // respuesta vieja no pisa a una nueva.
 import { ref } from "vue";
 import { PROBLEM } from "@/api/problem";
+import type { ViewState } from "@/api/result";
 import { useQuotesStore } from "@/stores/quotes";
 import { getInvoice, type Invoice } from "./api";
-
-export type LoadState = "loading" | "ready" | "notFound" | "error" | "offline";
 
 export function useLoadInvoice() {
   const store = useQuotesStore();
   const invoice = ref<Invoice | null>(null);
-  const state = ref<LoadState>("loading");
+  const state = ref<ViewState>("loading");
   let seq = 0;
 
   async function load(id: string, quiet = false) {

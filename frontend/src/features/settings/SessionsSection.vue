@@ -4,18 +4,17 @@
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { PROBLEM, problemMessageKey } from "@/api/problem";
-import type { ApiResult } from "@/api/result";
+import { failedState, type ApiResult } from "@/api/result";
 import BaseButton from "@/components/base/BaseButton.vue";
+import LoadState from "@/components/base/LoadState.vue";
 import FormError from "@/features/account/FormError.vue";
-import { useSessionLost } from "@/features/account/useSessionLost";
 import { formatAgo } from "@/lib/format";
 import { closeOtherSessions, closeSession, getOpenSessions, type OpenSession } from "./securityApi";
 
 const { t } = useI18n();
-const sessionLost = useSessionLost();
 
 const sessions = ref<OpenSession[] | null>(null);
-const failed = ref(false);
+const failed = ref<"offline" | "error" | null>(null);
 /** El id de la que se está cerrando, o «others». */
 const closing = ref<string | null>(null);
 const error = ref("");
@@ -24,11 +23,10 @@ const title = ref<HTMLElement>();
 const others = computed(() => (sessions.value ?? []).filter((s) => !s.current).length);
 
 async function load() {
-  failed.value = false;
+  failed.value = null;
   const r = await getOpenSessions();
   if (r.ok) sessions.value = r.data.items;
-  else if (r.type === PROBLEM.notAuthenticated) sessionLost();
-  else failed.value = true;
+  else failed.value = failedState(r);
 }
 onMounted(load);
 
@@ -48,8 +46,7 @@ async function close(what: string, run: () => Promise<ApiResult<null>>, message:
     done.value = message;
     // El botón que se pulsó ya no está.
     title.value?.focus();
-  } else if (r.type === PROBLEM.notAuthenticated) sessionLost();
-  else error.value = t(r.offline ? "errors.network" : problemMessageKey(r));
+  } else error.value = t(r.offline ? "errors.network" : problemMessageKey(r));
   closing.value = null;
 }
 </script>
@@ -66,13 +63,14 @@ async function close(what: string, run: () => Promise<ApiResult<null>>, message:
     </h2>
     <p role="status" class="text-sm text-success empty:hidden">{{ done }}</p>
     <FormError :message="error" />
-    <template v-if="failed">
-      <p role="alert" class="text-text">{{ t("settings.security.sessions.loadError") }}</p>
-      <BaseButton class="self-start" variant="secondary" @click="load">
-        {{ t("settings.usage.retry") }}
-      </BaseButton>
-    </template>
-    <template v-else-if="sessions">
+    <LoadState
+      v-if="failed || !sessions"
+      :state="failed ?? 'loading'"
+      :loading="t('settings.security.loading')"
+      :error="t('settings.security.sessions.loadError')"
+      @retry="load"
+    />
+    <template v-else>
       <ul class="flex flex-col divide-y divide-border rounded-md border border-border bg-surface">
         <li
           v-for="session in sessions"
@@ -123,6 +121,5 @@ async function close(what: string, run: () => Promise<ApiResult<null>>, message:
         {{ t("settings.security.sessions.closeOthers") }}
       </BaseButton>
     </template>
-    <p v-else role="status" class="text-muted">{{ t("settings.security.loading") }}</p>
   </section>
 </template>

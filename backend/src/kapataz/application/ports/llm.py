@@ -235,10 +235,11 @@ class ToolCallRequested:
 class UsageReported:
     """Tokens de la petición, con la caché, para la contabilidad de ADR-028.
 
-    Llega una vez por petición si la API llegó a responder, también antes de un
-    error con respuesta (rechazo, corte o caída a mitad). ``complete`` es False
-    si el flujo se cortó antes de que la API diera el total: entonces la salida
-    es la contada hasta ese momento.
+    Llega si la API empezó a responder: al principio, con la entrada, y al
+    final, con el total, también antes de un error con respuesta (rechazo, corte
+    o caída a mitad). Vale el último. ``complete`` es False mientras la API no ha
+    dado el total: entonces la salida es la informada hasta ese momento, que
+    puede ser menos que la emitida.
     """
 
     usage: LlmUsage
@@ -266,7 +267,8 @@ type ChatEvent = TextDelta | ToolCallRequested | UsageReported | ChatFinished
 class LlmPort(Protocol):
     """Chat en streaming con herramientas.
 
-    Orden de los eventos: ``TextDelta`` a medida que llega el texto; al
+    Orden de los eventos: ``UsageReported`` con la entrada, en cuanto la API
+    responde; ``TextDelta`` a medida que llega el texto; al
     terminar bien, un ``ToolCallRequested`` por llamada, ``UsageReported`` y
     ``ChatFinished``.
 

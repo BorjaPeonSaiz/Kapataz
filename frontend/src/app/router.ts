@@ -12,6 +12,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         meta: { requiresAuth: true },
       },
       {
+        path: "/conversaciones",
+        name: "conversations",
+        component: () => import("@/features/conversations/ConversationListView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
         path: "/documentos",
         name: "documents",
         component: () => import("@/features/documents/DocumentListView.vue"),

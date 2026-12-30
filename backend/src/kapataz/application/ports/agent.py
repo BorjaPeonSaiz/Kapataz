@@ -1,11 +1,13 @@
 """Conversaciones del chat y trazas del agente (migración 0017, ADR-006, ADR-030, RF-CO-07).
 
-Dos puertos, con el mismo adaptador en PostgreSQL (``PostgresAgentStore``):
+Tres puertos, con el mismo adaptador en PostgreSQL (``PostgresAgentStore``):
 
 - **``ConversationStore``**: la conversación con su **texto real** (nombres y
   domicilios de clientes), con RLS y 90 días de retención. Sirve para
   mostrarla y para reconstruir en cada turno la tabla de equivalencias, que
   nunca se guarda (ADR-030).
+- **``ConversationHistory``**: las mismas conversaciones para quien las
+  escribió: listarlas, reabrirlas y borrarlas (``docs/11`` §13.1, K21).
 - **``AgentTraceStore``**: un turno del agente (``agent_runs``) y cada llamada
   a una herramienta (``agent_steps``), **sin ningún texto**: ni mensajes, ni
   resultados, ni la tabla de equivalencias. Los parámetros pasan antes por
@@ -21,9 +23,13 @@ __all__ = [
     "AgentStepRecord",
     "AgentStore",
     "AgentTraceStore",
+    "ConversationCursor",
+    "ConversationHistory",
+    "ConversationListItem",
     "ConversationNotFoundError",
     "ConversationStore",
     "MessageRole",
+    "PastMessage",
     "StoredMessage",
 ]
 
@@ -89,6 +95,81 @@ class ConversationStore(Protocol):
 
         Dos turnos a la vez en la misma conversación se ordenan: la fila de la
         conversación se bloquea hasta el final de la transacción.
+        """
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationCursor:
+    """Posición en el listado, de la más reciente a la más antigua: la última vista."""
+
+    last_message_at: datetime
+    id: ConversationId
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationListItem:
+    """Una conversación en el listado. ``opening`` es el principio de su primer mensaje."""
+
+    id: ConversationId
+    last_message_at: datetime
+    opening: str = field(repr=False)
+
+    @property
+    def cursor(self) -> ConversationCursor:
+        return ConversationCursor(self.last_message_at, self.id)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PastMessage:
+    """Un mensaje de una conversación que se reabre. ``consulted``: su turno usó consultas."""
+
+    role: MessageRole
+    content: str = field(repr=False)
+    created_at: datetime
+    agent_run_id: AgentRunId | None
+    consulted: bool
+
+
+class ConversationHistory(Protocol):
+    """Las conversaciones de un usuario en una cuenta. ``since`` es el plazo de retención.
+
+    El borrado periódico pasa una vez al día: lo vencido no se enseña mientras tanto.
+    """
+
+    async def page(
+        self,
+        tenant_id: TenantId,
+        user_id: UserId,
+        *,
+        since: datetime,
+        after: ConversationCursor | None,
+        limit: int,
+    ) -> tuple[ConversationListItem, ...]:
+        """Las que tienen algún mensaje desde ``since``, de la más reciente a la más antigua."""
+        ...
+
+    async def past_messages(
+        self,
+        tenant_id: TenantId,
+        user_id: UserId,
+        conversation_id: ConversationId,
+        *,
+        since: datetime,
+        limit: int,
+    ) -> tuple[PastMessage, ...] | None:
+        """Los ``limit`` últimos mensajes desde ``since``, del más antiguo al más reciente.
+
+        None si la conversación no es de ese usuario en esa cuenta (o no existe).
+        """
+        ...
+
+    async def delete(
+        self, tenant_id: TenantId, user_id: UserId, conversation_id: ConversationId
+    ) -> bool:
+        """Borra la conversación con sus mensajes y sus propuestas; falso si no es suya.
+
+        Las trazas (``agent_runs``), sin texto, se quedan sin la conversación.
         """
         ...
 
@@ -168,5 +249,5 @@ class AgentTraceStore(Protocol):
         ...
 
 
-class AgentStore(ConversationStore, AgentTraceStore, Protocol):
-    """Los dos puertos con un mismo adaptador (``PostgresAgentStore``)."""
+class AgentStore(ConversationStore, ConversationHistory, AgentTraceStore, Protocol):
+    """Los tres puertos con un mismo adaptador (``PostgresAgentStore``)."""

@@ -50,8 +50,7 @@ export function useSpace() {
   }
 
   function fail(r: ApiFailure, fallback: string): false {
-    if (r.status === 401) session.clear();
-    else problem.value = r.type ? problemMessageKey(r) : fallback;
+    problem.value = r.type ? problemMessageKey(r) : fallback;
     return false;
   }
 

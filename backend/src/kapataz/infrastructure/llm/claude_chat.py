@@ -184,8 +184,8 @@ class ClaudeLlm:
         settings: AiRouteSettings,
         messages: list[dict[str, Any]],
         progress: _Progress,
-    ) -> AsyncGenerator[TextDelta]:
-        """Abre el flujo y emite el texto. Deja en ``progress`` el mensaje final o el error.
+    ) -> AsyncGenerator[TextDelta | UsageReported]:
+        """Abre el flujo y emite la entrada y el texto. ``progress`` queda con el final o el error.
 
         Los plazos solo cuentan mientras se espera al SDK, nunca durante un
         ``yield``: así el tiempo agotado no cae nunca en el código de quien consume.
@@ -220,6 +220,9 @@ class ClaudeLlm:
                 if event.type == "message_start":
                     progress.model = event.message.model
                     progress.usage = _usage(event.message.usage)
+                    # Ya, y no al final: si quien consume corta la respuesta
+                    # («Parar»), después no habría a quién decírselo.
+                    yield UsageReported(progress.usage, progress.model, complete=False)
                 elif event.type == "message_delta" and progress.usage is not None:
                     # Los tokens de salida del message_delta son el total acumulado.
                     progress.usage = replace(

@@ -71,7 +71,7 @@ const rows = computed(() => {
       : Date.parse(b.uploaded_at) - Date.parse(a.uploaded_at),
   );
 });
-const empty = computed(() => documents.loaded && rows.value.length === 0);
+const empty = computed(() => documents.loaded && !documents.problem && rows.value.length === 0);
 const emptyText = computed(() => {
   if (active.value === "review") return t("documents.empty.review");
   return t(active.value === "purchases" ? "documents.empty.purchases" : "documents.empty.filter");
@@ -95,6 +95,16 @@ async function show(key: FilterKey) {
   mustReview.value = new Set();
   rowErrors.value = {};
   await documents.setFilter(FILTERS[key]);
+}
+
+/** Por defecto «Para revisar»; si no hay nada, «Aprobados» (docs/05 §2). */
+async function showDefault() {
+  await show("review");
+  if (documents.items.length === 0 && !documents.problem) await show("approved");
+}
+async function clearFilter() {
+  await showDefault();
+  resultsHeading.value?.focus();
 }
 
 function onUploaded(ids: string[]) {
@@ -200,10 +210,8 @@ onMounted(async () => {
   incoming.value = [];
   void documents.connect();
   document.addEventListener("visibilitychange", onVisible);
-  await documents.setFilter(FILTERS.review);
-  // Por defecto «Para revisar»; si no hay nada, «Aprobados» (docs/05 §2). El foco no se mueve: no
-  // lo ha pedido nadie y puede haber una hoja abierta.
-  if (documents.items.length === 0 && !documents.problem) await show("approved");
+  // El foco no se mueve: no lo ha pedido nadie y puede haber una hoja abierta.
+  await showDefault();
   // Lo que ya se está leyendo al entrar forma parte del lote; los fallos de IA, también.
   await documents.syncBatch();
 });
@@ -296,16 +304,8 @@ onBeforeUnmount(() => {
     <h2 ref="resultsHeading" tabindex="-1" class="sr-only">{{ t("documents.list.label") }}</h2>
 
     <!-- Estados: cargando, error, vacío, lista -->
-    <ul v-if="documents.loading && !documents.loaded" :aria-busy="true" class="flex flex-col gap-2">
-      <li
-        v-for="n in 3"
-        :key="n"
-        class="h-14 animate-pulse rounded-md bg-surface-alt motion-reduce:animate-none"
-      />
-      <li class="sr-only" role="status">{{ t("documents.loading") }}</li>
-    </ul>
     <BaseAlert
-      v-else-if="documents.problem && documents.items.length === 0"
+      v-if="documents.problem === 'server'"
       tone="danger"
       :title="t('documents.error.list')"
     >
@@ -315,6 +315,14 @@ onBeforeUnmount(() => {
         </BaseButton>
       </template>
     </BaseAlert>
+    <ul v-if="documents.loading && !documents.loaded" :aria-busy="true" class="flex flex-col gap-2">
+      <li
+        v-for="n in 3"
+        :key="n"
+        class="h-14 animate-pulse rounded-md bg-surface-alt motion-reduce:animate-none"
+      />
+      <li class="sr-only" role="status">{{ t("documents.loading") }}</li>
+    </ul>
     <section
       v-else-if="empty && active === 'approved'"
       class="flex flex-col gap-2 py-6 text-center"
@@ -324,10 +332,13 @@ onBeforeUnmount(() => {
       <p class="text-sm text-muted">{{ t("documents.empty.none.privacy") }}</p>
       <DemoTryButton />
     </section>
-    <p v-else-if="empty" class="py-6 text-center text-muted">
-      {{ emptyText }}
-    </p>
-    <ul v-else class="flex flex-col gap-2" :aria-label="t('documents.list.label')">
+    <section v-else-if="empty" class="flex flex-col items-center gap-3 py-6 text-center">
+      <p class="text-muted">{{ emptyText }}</p>
+      <BaseButton v-if="active !== 'review'" variant="secondary" @click="clearFilter">
+        {{ t("documents.filter.clear") }}
+      </BaseButton>
+    </section>
+    <ul v-else-if="rows.length" class="flex flex-col gap-2" :aria-label="t('documents.list.label')">
       <li v-for="d in rows" :key="d.id">
         <DocumentRow
           :document="d"

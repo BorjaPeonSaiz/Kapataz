@@ -1,10 +1,11 @@
 <script setup lang="ts" generic="T extends { id: string }">
 // Los resultados de un listado paginado (docs/07 §4, docs/08 §7): cuántos hay, el esqueleto, los
 // fallos con su reintento, el vacío (sin nada, por el filtro o por la búsqueda) y «Ver más».
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
+import { online } from "@/lib/online";
 import type { CursorList } from "./useCursorList";
 
 const props = defineProps<{
@@ -36,13 +37,21 @@ const countText = computed(() =>
     : "",
 );
 
+// Al volver la red se carga lo que faltaba. Con elementos a la vista, no: volvería a la primera
+// página.
+watch(online, (now) => {
+  if (now && props.list.problem.value === "offline" && !props.list.items.value.length) {
+    emit("retry");
+  }
+});
+
 async function loadMore() {
   const before = props.list.items.value.length;
   await props.list.more();
   await nextTick();
   // El foco se queda en «Ver más» si sigue ahí; si desaparece, pasa al primer elemento nuevo.
   if (!props.list.nextCursor.value) {
-    listEl.value?.querySelectorAll<HTMLElement>("a")[before]?.focus();
+    listEl.value?.children[before]?.querySelector<HTMLElement>("a, button")?.focus();
   }
 }
 </script>

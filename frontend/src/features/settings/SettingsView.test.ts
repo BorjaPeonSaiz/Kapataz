@@ -108,12 +108,6 @@ describe("Ajustes: uso de la IA (D5)", () => {
     await flushPromises();
     expect(bar().attributes("aria-valuenow")).toBe("42");
   });
-
-  it("sin sesión, la cierra req('RNF-08')", async () => {
-    api.getUsage.mockResolvedValue({ ok: false, status: 401 });
-    await open();
-    expect(useSessionStore().user).toBeNull();
-  });
 });
 
 describe("Ajustes: apariencia (K18)", () => {

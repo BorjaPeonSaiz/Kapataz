@@ -286,7 +286,7 @@ Python puro, con el tiempo por `Clock` (`src/kapataz/domain/assistant/`):
 |---|---|---|---|
 | `LlmPort` (chat con herramientas; solo acepta `SanitizedPrompt`) | `ClaudeLlm`, `FakeLlm`; el uso lo cuenta `MeteredLlm` | Otro proveedor | `llm` |
 | `StructuredLlmPort` (extracción y clasificación de la ingesta; solo acepta `SanitizedPrompt`) | `ClaudeStructuredLlm`, `FakeStructuredLlm`; el uso lo cuenta `MeteredStructuredLlm` | Otro proveedor | `llm` |
-| `ConversationStore` y `AgentTraceStore` (`AgentStore`): conversaciones con su texto y trazas del agente sin texto | `PostgresAgentStore`; en las pruebas unitarias, `InMemoryAgentStore` | | `persistence` |
+| `ConversationStore`, `ConversationHistory` y `AgentTraceStore` (`AgentStore`): conversaciones con su texto, la lista para volver a ellas o borrarlas y las trazas del agente sin texto | `PostgresAgentStore`; en las pruebas unitarias, `InMemoryAgentStore` | | `persistence` |
 | `BillingQueries` (consultas de lectura de las herramientas: emitidas e histórico) | `SqlBillingQueries`; en las pruebas unitarias, `ScriptedBillingQueries` | | `persistence` |
 | `PurchaseQueries` (consultas de compras de las herramientas, en `PurchaseUnitOfWork` y aparte de las de ventas; ADR-036) | `SqlPurchaseQueries`; en las pruebas unitarias, el doble en memoria de `tests/fakes/memory_uow.py` | | `persistence` |
 | `SuspiciousSourcesPort` (si un resultado de las consultas cita un documento importado con contenido sospechoso, o un cliente o un proveedor que aparece en uno; ADR-019, S6-06) | `SqlSuspiciousSources`; en las pruebas unitarias, `InMemorySuspiciousSources` | | `persistence` |
@@ -1793,7 +1793,7 @@ Revisadas el 25/12/2026 contra `docs/api/openapi.json` y el código: seguían ab
 11. **Voz.** El endpoint de transcripción, ¿devuelve texto con idioma y confianza? La interfaz muestra la transcripción editable (RF-VO-02); no pide más.
     - **Resuelto** (propuesta 03 del Bloque 9, D4 y D9): la subida responde 202 con un id y la SPA pregunta hasta tener el texto; sin idioma, porque solo hay español, y sin confianza. Detalle en [`09-diseno-voz.md`](./09-diseno-voz.md).
 12. **Historial del chat.** ¿Se conservan las conversaciones entre sesiones? Si sí, ¿cuánto tiempo y se pueden borrar? Afecta a la pantalla del chat y a la privacidad (RN-11, RGPD).
-    - **Resuelto** (Bloque 6): se guardan 90 días con RLS y las borra una tarea del worker (P-15 de `docs/03`). Listarlas y reabrirlas va en el Bloque 10.
+    - **Resuelto** (Bloque 6): se guardan 90 días con RLS y las borra una tarea del worker (P-15 de `docs/03`). Se listan, se reabren y se borran en `/conversaciones` (Bloque 10, fase 15; `docs/11` §13.1).
 13. **Listado de facturas.** Paginación por cursor, filtros (estado fiscal, estado de cobro, cliente, periodo, vencidas) y totales del filtro calculados por el servidor.
     - **Resuelto** (Bloque 8): `next_cursor`, filtros y `counts` en `GET /api/invoices`.
 14. **Solo lectura (RN-12).** Un campo de cuenta con `access_mode` (`full` / `read_only`) y `read_only_until` para mostrar la fecha límite de exportación en el aviso.

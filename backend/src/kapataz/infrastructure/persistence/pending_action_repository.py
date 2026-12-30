@@ -16,6 +16,7 @@ from datetime import datetime
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kapataz.application.ports.pending_actions import ProposalRef
 from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.assistant.ids import AgentRunId, ConversationId, PendingActionId
 from kapataz.domain.assistant.pending_action import (
@@ -82,6 +83,24 @@ class SqlPendingActionRepository:
             )
         )
         return total or 0
+
+    async def of_conversation(self, conversation_id: ConversationId) -> tuple[ProposalRef, ...]:
+        rows = await self._session.execute(
+            select(PendingActionRow.id, PendingActionRow.agent_run_id, PendingActionRow.created_at)
+            .where(
+                PendingActionRow.tenant_id == self._scope.tenant_id,
+                PendingActionRow.conversation_id == conversation_id,
+            )
+            .order_by(PendingActionRow.created_at, PendingActionRow.id)
+        )
+        return tuple(
+            ProposalRef(
+                PendingActionId(row.id),
+                None if row.agent_run_id is None else AgentRunId(row.agent_run_id),
+                row.created_at,
+            )
+            for row in rows
+        )
 
     async def get_for_update(self, action_id: PendingActionId) -> PendingAction | None:
         row = (

@@ -5,9 +5,11 @@
 import { nextTick, onMounted, reactive, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import { PROBLEM, problemMessageKey } from "@/api/problem";
+import { failedState } from "@/api/result";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseField from "@/components/base/BaseField.vue";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
+import LoadState from "@/components/base/LoadState.vue";
 import { useQuotesStore } from "@/stores/quotes";
 import { getCustomer, updateCustomer, type Customer } from "./api";
 
@@ -20,6 +22,7 @@ const quotes = useQuotesStore();
 const uid = useId();
 
 const customer = ref<Customer | null>(null);
+const state = ref<"loading" | "error" | "offline">("loading");
 const form = reactive({ name: "", taxId: "", address: "" });
 const saving = ref(false);
 const failure = ref("");
@@ -28,9 +31,10 @@ const nameError = ref("");
 const root = ref<HTMLElement | null>(null);
 
 async function load() {
+  state.value = "loading";
   const r = quotes.observe(await getCustomer(props.customerId));
   if (!r.ok) {
-    failure.value = r.offline ? t("errors.network") : t("customerSheet.loadError");
+    state.value = failedState(r);
     return;
   }
   customer.value = r.data;
@@ -110,6 +114,13 @@ async function save() {
           :maxlength="250"
         />
       </template>
+      <LoadState
+        v-else
+        :state="state"
+        :loading="t('customerSheet.loading')"
+        :error="t('customerSheet.loadError')"
+        @retry="load"
+      />
     </div>
   </ConfirmSheet>
 </template>

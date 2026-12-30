@@ -12,11 +12,9 @@ import { useSessionStore } from "@/stores/session";
 export const useQuotesStore = defineStore("quotes", () => {
   const readOnly = ref(false);
 
-  /** Pasa el resultado de una llamada: marca solo lectura o cierra sesión si procede. */
+  /** Pasa el resultado de una llamada: marca solo lectura si procede. */
   function observe<T>(result: ApiResult<T>): ApiResult<T> {
-    if (result.ok) return result;
-    if (result.status === 401) useSessionStore().clear();
-    else if (result.type === PROBLEM.subscriptionInactive) readOnly.value = true;
+    if (!result.ok && result.type === PROBLEM.subscriptionInactive) readOnly.value = true;
     return result;
   }
 

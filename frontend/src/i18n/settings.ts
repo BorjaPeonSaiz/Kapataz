@@ -15,7 +15,6 @@ export default {
       shared: "Tu cuenta y la demostración comparten este límite.",
       loading: "Cargando el uso de la IA",
       error: "No se ha podido cargar el uso de la IA.",
-      retry: "Volver a intentarlo",
     },
     theme: {
       title: "Apariencia",

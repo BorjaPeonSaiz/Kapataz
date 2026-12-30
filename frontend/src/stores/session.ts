@@ -1,6 +1,7 @@
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { defineStore } from "pinia";
 import { api } from "@/api/client";
+import { sessionRejections } from "@/api/session";
 import { currentSpace } from "@/api/space";
 import type { paths } from "@/api/schema";
 import { clearChat } from "@/features/chat/storage";
@@ -116,6 +117,15 @@ export const useSessionStore = defineStore("session", () => {
     clearChat();
     for (const listener of clearListeners) listener();
   }
+
+  // Caducada, o cerrada desde otro sitio (S7-06). App.vue quita la pantalla y lleva al acceso.
+  watch(
+    sessionRejections,
+    () => {
+      if (user.value) clear();
+    },
+    { flush: "sync" },
+  );
 
   // Lo que hay que terminar mientras la sesión sigue abierta (la voz cancela su transcripción).
   const beforeLogout = new Set<() => Promise<void>>();

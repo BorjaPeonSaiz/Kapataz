@@ -302,9 +302,9 @@ describe("errores del chat", () => {
     expect(chat.problem).toBe("gone");
     expect(chat.conversationId).toBeNull();
     expect(chat.draftToRestore).toBe("dos");
-    expect(chat.messages.map((m) => m.text)).toEqual(["uno", "Hola"]);
-    // Lo guardado ya no lleva el id caducado.
-    expect(JSON.parse(sessionStorage.getItem("kapataz.chat")!).conversationId).toBeNull();
+    // Puede que se haya borrado en otro sitio: no queda nada de ella.
+    expect(chat.messages).toEqual([]);
+    expect(sessionStorage.getItem("kapataz.chat")).toBeNull();
   });
 
   it("429: el texto vuelve al campo, sin bloquear, con el Retry-After req('RNF-16')", async () => {
@@ -366,6 +366,228 @@ describe("errores del chat", () => {
     expect(sessionStorage.getItem("kapataz.chat")).toBeNull();
     expect(chat.messages).toEqual([]);
     expect(useSessionStore().user).toBeNull();
+  });
+});
+
+/** Un flujo que se corta de verdad cuando se aborta la petición. */
+function abortable() {
+  const stream = chatStream();
+  fetchMock.mockImplementationOnce((request: Request) => {
+    request.signal.addEventListener("abort", () => stream.fail(new DOMException("", "AbortError")));
+    return Promise.resolve(stream.response());
+  });
+  return stream;
+}
+
+describe("«Parar» (docs/11 §13.1)", () => {
+  it("guarda lo recibido como interrumpido, sin error, y sigue así al recargar req('RF-CO-01')", async () => {
+    const stream = abortable();
+    const chat = setup();
+    const turn = chat.send("¿Cuánto facturé?");
+    stream.send("conversation", { conversation_id: CONV_ID });
+    stream.send("token", { text: "Has facturado" });
+    await vi.waitFor(() => expect(chat.pending).toBe("Has facturado"));
+    chat.stop();
+    await turn;
+    expect(chat.sending).toBe(false);
+    expect(chat.problem).toBeNull();
+    expect(chat.messages.at(-1)).toMatchObject({ text: "Has facturado", stopped: true });
+    const again = setup();
+    again.restore();
+    expect(again.messages.at(-1)).toMatchObject({ text: "Has facturado", stopped: true });
+    expect(again.conversationId).toBe(CONV_ID);
+  });
+
+  it("antes de la primera palabra también lo dice, y se puede seguir req('RF-CO-01')", async () => {
+    fetchMock.mockImplementationOnce(
+      (request: Request) =>
+        new Promise((_, reject) =>
+          request.signal.addEventListener("abort", () =>
+            reject(new DOMException("", "AbortError")),
+          ),
+        ),
+    );
+    const chat = setup();
+    const turn = chat.send("hola");
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    vi.useFakeTimers();
+    chat.stop();
+    vi.advanceTimersByTime(2_000);
+    vi.useRealTimers();
+    await turn;
+    expect(chat.problem).toBeNull();
+    expect(chat.messages.at(-1)).toMatchObject({ role: "assistant", text: "", stopped: true });
+    fetchMock.mockResolvedValueOnce(ok());
+    await chat.send("otra");
+    expect(chat.messages.at(-1)).toMatchObject({ text: "Hola" });
+    expect(chat.messages.at(-1)!.stopped).toBeUndefined();
+  });
+});
+
+describe("«Parar» al empezar una conversación", () => {
+  it("espera a saber cuál es, para que el siguiente mensaje siga en ella req('RF-CO-01')", async () => {
+    const stream = abortable();
+    const chat = setup();
+    const turn = chat.send("hola");
+    await settle();
+    chat.stop();
+    expect(chat.stopping).toBe(true);
+    expect(chat.sending).toBe(true);
+    stream.send("conversation", { conversation_id: CONV_ID });
+    await turn;
+    expect(chat.stopping).toBe(false);
+    expect(chat.conversationId).toBe(CONV_ID);
+    expect(chat.messages.at(-1)).toMatchObject({ stopped: true });
+  });
+});
+
+describe("volver a una conversación (docs/11 §13.1)", () => {
+  const OTHER = "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1";
+  const stored = (over: Record<string, unknown> = {}) =>
+    new Response(
+      JSON.stringify({
+        id: OTHER,
+        truncated: false,
+        messages: [
+          { role: "user", text: "¿Cuánto me deben?", proposal_id: null, had_detail: false },
+          { role: "assistant", text: "Nada.", proposal_id: PROPOSAL_ID, had_detail: true },
+        ],
+        ...over,
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+
+  it("trae los mensajes y el siguiente turno sigue en ella req('RF-CO-01')", async () => {
+    const chat = setup();
+    fetchMock.mockResolvedValueOnce(stored({ truncated: true }));
+    expect(await chat.open(OTHER)).toBe("opened");
+    expect(chat.messages.map((m) => m.text)).toEqual(["¿Cuánto me deben?", "Nada."]);
+    expect(chat.messages[1]).toMatchObject({ reopened: true, proposalId: PROPOSAL_ID });
+    expect(chat.truncated).toBe(true);
+    fetchMock.mockResolvedValueOnce(ok());
+    await chat.send("¿Y ahora?");
+    expect(await bodyOf(1)).toMatchObject({ conversation_id: OTHER });
+  });
+
+  it("la que ya está abierta no se vuelve a pedir: perdería las fuentes req('RF-CO-03')", async () => {
+    fetchMock.mockResolvedValueOnce(ok());
+    const chat = setup();
+    await chat.send("hola");
+    expect(await chat.open(CONV_ID)).toBe("opened");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("si faltan mensajes, lo dice también al recargar y al deshacer, y los vuelve a pedir req('RF-CO-01')", async () => {
+    const long = Array.from({ length: 60 }, (_, i) => ({
+      role: i % 2 ? "assistant" : "user",
+      text: `m${i}`,
+      proposal_id: null,
+      had_detail: false,
+    }));
+    fetchMock.mockImplementation(() => Promise.resolve(stored({ messages: long })));
+    await setup().open(OTHER);
+    // En la pestaña solo se guardan los últimos 50.
+    const chat = setup();
+    chat.restore();
+    expect(chat.messages).toHaveLength(50);
+    expect(chat.truncated).toBe(true);
+    chat.startNew();
+    expect(chat.truncated).toBe(false);
+    chat.undoNew();
+    expect(chat.truncated).toBe(true);
+    // Sin red se queda con lo que tiene.
+    fetchMock.mockRejectedValueOnce(new TypeError("red"));
+    expect(await chat.open(OTHER)).toBe("opened");
+    expect(chat.messages).toHaveLength(50);
+    expect(await chat.open(OTHER)).toBe("opened");
+    expect(chat.messages).toHaveLength(60);
+    expect(chat.truncated).toBe(false);
+  });
+
+  it("si quien la pidió ya se ha ido, no cambia nada req('RNF-08')", async () => {
+    const chat = setup();
+    fetchMock.mockResolvedValueOnce(ok());
+    await chat.send("hola");
+    fetchMock.mockResolvedValueOnce(stored());
+    const leaving = new AbortController();
+    const opening = chat.open(OTHER, leaving.signal);
+    leaving.abort();
+    await opening;
+    expect(chat.conversationId).toBe(CONV_ID);
+  });
+
+  it("borrada en otra pestaña, o mientras se abría, no queda en esta req('RNF-12')", async () => {
+    const chat = setup();
+    fetchMock.mockResolvedValueOnce(ok());
+    await chat.send("hola");
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: "kapataz.chat.deleted", newValue: CONV_ID }),
+    );
+    expect(chat.messages).toEqual([]);
+    expect(sessionStorage.getItem("kapataz.chat")).toBeNull();
+
+    fetchMock.mockResolvedValueOnce(stored());
+    const opening = chat.open(OTHER);
+    chat.forget(OTHER);
+    expect(await opening).toBe("gone");
+    expect(chat.messages).toEqual([]);
+  });
+
+  it("la de la cuenta no asoma en la demostración, ni al revés req('RF-CF-04')", async () => {
+    fetchMock.mockResolvedValueOnce(ok());
+    await setup().send("hola");
+    const chat = setup();
+    useSessionStore().user = testUser({ space: "demo" });
+    chat.restore();
+    expect(chat.messages).toEqual([]);
+  });
+
+  it("borrada con la respuesta en curso, lo que llegue no la vuelve a guardar req('RNF-12')", async () => {
+    const chat = setup();
+    const stream = abortable();
+    const turn = chat.send("hola");
+    stream.send("conversation", { conversation_id: CONV_ID });
+    await vi.waitFor(() => expect(chat.conversationId).toBe(CONV_ID));
+    chat.forget(CONV_ID);
+    await turn;
+    expect(chat.sending).toBe(false);
+    expect(chat.messages).toEqual([]);
+    expect(sessionStorage.getItem("kapataz.chat")).toBeNull();
+  });
+
+  it("con una respuesta en curso, borrada o sin red, no toca la que hay req('RNF-08')", async () => {
+    const chat = setup();
+    fetchMock.mockResolvedValueOnce(ok());
+    await chat.send("hola");
+    fetchMock.mockRejectedValueOnce(new TypeError("red"));
+    expect(await chat.open(OTHER)).toBe("offline");
+    fetchMock.mockResolvedValueOnce(problem(404, "conversacion-no-encontrada"));
+    expect(await chat.open(OTHER)).toBe("gone");
+    const stream = abortable();
+    const turn = chat.send("otra");
+    expect(await chat.open(OTHER)).toBe("busy");
+    chat.stop();
+    await turn;
+    expect(stream).toBeDefined();
+    expect(chat.conversationId).toBe(CONV_ID);
+  });
+
+  it("al borrarla no queda nada en la pestaña, tampoco para deshacer req('RNF-08')", async () => {
+    const chat = setup();
+    fetchMock.mockResolvedValueOnce(ok());
+    await chat.send("hola");
+    chat.forget(OTHER);
+    expect(chat.messages).toHaveLength(2);
+    chat.forget(CONV_ID);
+    expect(chat.messages).toEqual([]);
+    expect(sessionStorage.getItem("kapataz.chat")).toBeNull();
+
+    fetchMock.mockResolvedValueOnce(ok());
+    await chat.send("hola");
+    chat.startNew();
+    chat.forget(CONV_ID);
+    chat.undoNew();
+    expect(chat.messages).toEqual([]);
   });
 });
 

@@ -31,9 +31,10 @@ export default {
     body: "Guarda aquí lo que cobras por cada trabajo y se rellenará solo al hacer un presupuesto.",
     archived: "No tienes conceptos archivados.",
     search: "No hay resultados para «{query}».",
+    searchClear: "Borrar la búsqueda",
+    showActive: "Ver el catálogo",
   },
   error: "No se ha podido cargar el catálogo. No se ha perdido nada.",
-  retry: "Volver a intentarlo",
   actionError: "No se ha podido hacer el cambio. No se ha cambiado nada.",
   form: {
     add: "Añadir concepto",
@@ -67,6 +68,5 @@ export default {
     dismissed: "Sugerencia «{name}» descartada.",
     see: "Ver sugerencias",
     error: "No se han podido preparar las sugerencias.",
-    retry: "Volver a intentarlo",
   },
 } as const;

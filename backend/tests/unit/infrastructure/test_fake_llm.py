@@ -63,12 +63,13 @@ def test_el_guion_sigue_un_bucle_con_herramienta_y_respuesta_final():
     first = collect(llm.stream_chat(chat_request("Busca", tools=[SEARCH_TOOL])))
 
     assert [type(event).__name__ for event in first] == [
+        "UsageReported",
         "TextDelta",
         "ToolCallRequested",
         "UsageReported",
         "ChatFinished",
     ]
-    call, finished = first[1], first[-1]
+    call, finished = first[2], first[-1]
     assert isinstance(call, ToolCallRequested)
     assert isinstance(finished, ChatFinished)
     assert finished.stop_reason is FinishReason.TOOL_USE

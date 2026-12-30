@@ -5,10 +5,11 @@
 import { computed, nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { PROBLEM, problemMessageKey } from "@/api/problem";
-import type { ApiFailure } from "@/api/result";
+import { failedState, type ApiFailure } from "@/api/result";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import BaseDisclosure from "@/components/base/BaseDisclosure.vue";
+import LoadState from "@/components/base/LoadState.vue";
 import { UNIT_VALUES, unitChoices, unitLabel } from "@/lib/units";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { useQuotesStore } from "@/stores/quotes";
@@ -36,7 +37,7 @@ const suggestions = ref<CatalogSuggestion[]>([]);
 // Unidad elegida cuando el histórico no la trae (las facturas emitidas no la guardan).
 const units = ref<Record<string, string>>({});
 const loading = ref(true);
-const problem = ref(false);
+const problem = ref<"offline" | "error" | null>(null);
 const failure = ref("");
 const busy = ref("");
 const root = ref<HTMLElement | null>(null);
@@ -64,11 +65,11 @@ function basisText(s: CatalogSuggestion): string {
 
 async function load() {
   loading.value = true;
-  problem.value = false;
+  problem.value = null;
   const r = quotes.observe(await listCatalogSuggestions());
   loading.value = false;
   if (r.ok) suggestions.value = r.data.items;
-  else problem.value = true;
+  else problem.value = failedState(r);
 }
 void load();
 
@@ -125,14 +126,13 @@ defineExpose({ reveal, hasSuggestions: computed(() => suggestions.value.length >
 
 <template>
   <div ref="root" class="empty:hidden">
-    <p v-if="loading && !suggestions.length" role="status" class="text-sm text-muted">
-      {{ t("catalog.suggest.loading") }}
-    </p>
-    <BaseAlert v-else-if="problem" tone="warning" :title="t('catalog.suggest.error')">
-      <template #actions>
-        <BaseButton variant="secondary" @click="load">{{ t("catalog.suggest.retry") }}</BaseButton>
-      </template>
-    </BaseAlert>
+    <LoadState
+      v-if="problem || (loading && !suggestions.length)"
+      :state="problem ?? 'loading'"
+      :loading="t('catalog.suggest.loading')"
+      :error="t('catalog.suggest.error')"
+      @retry="load"
+    />
     <template v-else>
       <BaseAlert v-if="failure" class="mb-2" tone="danger" :title="failure" />
       <BaseDisclosure v-if="suggestions.length" v-model="open" :label="label">

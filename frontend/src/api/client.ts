@@ -3,6 +3,7 @@ import { online } from "@/lib/online";
 import { aiNoticeStale } from "./aiNotice";
 import type { paths } from "./schema";
 import { PROBLEM, problemType } from "./problem";
+import { sessionRejections } from "./session";
 import { currentSpace, SPACE_HEADER, spaceChanged } from "./space";
 
 // Con HTTPS la cookie lleva el prefijo __Host- (F-07); en local por http, con
@@ -110,8 +111,21 @@ const aiNotice: Middleware = {
   },
 };
 
+// La sesión ya no vale: se dice en un solo sitio, para cualquier pantalla (S7-06).
+const session: Middleware = {
+  async onResponse({ response }) {
+    if (response.status !== 401) return undefined;
+    const body: unknown = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    if (problemType(body) === PROBLEM.notAuthenticated) sessionRejections.value++;
+    return undefined;
+  },
+};
+
 export const api = createClient<paths>({
   baseUrl: globalThis.location?.origin ?? "",
   credentials: "same-origin",
 });
-api.use(connection, space, aiNotice, csrf);
+api.use(connection, session, space, aiNotice, csrf);

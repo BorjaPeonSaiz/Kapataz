@@ -53,6 +53,7 @@ async function mountChat() {
     history: createMemoryHistory(),
     routes: [
       { path: "/", name: "chat", component: ChatView },
+      { path: "/conversaciones", name: "conversations", component: { template: "<div />" } },
       { path: "/documentos", name: "documents", component: { template: "<div />" } },
       { path: "/acceso", name: "login", component: { template: "<div />" } },
     ],
@@ -646,11 +647,11 @@ describe("ChatView: errores de la voz", () => {
     expect(notice(w).exists()).toBe(false);
   });
 
-  it("una sesión caducada al subir cierra la sesión req('RF-AC-01')", async () => {
+  it("una sesión caducada al subir la cierra el cliente: la voz no añade otro aviso req('RF-AC-01')", async () => {
     fakeRecording();
     engine.uploadAudio.mockResolvedValue(ko({ kind: "signedOut" }));
     const w = await mountChat();
     await dictate(w);
-    expect(useSessionStore().user).toBeNull();
+    expect(notice(w).exists()).toBe(false);
   });
 });

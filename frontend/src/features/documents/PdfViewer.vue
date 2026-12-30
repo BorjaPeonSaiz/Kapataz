@@ -168,9 +168,12 @@ watch(state, (s) => {
 
 <template>
   <div class="flex w-full flex-col gap-2" :aria-busy="state === 'loading'">
-    <p v-if="state === 'loading'" class="py-8 text-center text-muted" role="status">
-      {{ t("documents.pdf.loading") }}
-    </p>
+    <div v-if="state === 'loading'">
+      <div
+        class="aspect-[210/297] w-full animate-pulse rounded-md bg-surface-alt motion-reduce:animate-none"
+      />
+      <p class="sr-only" role="status">{{ t("documents.pdf.loading") }}</p>
+    </div>
 
     <div v-else-if="state === 'error'" class="py-8 text-center" role="alert">
       <p class="text-danger">{{ t("documents.pdf.error") }}</p>
