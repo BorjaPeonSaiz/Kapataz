@@ -48,7 +48,6 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Espera a Borja
 
-- **Decidir si se puede obligar a actualizar por un fallo de seguridad** (S10-52, `docs/pendientes.md`), antes de la 1.0.0. Propuesta hecha: solo en casos graves, sin dejar escribir hasta actualizar. Cambia RF-MO-04.
 - **Probar la fase 9 en local**, ya integrada (unos 10 minutos; la imagen local ya la lleva): cargar, entrar, vaciar y volver a cargar.
 - **Confirmar las ofertas de la demo:** salen de `samples/purchases/`, que el 26/12/2026 se dejó solo para evaluación (ADR-020, «Precisiones de la fase 9»).
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).
