@@ -11,6 +11,8 @@ const { t } = useI18n();
     <p>{{ t("aiNotice.what") }}</p>
     <p>{{ t("aiNotice.masked") }}</p>
     <p>{{ t("aiNotice.files") }}</p>
+    <p>{{ t("aiNotice.storage") }}</p>
     <p>{{ t("aiNotice.amounts") }}</p>
+    <p>{{ t("aiNotice.contact") }}</p>
   </div>
 </template>

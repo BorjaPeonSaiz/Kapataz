@@ -1787,7 +1787,7 @@ export interface components {
              * @description La vigente.
              * @constant
              */
-            version: "2026-12-27";
+            version: "2026-12-30";
             /**
              * Pending
              * @description Falta aceptar la vigente: hasta entonces, el chat, el dictado y la subida de documentos responden 403 `/problemas/aviso-de-ia-pendiente`.

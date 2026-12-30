@@ -645,7 +645,7 @@ export default {
       aiDeclined:
         "No se ha subido nada: antes tienes que aceptar cómo usa Kapataz la IA. Vuelve a elegir los ficheros cuando quieras.",
       aiNotice:
-        "Para leer los documentos, Kapataz envía a Claude (IA de Anthropic) su texto, tras sustituir los datos personales que reconoce. El PDF y las fotos no salen de nuestros servidores.",
+        "Para leer los documentos, Kapataz envía a Claude (IA de Anthropic) su texto, tras sustituir los datos personales que reconoce. El PDF y las fotos no se envían a la IA.",
       reviewCount: "1 aviso | {count} avisos",
     },
     photos: {
@@ -743,7 +743,7 @@ export default {
         title: "Sube tus facturas y presupuestos antiguos, y los de tus proveedores",
         body: "Kapataz aprende de ellos quiénes son tus clientes, qué precios cobras y qué has comprado.",
         privacy:
-          "Los PDF y las fotos no salen de nuestros servidores. A la IA solo llega el texto con los datos personales sustituidos.",
+          "Los PDF y las fotos no se envían a la IA. Solo le llega su texto, tras sustituir los datos personales que reconoce Kapataz.",
       },
       review: "No tienes documentos para revisar. Todo al día.",
       filter: "Aquí no hay nada todavía.",

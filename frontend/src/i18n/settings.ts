@@ -102,13 +102,16 @@ export default {
   },
   aiNotice: {
     title: "Antes de empezar: cómo usa Kapataz la inteligencia artificial",
-    what: "Para responderte y para leer tus documentos, Kapataz envía a Claude, de Anthropic (Estados Unidos), tus mensajes y el texto de los documentos que subes.",
+    what: "El asistente de Kapataz es una inteligencia artificial, no una persona. Para responderte y leer tus documentos, enviamos a Claude, de Anthropic, el texto de tus mensajes, dictados y documentos, y los datos de tu cuenta que hagan falta, como presupuestos, facturas y precios.",
     masked:
-      "Antes sustituye por etiquetas como «[CLIENTE_1]» los nombres, NIF, direcciones y datos de contacto que reconoce, tuyos y de tus clientes y proveedores. Alguna vez puede escaparse un nombre que no tengas guardado.",
-    files:
-      "Los ficheros no se envían: tus PDF, tus fotos y tus audios no salen de nuestros servidores.",
+      "Antes sustituimos por etiquetas como «[CLIENTE_1]» los nombres, NIF, direcciones y datos de contacto que reconocemos, tuyos y de tus clientes y proveedores. No es infalible: puede escaparse alguno. No escribas datos de salud ni otros datos delicados.",
+    files: "Tus PDF, fotos y audios no se envían a la IA.",
+    storage:
+      "Anthropic guarda el texto en Estados Unidos y puede procesarlo en otros países. Lo borra en 30 días, salvo lo que marque por seguridad, que puede guardar hasta 2 años. No lo usa para entrenar sus modelos.",
     amounts:
-      "Los totales los calcula Kapataz, no la IA. Los datos de tus documentos los lee la IA y puede equivocarse: revisa siempre antes de confirmar.",
+      "Los totales los calcula Kapataz, no la IA. La IA puede equivocarse al contestarte y al leer tus documentos: revisa siempre antes de confirmar.",
+    // En vue-i18n la arroba suelta enlaza con otro texto.
+    contact: "¿Dudas? contacto{'@'}kodigolab.es",
     accept: "Entendido, continuar",
     decline: "Ahora no",
     failed: "No se ha podido guardar. Inténtalo de nuevo.",

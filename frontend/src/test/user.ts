@@ -12,10 +12,10 @@ export function testUser(changes: Partial<User> = {}): User {
     demo_available: false,
     can_issue: false,
     ai_notice: {
-      version: "2026-12-27",
+      version: "2026-12-30",
       pending: false,
-      accepted_version: "2026-12-27",
-      accepted_at: "2026-12-27T10:00:00Z",
+      accepted_version: "2026-12-30",
+      accepted_at: "2026-12-30T10:00:00Z",
     },
     ...changes,
   };
@@ -23,7 +23,7 @@ export function testUser(changes: Partial<User> = {}): User {
 
 /** Quien todavía no ha aceptado el aviso de IA. */
 export const PENDING_NOTICE: User["ai_notice"] = {
-  version: "2026-12-27",
+  version: "2026-12-30",
   pending: true,
   accepted_version: null,
   accepted_at: null,

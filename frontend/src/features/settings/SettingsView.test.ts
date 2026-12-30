@@ -156,7 +156,7 @@ describe("Ajustes: IA y versión", () => {
       .find((b) => b.text() === "Cómo usa Kapataz la IA")!
       .trigger("click");
     expect(w.text()).toContain("Claude, de Anthropic");
-    expect(w.text()).toContain("Lo aceptaste el 27 de diciembre de 2026.");
+    expect(w.text()).toContain("Lo aceptaste el 30 de diciembre de 2026.");
   });
 
   it("si falta aceptarlo, lo dice req('RNF-01')", async () => {

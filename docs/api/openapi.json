@@ -10075,7 +10075,7 @@
         "properties": {
           "version": {
             "type": "string",
-            "const": "2026-12-27",
+            "const": "2026-12-30",
             "title": "Version",
             "description": "La vigente."
           },

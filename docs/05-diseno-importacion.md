@@ -82,7 +82,7 @@ En escritorio: zona de arrastre ancha arriba (borde discontinuo, «Suelta aquí 
 
 | Estado | Qué se ve | Texto |
 |---|---|---|
-| Vacío (la cuenta no tiene documentos) | Ilustración sobria, zona de subida como protagonista | «Sube tus facturas y presupuestos antiguos. Kapataz aprende de ellos quiénes son tus clientes y qué precios cobras.» Debajo: «Los PDF no salen de nuestros servidores. A la IA solo llega el texto con los datos personales sustituidos.» |
+| Vacío (la cuenta no tiene documentos) | Ilustración sobria, zona de subida como protagonista | «Sube tus facturas y presupuestos antiguos. Kapataz aprende de ellos quiénes son tus clientes y qué precios cobras.» Debajo: «Los PDF y las fotos no se envían a la IA. Solo le llega su texto, tras sustituir los datos personales que reconoce Kapataz.» |
 | Vacío por filtro | Mensaje sin ilustración | «No tienes documentos para revisar. Todo al día.» / «Aquí no hay nada todavía.» |
 | Cargando | 3 filas esqueleto, `aria-busy="true"` en la lista | Texto oculto «Cargando documentos» |
 | Error de carga | `BaseAlert` danger con «Reintentar» | «No se han podido cargar tus documentos. No se ha perdido nada. Vuelve a intentarlo.» |
@@ -258,7 +258,7 @@ Convención: `documents.*`. Plurales con la sintaxis de `vue-i18n` (`|`). Parám
 | `documents.progress.done` | Terminado: {review} para revisar, {discarded} no importados, {failed} con problemas. |
 | `documents.empty.none.title` | Sube tus facturas y presupuestos antiguos |
 | `documents.empty.none.body` | Kapataz aprende de ellos quiénes son tus clientes y qué precios cobras. |
-| `documents.empty.none.privacy` | Los PDF no salen de nuestros servidores. A la IA solo llega el texto con los datos personales sustituidos. |
+| `documents.empty.none.privacy` | Los PDF y las fotos no se envían a la IA. Solo le llega su texto, tras sustituir los datos personales que reconoce Kapataz. |
 | `documents.empty.review` | No tienes documentos para revisar. Todo al día. |
 | `documents.empty.filter` | Aquí no hay nada todavía. |
 | `documents.loading` | Cargando documentos |

@@ -90,7 +90,9 @@ export async function askFirst(page: Page, message: string) {
   });
   await page.getByLabel("Tu mensaje").fill(message);
   await page.getByRole("button", { name: "Enviar" }).click();
-  await expect(page.getByTestId("ai-notice-sheet")).toContainText("envía a Claude, de Anthropic");
+  await expect(page.getByTestId("ai-notice-sheet")).toContainText(
+    "enviamos a Claude, de Anthropic",
+  );
   expect(sent).toEqual([]);
   await page.getByRole("button", { name: "Entendido, continuar" }).click();
   await expect.poll(() => sent.length).toBe(1);

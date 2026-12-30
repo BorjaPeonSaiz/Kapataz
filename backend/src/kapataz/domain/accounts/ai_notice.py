@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Final
 
 # Fecha del texto vigente.
-AI_NOTICE_VERSION: Final = "2026-12-27"
+AI_NOTICE_VERSION: Final = "2026-12-30"
 
 
 @dataclass(frozen=True, slots=True)
