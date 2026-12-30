@@ -11,6 +11,7 @@ from kapataz.api.dependencies import (
     Cookies,
     Csrf,
     CurrentUser,
+    DemoLoadingUser,
     Services,
     SwitchingUser,
     session_user,
@@ -21,6 +22,7 @@ from kapataz.api.schemas.auth import (
     AiNoticeOut,
     AiNoticeRequest,
     ChangePasswordRequest,
+    DemoLoadRequest,
     LoginRequest,
     MeResponse,
     PasswordResetRequest,
@@ -31,6 +33,7 @@ from kapataz.api.schemas.auth import (
     VerifyEmailRequest,
 )
 from kapataz.application.services import AppServices
+from kapataz.application.use_cases.demo_space import MAX_DEMO_LOADS_PER_MINUTE, DemoTrade
 from kapataz.application.use_cases.log_in import PendingLogin
 from kapataz.application.use_cases.session_opening import IssuedSession, LoggedIn
 from kapataz.domain.accounts.ai_notice import AI_NOTICE_VERSION
@@ -311,6 +314,32 @@ async def switch_space(
     body: SpaceRequest, request: Request, user: SwitchingUser, services: Services
 ) -> MeResponse:
     await services.switch_account_space.execute(user, AccountSpace(body.space))
+    return await _me(await session_user(request, services, recheck=True), services)
+
+
+@router.post(
+    "/space",
+    response_model=MeResponse,
+    summary="Carga los datos de ejemplo en la demostración",
+    description=(
+        "Crea la demostración de la cuenta con un profesional inventado: clientes, catálogo, "
+        "presupuestos, facturas, cobros, compras y ofertas de proveedor (RF-CF-04). Tarda unos "
+        "segundos y no entra en ella: eso lo hace `PUT`. Si algo falla, no queda nada y se puede "
+        "repetir: 503 `/problemas/demostracion-no-cargada`. 409 "
+        "`/problemas/espacio-de-demostracion-ya-existe` si ya la hay, "
+        "`/problemas/demostracion-cargandose` si se está cargando, "
+        "`/problemas/demostracion-vaciandose` si aún se borran los ficheros de la anterior y "
+        "`/problemas/demostracion-en-uso` si no se puede vaciar una que se quedó a medias. "
+        "La búsqueda encuentra los documentos un poco después, cuando se indexan. 429 "
+        "`/problemas/demasiadas-peticiones` con `Retry-After`: más de "
+        f"{MAX_DEMO_LOADS_PER_MINUTE} cargas por minuto."
+    ),
+    responses=problem_openapi_responses(401, 403, 409, 422, 429, 503),
+)
+async def set_up_demo_space(
+    body: DemoLoadRequest, request: Request, user: DemoLoadingUser, services: Services
+) -> MeResponse:
+    await services.set_up_demo_space.execute(user, DemoTrade(body.trade))
     return await _me(await session_user(request, services, recheck=True), services)
 
 

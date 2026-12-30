@@ -166,6 +166,9 @@ class Settings(VoiceWorkerSettings):
     # Ficheros subidos (FileStoragePort): el volumen kapataz-uploads se monta
     # aquí en la api y en el worker (docker-compose.yml, ADR-014).
     uploads_dir: Path = Path("/data/uploads")
+    # Los PDF de los datos de ejemplo (RF-CF-04): la imagen los lleva aquí, copiados
+    # de samples/ y comprobados al construirla (infrastructure/demo/packaged.py).
+    demo_files_dir: Path = Path("/opt/kapataz/demo")
     # Búsqueda híbrida (ADR-007): el modelo de embeddings en uso, por su nombre en
     # pinned_models.toml, y la carpeta con un subdirectorio por modelo. Va en la
     # configuración del despliegue y no en platform_settings: cambiarlo obliga a

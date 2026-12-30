@@ -681,7 +681,7 @@ Bloque 9b. Plan escrito en la fase 1 (23/12/2026), según la §7 de la [propuest
 | Precio de coste, con y sin datos (un albarán sin valorar no da precio) | `a087`, `a090`, `a093` |
 | Lo que se cobra y lo que se paga por lo mismo, sin calcular el margen | `a089`, `a095` |
 
-Las cifras salen de la derivación y la prueba de integración las compara con los casos de uso reales, como las demás. La demo tiene por profesional una factura y un albarán de proveedor, así que el dataset no cubre ni las ofertas ni los abonos ni dos precios del mismo artículo: eso lo prueban las pruebas unitarias y de integración.
+Las cifras salen de la derivación y la prueba de integración las compara con los casos de uso reales, como las demás. La demo con la que se miden tiene por profesional una factura y un albarán de proveedor (la que carga la app lleva además cuatro ofertas, ADR-020), así que el dataset no cubre ni las ofertas ni los abonos ni dos precios del mismo artículo: eso lo prueban las pruebas unitarias y de integración.
 
 **Dataset de compras** (fase 4, 26/12/2026; ADR-020, «Ajuste del Bloque 9b»). `samples/purchases/` y `evals/purchases/`, con la semilla de siempre (20251120), el esquema 1.3.0 y su propio manifiesto, que lista los pares repetidos en `duplicates`. Son 42 PDF de una página, 21 por profesional:
 

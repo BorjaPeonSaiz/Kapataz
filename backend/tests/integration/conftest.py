@@ -233,9 +233,25 @@ $$
 )
 
 
+# Ni la 0039, con una demostración a medio cargar.
+_FINISH_DEMO_LOADS_OF_0039 = text(
+    """
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public'
+               AND table_name = 'tenants' AND column_name = 'demo_loading_since') THEN
+        UPDATE public.tenants SET demo_loading_since = NULL;
+    END IF;
+END
+$$
+"""
+)
+
+
 async def _downgrade_to_base(database: TestDatabase) -> None:
     engine = database.engine(OWNER_ROLE)
     async with engine.begin() as connection:
+        await connection.execute(_FINISH_DEMO_LOADS_OF_0039)
         await connection.execute(_DROP_FILE_PURGES_OF_0038)
         await connection.execute(_DROP_SUPPLIER_DOCUMENTS_OF_0030)
         await connection.execute(_FAIL_UNREAD_PHOTOS_OF_0029)

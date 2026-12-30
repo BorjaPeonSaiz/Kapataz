@@ -11,6 +11,7 @@ import SignedAmount from "@/components/base/SignedAmount.vue";
 import FilterChips from "@/components/list/FilterChips.vue";
 import ListResults from "@/components/list/ListResults.vue";
 import { useCursorList } from "@/components/list/useCursorList";
+import DemoTryButton from "@/features/demo/DemoTryButton.vue";
 import { useQuotesStore } from "@/stores/quotes";
 import { listPurchases, type Purchase, type PurchaseFilter, type PurchaseTotals } from "./api";
 import PurchaseCard from "./PurchaseCard.vue";
@@ -176,6 +177,7 @@ const knownSupplier = computed(
           <LinkButton :to="{ name: 'documents' }" size="lg">
             {{ t("purchases.empty.action") }}
           </LinkButton>
+          <DemoTryButton />
         </template>
         <template #default="{ item }"><PurchaseCard :purchase="item" /></template>
       </ListResults>

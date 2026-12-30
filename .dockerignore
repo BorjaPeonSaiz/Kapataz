@@ -8,6 +8,11 @@
 !backend/alembic/
 !backend/src/
 
+# De aquí, el Dockerfile solo copia a la imagen los PDF de los datos de ejemplo.
+!samples/electricista/
+!samples/albanil/
+!samples/purchases/
+
 !frontend/
 
 # Dentro de lo permitido, fuera lo generado en local.

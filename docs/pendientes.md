@@ -7,17 +7,11 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - Lo que aparezca y no sea del bloque en curso se añade aquí, en la sección del bloque que lo resuelve, con su origen (hallazgo, fecha, agente).
 - Lo que depende de terceros (asesor, abogado, Anthropic, proveedor de envío) está al final y en el plan maestro, §1.5.
 
-## Bloque del botón «Cargar datos de ejemplo» (RF-CF-04)
-
-- `gen_synthetic` exporta el contenido de la demo a un JSON empaquetado con la app y un adaptador lo carga sin Faker (Borja, 20/11/2026).
-- El endpoint. Además de `LoadDemoSpace`, tiene que llamar a `issue_demo_billing` (`tools/seed_demo.py`), que emite las facturas de la serie `FK` y registra sus cobros, cada factura en su propia transacción, porque el trigger admite una sola emisión por transacción. Si una emisión falla, el espacio queda cargado sin parte de la facturación; hay que vaciarlo (`EmptyDemoSpace`) y ofrecer repetir la carga. Origen: fase 2.3 del Bloque 6, `qa-testing`, 08/12/2026.
-- La demo lleva ofertas de proveedor (Borja, 27/12/2026). Hoy carga por oficio una factura y un albarán sin valorar (`tools/demo_history.py`), así que `precio_de_coste` solo enseña precios pagados. Punto de partida: los presupuestos y tarifas de `samples/purchases/`, que la demo no lee.
-- `seed_demo` lanzado en el host guarda los PDF del histórico en el `UPLOADS_DIR` del host, no en el volumen `kapataz-uploads`; para que la app los vea hay que ejecutarlo en `kapataz-tools` con `samples/` y `evals/` montados en solo lectura (`plataforma-entrega`).
-
 ## Bloque 10 (cuenta, pagos, PWA y operación)
 
 Qué fase resuelve cada entrada, en la propuesta 04, §5; el orden de las fases, en la propuesta 05. Cada fase borra las suyas.
 
+- `seed_demo` lanzado en el host guarda los PDF del histórico en el `UPLOADS_DIR` del host, no en el volumen `kapataz-uploads`. Con la carga desde la app (fase 9) solo afecta a quien use la herramienta; para que la app los vea hay que ejecutarla en `kapataz-tools` con `samples/` y `evals/` montados en solo lectura.
 - S10-26 (revisión de seguridad de la fase 2, `seguridad-ia`, 27/12/2026), antes de la 1.0.0: de cada usuario solo se guarda la última versión del aviso de IA que aceptó, con su fecha. Para demostrar las anteriores hace falta un registro histórico de aceptaciones; hacerlo con el de las condiciones y la privacidad (fase 11). Una prueba de la SPA fija la huella del texto de cada versión.
 - Aviso de IA, versión `2026-12-30`: lleva escrita la dirección de soporte y lo que hace Anthropic con el texto (30 días, hasta 2 años si lo marca por seguridad, Estados Unidos). Si cambia la dirección o cambian esas condiciones (ADR-029), hace falta una versión nueva.
 - **Fase 19, propuestas de seguridad** (`docs/03` §8; Borja, 27/12/2026): P-10 (despliegue con aprobación manual), P-11 (lista blanca de salida en el cortafuegos), P-12 (hora del servidor vigilada), P-17 (procedimiento ante una brecha) y el resto de P-16 (plazos de logs y de `agent_runs`). P-10, P-11 y P-12 se preparan en la fase 19 y se activan en el servidor en el Bloque 12.
@@ -143,7 +137,6 @@ Borja, 27/12/2026: se aceptan los catálogos cortos en PDF, con un aviso si pasa
   - R8-B-12 (observación): una factura anulada entera con una rectificativa por diferencias sigue saliendo en la búsqueda. Decidir si deja de indexarse, como la sustituida;
   - R8-B-13 (observación): `balance_sql` repite bien el saldo del dominio, y `test_saldo_en_sql.py` lo contrasta. Ninguna acción mientras no cambie el dominio.
 - Revisión de cierre del Bloque 8, SPA (mismo reparto). Lo que no se arregló en la fase 4b (22/12/2026):
-  - R8-F-10: `AppHeader` usa `useSpace` sin estado compartido; si entrar o salir de la demostración falla desde «Más», el error no se ve;
   - R8-F-17: algunas llamadas no pasan por `store.observe` (no detectan el modo de solo lectura), y «A 30 días» se ofrece aunque «Mis datos» tenga otro plazo;
   - R8-F-18: faltan pruebas de `InvoiceCreateView` y `CustomerChangeSheet` (las de `InvoiceListView` se añadieron el 26/12/2026);
   - R8-F-19 (resto): los envoltorios de `api.ts` no leen `Retry-After` y `ProposalDraft` no enseña `PriceOrigin`. La duplicación se resolvió con la base común de la SPA (26/12/2026);
@@ -179,7 +172,7 @@ Va antes de la 1.0.0. Las entradas de cada fase siguen en la sección «Bloque 1
 - Fase 7, exportación de datos y gestión de proveedores (S9b-21).
 - Fase 8, la parte de cerrar la cuenta (RF-AC-06), que antes tiene que ofrecer la exportación.
 - Fases 10 y 11, pago con Stripe y solo lectura.
-- Fase 12, asistente de primer arranque y logotipo.
+- Fase 12, asistente de primer arranque y logotipo. Al final del asistente, «Probar con datos de ejemplo» (`docs/11` §7), con `DemoEnterSheet`.
 - Fase 13, catálogos de proveedor.
 - Fase 16, deuda aplazada del servidor.
 - Fase 17, prueba de carga.

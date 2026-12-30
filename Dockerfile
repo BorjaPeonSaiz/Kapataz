@@ -65,6 +65,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY backend/ ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev
+# Los PDF de los datos de ejemplo (RF-CF-04), solo los que carga la app: ni las
+# trampas ni los de evaluación. Si falta alguno o no es el suyo, el build falla.
+COPY samples/ /build/samples/
+RUN /app/.venv/bin/python -m kapataz.infrastructure.demo.packaged \
+    /build/samples /opt/kapataz/demo
 
 # ---------------------------------------------------------------- base de la final
 # Sistema, Tesseract y usuario, sin la app ni el modelo. Encima van las capas
@@ -286,6 +291,7 @@ LABEL es.kodigolab.kapataz.voice-model="${VOICE_MODEL}"
 ARG GIT_COMMIT=unknown
 
 WORKDIR /app
+COPY --from=backend /opt/kapataz/demo /opt/kapataz/demo
 COPY --from=backend /app /app
 COPY --from=frontend /build/backend/src/kapataz/static /app/src/kapataz/static
 

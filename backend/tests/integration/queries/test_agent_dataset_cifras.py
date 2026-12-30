@@ -136,7 +136,8 @@ def _load(factory: PurchaseUnitOfWorkFactory, trade: Trade, traps: Sequence[str]
             await add_account(uow, EmailAddress.parse(email), "hash", now=SEED_AT)
             await uow.commit()
         history = (
-            *load_history(trade.value, created_at=LOADED_AT),
+            # Los casos se midieron sin las ofertas del lote de compras.
+            *load_history(trade.value, created_at=LOADED_AT, purchases_dir=None),
             *(_trap_document(trade, doc) for doc in traps),
         )
         loaded = await seed_demo.seed_demo(

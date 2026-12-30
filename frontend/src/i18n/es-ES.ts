@@ -78,6 +78,11 @@ export default {
       emailTaken: "Ese correo ya tiene una cuenta. Entra con él o usa otro.",
       demoBeingEmptied:
         "Aún estamos borrando los datos de ejemplo anteriores. Inténtalo dentro de un rato.",
+      demoAlreadyLoaded: "Ya tienes datos de ejemplo en tu cuenta.",
+      demoBeingLoaded:
+        "Los datos de ejemplo se están preparando en otra pestaña. Inténtalo en un momento.",
+      demoLoadFailed:
+        "No se han podido preparar los datos de ejemplo. No ha quedado nada a medias: inténtalo de nuevo.",
       demoInUse: "Se está trabajando con los datos de ejemplo. Vuelve a intentarlo en un momento.",
       documentNotFound: "No encontramos ese documento.",
       documentInvalid: "El documento no es válido.",

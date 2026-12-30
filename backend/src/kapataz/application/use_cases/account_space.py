@@ -13,17 +13,27 @@ from kapataz.domain.accounts.errors import DemoSpaceUnavailableError
 from kapataz.domain.accounts.model import (
     AccountSpace,
     AuthenticatedUser,
+    Tenant,
     TenantId,
     demo_tenant_id,
 )
 
 
-async def demo_space_of(uow: UnitOfWork, account_id: TenantId) -> TenantId | None:
-    """El espacio de demostración de la cuenta, o None. Deja fijado ese espacio (RLS)."""
+async def demo_tenant_of(uow: UnitOfWork, account_id: TenantId) -> Tenant | None:
+    """La demostración de la cuenta, entera o a medio cargar. Deja fijado ese espacio (RLS)."""
     demo_id = demo_tenant_id(account_id)
     await uow.set_tenant(demo_id)
     tenant = await uow.accounts.get_tenant(demo_id)
-    return demo_id if tenant is not None and tenant.is_demo_of(account_id) else None
+    return tenant if tenant is not None and tenant.is_demo_of(account_id) else None
+
+
+async def demo_space_of(uow: UnitOfWork, account_id: TenantId) -> TenantId | None:
+    """El espacio de demostración en el que se puede entrar, o None. Lo deja fijado (RLS).
+
+    Uno a medio cargar no cuenta: nadie trabaja en una demostración incompleta.
+    """
+    tenant = await demo_tenant_of(uow, account_id)
+    return None if tenant is None or tenant.demo_loading_since is not None else tenant.id
 
 
 class SwitchAccountSpace:

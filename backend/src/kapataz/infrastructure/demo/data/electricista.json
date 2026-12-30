@@ -1,0 +1,7100 @@
+{
+ "since": "2025-01-01",
+ "professional": {
+  "name": "Sara Batlle Cardona",
+  "trade_name": "Electricidad Batlle",
+  "tax_id": "39579038V",
+  "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)",
+  "phone": "461 76 20 57",
+  "email": "electricidadbatlle@correo.example",
+  "iban": "ES61 0000 2534 2671 0652 9292",
+  "invoice_series": "FK"
+ },
+ "customers": [
+  {
+   "key": "electricista-c01",
+   "name": "Emelina Belda Bejarano",
+   "tax_id": "20400775M",
+   "address": "Ronda de Jacinta Quintanilla, 78, 5.º dcha., 39100 Santa Cruz de Bezana (Cantabria)",
+   "since": "2025-04-02"
+  },
+  {
+   "key": "electricista-c02",
+   "name": "Eugenia Manzanares Nogués",
+   "tax_id": "38914427Z",
+   "address": "Camino de Clara Carreras, 84, 1.º A, 39008 Santander (Cantabria)",
+   "since": "2025-09-08"
+  },
+  {
+   "key": "electricista-c03",
+   "name": "Augusto Rivero Coll",
+   "tax_id": "46347435C",
+   "address": "Alameda Severino Ayuso, 14, 3.º D, 39001 Santander (Cantabria)",
+   "since": "2025-06-22"
+  },
+  {
+   "key": "electricista-c04",
+   "name": "Tiburcio Garrido Alfaro",
+   "tax_id": "66217214F",
+   "address": "Rambla de Cristóbal Casal, 49, 4.º izda., 39470 Piélagos (Cantabria)",
+   "since": "2025-05-11"
+  },
+  {
+   "key": "electricista-c05",
+   "name": "Néstor Bauzà Valentín",
+   "tax_id": "50281627Q",
+   "address": "Alameda de Tomás Ríos, 60, 1.º A, 39470 Piélagos (Cantabria)",
+   "since": "2025-06-23"
+  },
+  {
+   "key": "electricista-c06",
+   "name": "Isaías Viñas Garzón",
+   "tax_id": "52723779M",
+   "address": "Cañada de Narcisa Estrada, 63, 3.º D, 39100 Santa Cruz de Bezana (Cantabria)",
+   "since": "2025-01-22"
+  },
+  {
+   "key": "electricista-c07",
+   "name": "Germán Llopis Quirós",
+   "tax_id": "31733735Z",
+   "address": "Via de Zaira Bartolomé, 66, 5.º dcha., 39470 Piélagos (Cantabria)",
+   "since": "2025-01-11"
+  },
+  {
+   "key": "electricista-c08",
+   "name": "Damián Hervia Serra",
+   "tax_id": "44351713P",
+   "address": "Avenida Eliana Lago, 90, 1.º B, 39011 Santander (Cantabria)",
+   "since": "2025-04-09"
+  },
+  {
+   "key": "electricista-c09",
+   "name": "Melisa Llabrés Salas",
+   "tax_id": "49356914H",
+   "address": "Plaza de Marcio Guillén, 24, 2.º A, 39600 Camargo (Cantabria)",
+   "since": "2025-05-07"
+  },
+  {
+   "key": "electricista-c10",
+   "name": "Emelina Belda Bejarano",
+   "tax_id": "64037754G",
+   "address": "Acceso de Adrián Botella, 25, 4.º izda., 39008 Santander (Cantabria)",
+   "since": "2025-05-26"
+  },
+  {
+   "key": "electricista-c11",
+   "name": "Comunidad de Propietarios Acceso de Evita Sastre 13",
+   "tax_id": "H39897079",
+   "address": "Acceso de Evita Sastre, 13, 39001 Santander (Cantabria)",
+   "since": "2025-02-18"
+  },
+  {
+   "key": "electricista-c12",
+   "name": "Comunidad de Propietarios Acceso de Evita Sastre 31",
+   "tax_id": "H39532841",
+   "address": "Acceso de Evita Sastre, 31, 39001 Santander (Cantabria)",
+   "since": "2025-06-23"
+  },
+  {
+   "key": "electricista-c13",
+   "name": "Comunidad de Propietarios Camino Selena Corbacho 77",
+   "tax_id": "H39745492",
+   "address": "Camino Selena Corbacho, 77, 39740 Santoña (Cantabria)",
+   "since": "2025-01-06"
+  },
+  {
+   "key": "electricista-c14",
+   "name": "Comunidad de Propietarios Glorieta de José Antonio Solera 28",
+   "tax_id": "H39914916",
+   "address": "Glorieta de José Antonio Solera, 28, 39005 Santander (Cantabria)",
+   "since": "2025-02-11"
+  },
+  {
+   "key": "electricista-c15",
+   "name": "Cafetería Suárez S.L.",
+   "tax_id": "B39677448",
+   "address": "Alameda de Silvio Reguera, 41, 39200 Reinosa (Cantabria)",
+   "since": "2025-03-03"
+  },
+  {
+   "key": "electricista-c16",
+   "name": "Talleres Pizarro S.L.",
+   "tax_id": "B39751540",
+   "address": "C. Andrea Sureda, 62, 39470 Piélagos (Cantabria)",
+   "since": "2025-07-22"
+  },
+  {
+   "key": "electricista-c17",
+   "name": "Panadería Neira S.L.",
+   "tax_id": "B39112479",
+   "address": "Callejón de Nicanor Santana, 75, 39300 Torrelavega (Cantabria)",
+   "since": "2025-09-17"
+  },
+  {
+   "key": "electricista-c18",
+   "name": "Gestoría Saez S.L.",
+   "tax_id": "B39384821",
+   "address": "Urbanización de Teodosio Díaz, 97, 39200 Reinosa (Cantabria)",
+   "since": "2025-02-14"
+  }
+ ],
+ "catalog": [
+  {
+   "key": "desplazamiento",
+   "concept": "Desplazamiento a domicilio",
+   "unit": "ud",
+   "reference_price": "25.00",
+   "is_material": false
+  },
+  {
+   "key": "oficial",
+   "concept": "Mano de obra de oficial electricista",
+   "unit": "h",
+   "reference_price": "32.00",
+   "is_material": false
+  },
+  {
+   "key": "ayudante",
+   "concept": "Mano de obra de ayudante",
+   "unit": "h",
+   "reference_price": "22.00",
+   "is_material": false
+  },
+  {
+   "key": "punto_luz",
+   "concept": "Punto de luz sencillo",
+   "unit": "ud",
+   "reference_price": "38.00",
+   "is_material": false
+  },
+  {
+   "key": "punto_conmutado",
+   "concept": "Punto de luz conmutado",
+   "unit": "ud",
+   "reference_price": "52.00",
+   "is_material": false
+  },
+  {
+   "key": "base_16a",
+   "concept": "Base de enchufe 16 A",
+   "unit": "ud",
+   "reference_price": "34.00",
+   "is_material": false
+  },
+  {
+   "key": "toma_25a",
+   "concept": "Toma de cocina 25 A",
+   "unit": "ud",
+   "reference_price": "58.00",
+   "is_material": false
+  },
+  {
+   "key": "cable_2_5",
+   "concept": "Cable H07V-K 2,5 mm²",
+   "unit": "m",
+   "reference_price": "0.95",
+   "is_material": true
+  },
+  {
+   "key": "cable_6",
+   "concept": "Cable H07V-K 6 mm²",
+   "unit": "m",
+   "reference_price": "2.10",
+   "is_material": true
+  },
+  {
+   "key": "tubo",
+   "concept": "Tubo corrugado de 20 mm",
+   "unit": "m",
+   "reference_price": "0.65",
+   "is_material": true
+  },
+  {
+   "key": "cuadro",
+   "concept": "Cuadro general de mando y protección",
+   "unit": "ud",
+   "reference_price": "245.00",
+   "is_material": true
+  },
+  {
+   "key": "diferencial",
+   "concept": "Interruptor diferencial 40 A 30 mA",
+   "unit": "ud",
+   "reference_price": "64.00",
+   "is_material": true
+  },
+  {
+   "key": "magnetotermico",
+   "concept": "Magnetotérmico 16 A",
+   "unit": "ud",
+   "reference_price": "13.80",
+   "is_material": true
+  },
+  {
+   "key": "panel_led",
+   "concept": "Luminaria LED de panel 60x60",
+   "unit": "ud",
+   "reference_price": "46.00",
+   "is_material": true
+  },
+  {
+   "key": "foco_led",
+   "concept": "Foco empotrable LED",
+   "unit": "ud",
+   "reference_price": "14.50",
+   "is_material": true
+  },
+  {
+   "key": "cie",
+   "concept": "Certificado de instalación eléctrica (CIE)",
+   "unit": "ud",
+   "reference_price": "140.00",
+   "is_material": false
+  },
+  {
+   "key": "revision_comunidad",
+   "concept": "Revisión de la instalación de la comunidad",
+   "unit": "ud",
+   "reference_price": "165.00",
+   "is_material": false
+  },
+  {
+   "key": "portero",
+   "concept": "Placa de portero automático",
+   "unit": "ud",
+   "reference_price": "215.00",
+   "is_material": true
+  },
+  {
+   "key": "toma_tierra",
+   "concept": "Toma de tierra con pica",
+   "unit": "ud",
+   "reference_price": "85.00",
+   "is_material": false
+  },
+  {
+   "key": "detector",
+   "concept": "Detector de presencia",
+   "unit": "ud",
+   "reference_price": "39.00",
+   "is_material": true
+  },
+  {
+   "key": "lampara",
+   "concept": "Lámpara de techo (solo suministro)",
+   "unit": "ud",
+   "reference_price": "89.00",
+   "is_material": false
+  }
+ ],
+ "quotes": [
+  {
+   "number": "P-2025-0001",
+   "customer": "electricista-c07",
+   "issue_date": "2025-01-20",
+   "valid_until": "2025-02-19",
+   "status": "expired",
+   "send": false,
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Cuadro general de mando y protección",
+     "quantity": "1",
+     "unit_price": "246.47",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cuadro"
+    },
+    {
+     "description": "Interruptor diferencial 40 A 30 mA",
+     "quantity": "2",
+     "unit_price": "61.50",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "diferencial"
+    },
+    {
+     "description": "Magnetotérmico 16 A",
+     "quantity": "7",
+     "unit_price": "12.74",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "magnetotermico"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "4.5",
+     "unit_price": "33.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    },
+    {
+     "description": "Certificado de instalación eléctrica (CIE)",
+     "quantity": "1",
+     "unit_price": "130.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "cie"
+    }
+   ]
+  },
+  {
+   "number": "P-2025-0002",
+   "customer": "electricista-c11",
+   "issue_date": "2025-03-06",
+   "valid_until": "2025-04-05",
+   "status": "expired",
+   "send": false,
+   "recipient_type": "community",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Cuadro general de mando y protección",
+     "quantity": "1",
+     "unit_price": "243.78",
+     "discount": "5",
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cuadro"
+    },
+    {
+     "description": "Interruptor diferencial 40 A 30 mA",
+     "quantity": "1",
+     "unit_price": "69.70",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "diferencial"
+    },
+    {
+     "description": "Magnetotérmico 16 A",
+     "quantity": "4",
+     "unit_price": "14.46",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "magnetotermico"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "7",
+     "unit_price": "30.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "P-2025-0003",
+   "customer": "electricista-c15",
+   "issue_date": "2025-03-12",
+   "valid_until": "2025-04-11",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Cuadro general de mando y protección. Cuadro empotrable de 18 módulos con interruptor general, diferencial y magnetotérmicos por circuito, montado y conexionado.",
+     "quantity": "1",
+     "unit_price": "229.08",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cuadro"
+    },
+    {
+     "description": "Interruptor diferencial 40 A 30 mA. Interruptor diferencial bipolar de 40 A y 30 mA de sensibilidad, clase AC.",
+     "quantity": "2",
+     "unit_price": "60.54",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "diferencial"
+    },
+    {
+     "description": "Magnetotérmico 16 A. Interruptor magnetotérmico bipolar de 16 A, curva C, 6 kA.",
+     "quantity": "12",
+     "unit_price": "14.93",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "magnetotermico"
+    },
+    {
+     "description": "Punto de luz sencillo. Punto de luz sencillo con caja de registro, tubo corrugado y conductor de 1,5 mm² hasta el cuadro, con mecanismo de gama media.",
+     "quantity": "9",
+     "unit_price": "40.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "punto_luz"
+    },
+    {
+     "description": "Luminaria LED de panel 60x60. Panel LED de 40 W y 4000 K para falso techo modular, con driver y garantía de cinco años.",
+     "quantity": "10",
+     "unit_price": "43.06",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "panel_led"
+    },
+    {
+     "description": "Foco empotrable LED. Foco LED empotrable de 7 W, luz neutra y aro blanco, con su caja de empotrar.",
+     "quantity": "10",
+     "unit_price": "13.98",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "foco_led"
+    },
+    {
+     "description": "Base de enchufe 16 A. Base de enchufe schuko de 16 A con toma de tierra, línea de 2,5 mm² bajo tubo corrugado y caja de mecanismo.",
+     "quantity": "19",
+     "unit_price": "34.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "base_16a"
+    },
+    {
+     "description": "Detector de presencia. Detector de presencia de techo para el alumbrado de zonas comunes, instalado.",
+     "quantity": "3",
+     "unit_price": "38.61",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "detector"
+    },
+    {
+     "description": "Cable H07V-K 2,5 mm². Conductor de cobre flexible H07V-K de 2,5 mm² en colores normalizados.",
+     "quantity": "255",
+     "unit_price": "0.98",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cable_2_5"
+    },
+    {
+     "description": "Cable H07V-K 6 mm². Conductor de cobre flexible H07V-K de 6 mm² para circuitos de cocina y horno.",
+     "quantity": "40",
+     "unit_price": "2.18",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cable_6"
+    },
+    {
+     "description": "Tubo corrugado de 20 mm. Tubo corrugado reforzado de 20 mm de diámetro para instalación empotrada.",
+     "quantity": "125",
+     "unit_price": "0.64",
+     "discount": "15",
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "tubo"
+    },
+    {
+     "description": "Toma de tierra con pica. Pica de acero cobrizado de 2 m, conductor de 35 mm² y arqueta de registro.",
+     "quantity": "1",
+     "unit_price": "82.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "toma_tierra"
+    },
+    {
+     "description": "Mano de obra de oficial electricista. Hora de oficial de primera electricista, con pequeño material de fijación incluido.",
+     "quantity": "50",
+     "unit_price": "35.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    },
+    {
+     "description": "Mano de obra de ayudante. Hora de ayudante de electricista para tendido de líneas y apertura de rozas.",
+     "quantity": "39.5",
+     "unit_price": "22.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "ayudante"
+    },
+    {
+     "description": "Certificado de instalación eléctrica (CIE). Redacción del certificado de instalación eléctrica, mediciones y tramitación ante la Dirección General de Industria.",
+     "quantity": "1",
+     "unit_price": "129.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "cie"
+    }
+   ]
+  },
+  {
+   "number": "P-2025-0004",
+   "customer": "electricista-c01",
+   "issue_date": "2025-04-11",
+   "valid_until": "2025-05-11",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "private",
+   "dwelling_over_two_years": false,
+   "lines": [
+    {
+     "description": "Punto de luz sencillo",
+     "quantity": "3",
+     "unit_price": "35.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "punto_luz"
+    },
+    {
+     "description": "Base de enchufe 16 A",
+     "quantity": "8",
+     "unit_price": "34.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "base_16a"
+    },
+    {
+     "description": "Toma de cocina 25 A",
+     "quantity": "1",
+     "unit_price": "55.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "toma_25a"
+    },
+    {
+     "description": "Foco empotrable LED",
+     "quantity": "7",
+     "unit_price": "14.98",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "foco_led"
+    },
+    {
+     "description": "Cable H07V-K 2,5 mm²",
+     "quantity": "32",
+     "unit_price": "0.95",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cable_2_5"
+    },
+    {
+     "description": "Cable H07V-K 6 mm²",
+     "quantity": "8",
+     "unit_price": "2.11",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cable_6"
+    },
+    {
+     "description": "Tubo corrugado de 20 mm",
+     "quantity": "21",
+     "unit_price": "0.65",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "tubo"
+    },
+    {
+     "description": "Magnetotérmico 16 A",
+     "quantity": "1",
+     "unit_price": "14.49",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "magnetotermico"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "8",
+     "unit_price": "31.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "P-2025-0005",
+   "customer": "electricista-c08",
+   "issue_date": "2025-04-25",
+   "valid_until": "2025-05-25",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Cuadro general de mando y protección",
+     "quantity": "1",
+     "unit_price": "243.53",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cuadro"
+    },
+    {
+     "description": "Interruptor diferencial 40 A 30 mA",
+     "quantity": "2",
+     "unit_price": "60.48",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "diferencial"
+    },
+    {
+     "description": "Magnetotérmico 16 A",
+     "quantity": "4",
+     "unit_price": "12.77",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "magnetotermico"
+    },
+    {
+     "description": "Toma de tierra con pica",
+     "quantity": "1",
+     "unit_price": "82.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "toma_tierra"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "7.5",
+     "unit_price": "31.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    },
+    {
+     "description": "Certificado de instalación eléctrica (CIE)",
+     "quantity": "1",
+     "unit_price": "130.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "cie"
+    }
+   ]
+  },
+  {
+   "number": "P-2025-0006",
+   "customer": "electricista-c01",
+   "issue_date": "2025-04-30",
+   "valid_until": "2025-05-30",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Cuadro general de mando y protección",
+     "quantity": "1",
+     "unit_price": "267.79",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cuadro"
+    },
+    {
+     "description": "Interruptor diferencial 40 A 30 mA",
+     "quantity": "1",
+     "unit_price": "62.08",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "diferencial"
+    },
+    {
+     "description": "Magnetotérmico 16 A",
+     "quantity": "7",
+     "unit_price": "12.81",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "magnetotermico"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "4",
+     "unit_price": "33.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    },
+    {
+     "description": "Certificado de instalación eléctrica (CIE)",
+     "quantity": "1",
+     "unit_price": "148.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "cie"
+    }
+   ]
+  },
+  {
+   "number": "P-2025-0007",
+   "customer": "electricista-c09",
+   "issue_date": "2025-05-07",
+   "valid_until": "2025-06-06",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "private",
+   "dwelling_over_two_years": false,
+   "lines": [
+    {
+     "description": "Cuadro general de mando y protección",
+     "quantity": "1",
+     "unit_price": "229.32",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cuadro"
+    },
+    {
+     "description": "Interruptor diferencial 40 A 30 mA",
+     "quantity": "1",
+     "unit_price": "65.28",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "diferencial"
+    },
+    {
+     "description": "Magnetotérmico 16 A",
+     "quantity": "8",
+     "unit_price": "14.75",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "magnetotermico"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "4",
+     "unit_price": "31.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "P-2025-0008",
+   "customer": "electricista-c04",
+   "issue_date": "2025-05-12",
+   "valid_until": "2025-06-11",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Cuadro general de mando y protección. Cuadro empotrable de 18 módulos con interruptor general, diferencial y magnetotérmicos por circuito, montado y conexionado.",
+     "quantity": "1",
+     "unit_price": "248.92",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cuadro"
+    },
+    {
+     "description": "Interruptor diferencial 40 A 30 mA. Interruptor diferencial bipolar de 40 A y 30 mA de sensibilidad, clase AC.",
+     "quantity": "2",
+     "unit_price": "69.95",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "diferencial"
+    },
+    {
+     "description": "Magnetotérmico 16 A. Interruptor magnetotérmico bipolar de 16 A, curva C, 6 kA.",
+     "quantity": "9",
+     "unit_price": "14.43",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "magnetotermico"
+    },
+    {
+     "description": "Punto de luz sencillo. Punto de luz sencillo con caja de registro, tubo corrugado y conductor de 1,5 mm² hasta el cuadro, con mecanismo de gama media.",
+     "quantity": "14",
+     "unit_price": "37.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "punto_luz"
+    },
+    {
+     "description": "Punto de luz conmutado. Punto de luz conmutado desde dos lugares, con cajas, tubo, conductor de 1,5 mm² y dos conmutadores de gama media.",
+     "quantity": "5",
+     "unit_price": "49.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "punto_conmutado"
+    },
+    {
+     "description": "Base de enchufe 16 A. Base de enchufe schuko de 16 A con toma de tierra, línea de 2,5 mm² bajo tubo corrugado y caja de mecanismo.",
+     "quantity": "17",
+     "unit_price": "35.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "base_16a"
+    },
+    {
+     "description": "Toma de cocina 25 A. Toma de 25 A para placa de cocina con línea independiente de 6 mm² desde el cuadro y su magnetotérmico.",
+     "quantity": "1",
+     "unit_price": "55.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "toma_25a"
+    },
+    {
+     "description": "Foco empotrable LED. Foco LED empotrable de 7 W, luz neutra y aro blanco, con su caja de empotrar.",
+     "quantity": "9",
+     "unit_price": "14.51",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "foco_led"
+    },
+    {
+     "description": "Cable H07V-K 2,5 mm². Conductor de cobre flexible H07V-K de 2,5 mm² en colores normalizados.",
+     "quantity": "159",
+     "unit_price": "0.91",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cable_2_5"
+    },
+    {
+     "description": "Cable H07V-K 6 mm². Conductor de cobre flexible H07V-K de 6 mm² para circuitos de cocina y horno.",
+     "quantity": "18",
+     "unit_price": "1.94",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cable_6"
+    },
+    {
+     "description": "Tubo corrugado de 20 mm. Tubo corrugado reforzado de 20 mm de diámetro para instalación empotrada.",
+     "quantity": "139",
+     "unit_price": "0.69",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "tubo"
+    },
+    {
+     "description": "Toma de tierra con pica. Pica de acero cobrizado de 2 m, conductor de 35 mm² y arqueta de registro.",
+     "quantity": "1",
+     "unit_price": "85.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "toma_tierra"
+    },
+    {
+     "description": "Mano de obra de oficial electricista. Hora de oficial de primera electricista, con pequeño material de fijación incluido.",
+     "quantity": "35.5",
+     "unit_price": "31.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    },
+    {
+     "description": "Mano de obra de ayudante. Hora de ayudante de electricista para tendido de líneas y apertura de rozas.",
+     "quantity": "21",
+     "unit_price": "22.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "ayudante"
+    },
+    {
+     "description": "Certificado de instalación eléctrica (CIE). Redacción del certificado de instalación eléctrica, mediciones y tramitación ante la Dirección General de Industria.",
+     "quantity": "1",
+     "unit_price": "150.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "cie"
+    }
+   ]
+  },
+  {
+   "number": "P-2025-0009",
+   "customer": "electricista-c13",
+   "issue_date": "2025-05-21",
+   "valid_until": "2025-06-20",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "community",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Placa de portero automático",
+     "quantity": "1",
+     "unit_price": "230.05",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "portero"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "4",
+     "unit_price": "33.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "P-2025-0010",
+   "customer": "electricista-c08",
+   "issue_date": "2025-06-11",
+   "valid_until": "2025-07-11",
+   "status": "rejected",
+   "send": false,
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Cuadro general de mando y protección",
+     "quantity": "1",
+     "unit_price": "252.35",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cuadro"
+    },
+    {
+     "description": "Interruptor diferencial 40 A 30 mA",
+     "quantity": "2",
+     "unit_price": "62.53",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "diferencial"
+    },
+    {
+     "description": "Magnetotérmico 16 A",
+     "quantity": "4",
+     "unit_price": "14.53",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "magnetotermico"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "8",
+     "unit_price": "33.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    },
+    {
+     "description": "Certificado de instalación eléctrica (CIE)",
+     "quantity": "1",
+     "unit_price": "149.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "cie"
+    }
+   ]
+  },
+  {
+   "number": "P-2025-0011",
+   "customer": "electricista-c07",
+   "issue_date": "2025-08-27",
+   "valid_until": "2025-09-26",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Cuadro general de mando y protección. Cuadro empotrable de 18 módulos con interruptor general, diferencial y magnetotérmicos por circuito, montado y conexionado.",
+     "quantity": "1",
+     "unit_price": "268.77",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cuadro"
+    },
+    {
+     "description": "Interruptor diferencial 40 A 30 mA. Interruptor diferencial bipolar de 40 A y 30 mA de sensibilidad, clase AC.",
+     "quantity": "2",
+     "unit_price": "68.99",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "diferencial"
+    },
+    {
+     "description": "Magnetotérmico 16 A. Interruptor magnetotérmico bipolar de 16 A, curva C, 6 kA.",
+     "quantity": "9",
+     "unit_price": "13.95",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "magnetotermico"
+    },
+    {
+     "description": "Punto de luz sencillo. Punto de luz sencillo con caja de registro, tubo corrugado y conductor de 1,5 mm² hasta el cuadro, con mecanismo de gama media.",
+     "quantity": "15",
+     "unit_price": "38.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "punto_luz"
+    },
+    {
+     "description": "Punto de luz conmutado. Punto de luz conmutado desde dos lugares, con cajas, tubo, conductor de 1,5 mm² y dos conmutadores de gama media.",
+     "quantity": "5",
+     "unit_price": "53.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "punto_conmutado"
+    },
+    {
+     "description": "Base de enchufe 16 A. Base de enchufe schuko de 16 A con toma de tierra, línea de 2,5 mm² bajo tubo corrugado y caja de mecanismo.",
+     "quantity": "18",
+     "unit_price": "33.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "base_16a"
+    },
+    {
+     "description": "Toma de cocina 25 A. Toma de 25 A para placa de cocina con línea independiente de 6 mm² desde el cuadro y su magnetotérmico.",
+     "quantity": "1",
+     "unit_price": "54.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "toma_25a"
+    },
+    {
+     "description": "Foco empotrable LED. Foco LED empotrable de 7 W, luz neutra y aro blanco, con su caja de empotrar.",
+     "quantity": "10",
+     "unit_price": "13.51",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "foco_led"
+    },
+    {
+     "description": "Cable H07V-K 2,5 mm². Conductor de cobre flexible H07V-K de 2,5 mm² en colores normalizados.",
+     "quantity": "131",
+     "unit_price": "0.99",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cable_2_5"
+    },
+    {
+     "description": "Cable H07V-K 6 mm². Conductor de cobre flexible H07V-K de 6 mm² para circuitos de cocina y horno.",
+     "quantity": "24",
+     "unit_price": "2.22",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cable_6"
+    },
+    {
+     "description": "Tubo corrugado de 20 mm. Tubo corrugado reforzado de 20 mm de diámetro para instalación empotrada.",
+     "quantity": "144",
+     "unit_price": "0.61",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "tubo"
+    },
+    {
+     "description": "Toma de tierra con pica. Pica de acero cobrizado de 2 m, conductor de 35 mm² y arqueta de registro.",
+     "quantity": "1",
+     "unit_price": "87.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "toma_tierra"
+    },
+    {
+     "description": "Mano de obra de oficial electricista. Hora de oficial de primera electricista, con pequeño material de fijación incluido.",
+     "quantity": "36.5",
+     "unit_price": "31.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    },
+    {
+     "description": "Mano de obra de ayudante. Hora de ayudante de electricista para tendido de líneas y apertura de rozas.",
+     "quantity": "37.5",
+     "unit_price": "23.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "ayudante"
+    },
+    {
+     "description": "Certificado de instalación eléctrica (CIE). Redacción del certificado de instalación eléctrica, mediciones y tramitación ante la Dirección General de Industria.",
+     "quantity": "1",
+     "unit_price": "145.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "cie"
+    }
+   ]
+  },
+  {
+   "number": "P-2025-0012",
+   "customer": "electricista-c14",
+   "issue_date": "2025-09-15",
+   "valid_until": "2025-10-15",
+   "status": "expired",
+   "send": false,
+   "recipient_type": "community",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Cuadro general de mando y protección",
+     "quantity": "1",
+     "unit_price": "263.62",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cuadro"
+    },
+    {
+     "description": "Interruptor diferencial 40 A 30 mA",
+     "quantity": "1",
+     "unit_price": "67.90",
+     "discount": "5",
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "diferencial"
+    },
+    {
+     "description": "Magnetotérmico 16 A",
+     "quantity": "7",
+     "unit_price": "12.86",
+     "discount": "5",
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "magnetotermico"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "4",
+     "unit_price": "30.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    },
+    {
+     "description": "Certificado de instalación eléctrica (CIE)",
+     "quantity": "1",
+     "unit_price": "136.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "cie"
+    }
+   ]
+  },
+  {
+   "number": "P-2025-0013",
+   "customer": "electricista-c12",
+   "issue_date": "2025-10-10",
+   "valid_until": "2025-11-09",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "community",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Revisión de la instalación de la comunidad",
+     "quantity": "1",
+     "unit_price": "179.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "revision_comunidad"
+    },
+    {
+     "description": "Detector de presencia",
+     "quantity": "3",
+     "unit_price": "41.61",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "detector"
+    },
+    {
+     "description": "Foco empotrable LED",
+     "quantity": "5",
+     "unit_price": "15.76",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "foco_led"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "3.5",
+     "unit_price": "30.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "P-2025-0014",
+   "customer": "electricista-c11",
+   "issue_date": "2025-10-13",
+   "valid_until": "2025-11-12",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "community",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Desplazamiento a domicilio",
+     "quantity": "1",
+     "unit_price": "25.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "desplazamiento"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "4",
+     "unit_price": "35.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    },
+    {
+     "description": "Magnetotérmico 16 A",
+     "quantity": "1",
+     "unit_price": "14.27",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "magnetotermico"
+    }
+   ]
+  },
+  {
+   "number": "P-2025-0015",
+   "customer": "electricista-c01",
+   "issue_date": "2025-10-20",
+   "valid_until": "2025-11-19",
+   "status": "expired",
+   "send": false,
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Punto de luz sencillo",
+     "quantity": "2",
+     "unit_price": "36.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "punto_luz"
+    },
+    {
+     "description": "Base de enchufe 16 A",
+     "quantity": "4",
+     "unit_price": "36.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "base_16a"
+    },
+    {
+     "description": "Toma de cocina 25 A",
+     "quantity": "1",
+     "unit_price": "60.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "toma_25a"
+    },
+    {
+     "description": "Foco empotrable LED",
+     "quantity": "4",
+     "unit_price": "15.62",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "foco_led"
+    },
+    {
+     "description": "Cable H07V-K 2,5 mm²",
+     "quantity": "45",
+     "unit_price": "0.95",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cable_2_5"
+    },
+    {
+     "description": "Cable H07V-K 6 mm²",
+     "quantity": "10",
+     "unit_price": "1.94",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cable_6"
+    },
+    {
+     "description": "Tubo corrugado de 20 mm",
+     "quantity": "37",
+     "unit_price": "0.61",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "tubo"
+    },
+    {
+     "description": "Magnetotérmico 16 A",
+     "quantity": "2",
+     "unit_price": "13.17",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "magnetotermico"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "4",
+     "unit_price": "30.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "P-2025-0016",
+   "customer": "electricista-c11",
+   "issue_date": "2025-10-21",
+   "valid_until": "2025-11-20",
+   "status": "rejected",
+   "send": false,
+   "recipient_type": "community",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Cuadro general de mando y protección",
+     "quantity": "1",
+     "unit_price": "267.30",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cuadro"
+    },
+    {
+     "description": "Interruptor diferencial 40 A 30 mA",
+     "quantity": "2",
+     "unit_price": "59.14",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "diferencial"
+    },
+    {
+     "description": "Magnetotérmico 16 A",
+     "quantity": "7",
+     "unit_price": "14.30",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "magnetotermico"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "5",
+     "unit_price": "35.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "P-2025-0017",
+   "customer": "electricista-c13",
+   "issue_date": "2025-11-20",
+   "valid_until": "2025-12-20",
+   "status": "rejected",
+   "send": false,
+   "recipient_type": "community",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Placa de portero automático",
+     "quantity": "1",
+     "unit_price": "205.11",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "portero"
+    },
+    {
+     "description": "Cable H07V-K 2,5 mm²",
+     "quantity": "33",
+     "unit_price": "0.89",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cable_2_5"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "4",
+     "unit_price": "35.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "P-2025-0018",
+   "customer": "electricista-c16",
+   "issue_date": "2025-11-24",
+   "valid_until": "2025-12-24",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Cuadro general de mando y protección",
+     "quantity": "1",
+     "unit_price": "231.77",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cuadro"
+    },
+    {
+     "description": "Interruptor diferencial 40 A 30 mA",
+     "quantity": "1",
+     "unit_price": "59.71",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "diferencial"
+    },
+    {
+     "description": "Magnetotérmico 16 A",
+     "quantity": "5",
+     "unit_price": "13.33",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "magnetotermico"
+    },
+    {
+     "description": "Toma de tierra con pica",
+     "quantity": "1",
+     "unit_price": "92.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "toma_tierra"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "5.5",
+     "unit_price": "30.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    },
+    {
+     "description": "Certificado de instalación eléctrica (CIE)",
+     "quantity": "1",
+     "unit_price": "138.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "cie"
+    }
+   ]
+  },
+  {
+   "number": "P-2025-0019",
+   "customer": "electricista-c11",
+   "issue_date": "2025-12-29",
+   "valid_until": "2026-01-28",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "community",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Cuadro general de mando y protección",
+     "quantity": "1",
+     "unit_price": "240.35",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cuadro"
+    },
+    {
+     "description": "Interruptor diferencial 40 A 30 mA",
+     "quantity": "1",
+     "unit_price": "61.06",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "diferencial"
+    },
+    {
+     "description": "Magnetotérmico 16 A",
+     "quantity": "4",
+     "unit_price": "14.43",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "magnetotermico"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "5.5",
+     "unit_price": "31.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "P-2026-0001",
+   "customer": "electricista-c13",
+   "issue_date": "2026-03-12",
+   "valid_until": "2026-04-11",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "community",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Desplazamiento a domicilio",
+     "quantity": "1",
+     "unit_price": "27.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "desplazamiento"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "3.5",
+     "unit_price": "30.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "P-2026-0002",
+   "customer": "electricista-c12",
+   "issue_date": "2026-03-16",
+   "valid_until": "2026-04-15",
+   "status": "accepted",
+   "send": false,
+   "recipient_type": "community",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Revisión de la instalación de la comunidad",
+     "quantity": "1",
+     "unit_price": "183.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "revision_comunidad"
+    },
+    {
+     "description": "Detector de presencia",
+     "quantity": "2",
+     "unit_price": "41.05",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "detector"
+    },
+    {
+     "description": "Foco empotrable LED",
+     "quantity": "9",
+     "unit_price": "15.01",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "foco_led"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "3.5",
+     "unit_price": "34.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "P-2026-0003",
+   "customer": "electricista-c13",
+   "issue_date": "2026-04-27",
+   "valid_until": "2026-05-27",
+   "status": "rejected",
+   "send": false,
+   "recipient_type": "community",
+   "dwelling_over_two_years": false,
+   "lines": [
+    {
+     "description": "Placa de portero automático",
+     "quantity": "1",
+     "unit_price": "211.04",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "portero"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "4.5",
+     "unit_price": "35.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "P-2026-0004",
+   "customer": "electricista-c09",
+   "issue_date": "2026-06-18",
+   "valid_until": "2026-07-18",
+   "status": "rejected",
+   "send": false,
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Cuadro general de mando y protección",
+     "quantity": "1",
+     "unit_price": "276.32",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cuadro"
+    },
+    {
+     "description": "Interruptor diferencial 40 A 30 mA",
+     "quantity": "1",
+     "unit_price": "66.05",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "diferencial"
+    },
+    {
+     "description": "Magnetotérmico 16 A",
+     "quantity": "8",
+     "unit_price": "13.32",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "magnetotermico"
+    },
+    {
+     "description": "Toma de tierra con pica",
+     "quantity": "1",
+     "unit_price": "84.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "toma_tierra"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "5.5",
+     "unit_price": "31.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    },
+    {
+     "description": "Certificado de instalación eléctrica (CIE)",
+     "quantity": "1",
+     "unit_price": "151.50",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "cie"
+    }
+   ]
+  },
+  {
+   "number": "P-2026-0005",
+   "customer": "electricista-c03",
+   "issue_date": "2026-06-22",
+   "valid_until": "2026-07-22",
+   "status": "draft",
+   "send": true,
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "lines": [
+    {
+     "description": "Punto de luz conmutado",
+     "quantity": "2",
+     "unit_price": "52.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "punto_conmutado"
+    },
+    {
+     "description": "Foco empotrable LED",
+     "quantity": "6",
+     "unit_price": "14.50",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "foco_led"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "3",
+     "unit_price": "32.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  },
+  {
+   "number": "P-2026-0006",
+   "customer": "electricista-c16",
+   "issue_date": "2026-06-25",
+   "valid_until": "2026-07-25",
+   "status": "draft",
+   "send": true,
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "lines": [
+    {
+     "description": "Base de enchufe 16 A",
+     "quantity": "12",
+     "unit_price": "34.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "base_16a"
+    },
+    {
+     "description": "Cable H07V-K 2,5 mm²",
+     "quantity": "80",
+     "unit_price": "0.95",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "cable_2_5"
+    },
+    {
+     "description": "Tubo corrugado de 20 mm",
+     "quantity": "60",
+     "unit_price": "0.65",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "catalog": "tubo"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "10",
+     "unit_price": "32.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "catalog": "oficial"
+    }
+   ]
+  }
+ ],
+ "invoices": [
+  {
+   "number": "FK-2026-0001",
+   "customer": "electricista-c12",
+   "issue_date": "2026-06-19",
+   "due_date": "2026-06-26",
+   "subject": "Revisión de la instalación eléctrica de la comunidad",
+   "recipient_type": "community",
+   "dwelling_over_two_years": true,
+   "vat_rate": "10",
+   "withholding_rate": null,
+   "lines": [
+    {
+     "description": "Revisión de la instalación de la comunidad",
+     "quantity": "1",
+     "unit_price": "165.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "unit": "ud"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "2",
+     "unit_price": "32.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "unit": "h"
+    },
+    {
+     "description": "Detector de presencia",
+     "quantity": "2",
+     "unit_price": "39.00",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "unit": "ud"
+    }
+   ],
+   "payments": []
+  },
+  {
+   "number": "FK-2026-0002",
+   "customer": "electricista-c02",
+   "issue_date": "2026-06-22",
+   "due_date": "2026-07-22",
+   "subject": "Instalación de tomas de cocina",
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "vat_rate": "10",
+   "withholding_rate": null,
+   "lines": [
+    {
+     "description": "Toma de cocina 25 A",
+     "quantity": "2",
+     "unit_price": "58.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "unit": "ud"
+    },
+    {
+     "description": "Tubo corrugado de 20 mm",
+     "quantity": "10",
+     "unit_price": "0.65",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "unit": "m"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "1.5",
+     "unit_price": "32.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "unit": "h"
+    },
+    {
+     "description": "Desplazamiento a domicilio",
+     "quantity": "1",
+     "unit_price": "25.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "unit": "ud"
+    }
+   ],
+   "payments": [
+    {
+     "paid_at": "2026-06-24",
+     "amount": "215.05",
+     "method": "bizum"
+    }
+   ]
+  },
+  {
+   "number": "FK-2026-0003",
+   "customer": "electricista-c17",
+   "issue_date": "2026-06-23",
+   "due_date": "2026-07-23",
+   "subject": "Sustitución del cuadro general de un local",
+   "recipient_type": "business",
+   "dwelling_over_two_years": null,
+   "vat_rate": "21",
+   "withholding_rate": null,
+   "lines": [
+    {
+     "description": "Cuadro general de mando y protección",
+     "quantity": "1",
+     "unit_price": "245.00",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "unit": "ud"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "5",
+     "unit_price": "32.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "unit": "h"
+    },
+    {
+     "description": "Mano de obra de ayudante",
+     "quantity": "5",
+     "unit_price": "22.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "unit": "h"
+    },
+    {
+     "description": "Tubo corrugado de 20 mm",
+     "quantity": "15",
+     "unit_price": "0.65",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "unit": "m"
+    }
+   ],
+   "payments": [
+    {
+     "paid_at": "2026-06-25",
+     "amount": "317.00",
+     "method": "transfer"
+    }
+   ]
+  },
+  {
+   "number": "FK-2026-0004",
+   "customer": "electricista-c05",
+   "issue_date": "2026-06-24",
+   "due_date": "2026-07-24",
+   "subject": "Instalación de portero automático",
+   "recipient_type": "private",
+   "dwelling_over_two_years": true,
+   "vat_rate": "21",
+   "withholding_rate": null,
+   "lines": [
+    {
+     "description": "Placa de portero automático",
+     "quantity": "1",
+     "unit_price": "215.00",
+     "discount": null,
+     "is_material": true,
+     "outside_works": false,
+     "unit": "ud"
+    },
+    {
+     "description": "Mano de obra de oficial electricista",
+     "quantity": "3",
+     "unit_price": "32.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "unit": "h"
+    },
+    {
+     "description": "Desplazamiento a domicilio",
+     "quantity": "1",
+     "unit_price": "25.00",
+     "discount": null,
+     "is_material": false,
+     "outside_works": false,
+     "unit": "ud"
+    }
+   ],
+   "payments": []
+  }
+ ],
+ "documents": [
+  {
+   "file": "electricista/doc-001.pdf",
+   "name": "doc-001.pdf",
+   "sha256": "54bccbf9863364dfa56f925065f12b6d4009f49cf1be8990a1d82a7675bbd9b8",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Comunidad de Propietarios Camino Selena Corbacho 77",
+     "tax_id": "H39745492",
+     "address": "Camino Selena Corbacho, 77, 39740 Santoña (Cantabria)"
+    },
+    "number": "F-2025-0001",
+    "date": "2025-01-13",
+    "valid_until": null,
+    "due_date": "2025-01-28",
+    "subject": "Reparación de avería eléctrica",
+    "lines": [
+     {
+      "concept": "Desplazamiento a domicilio",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "26.00",
+      "discount": null,
+      "amount": "26.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "1.5",
+      "unit": "h",
+      "unit_price": "30.50",
+      "discount": null,
+      "amount": "45.75",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "14.57",
+      "discount": null,
+      "amount": "29.14",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "60.61",
+      "discount": null,
+      "amount": "60.61",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "161.50",
+      "amount": "33.92"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "161.50",
+    "vat_rate": "21",
+    "vat_amount": "33.92",
+    "withholding": null,
+    "guarantee": null,
+    "total": "195.42",
+    "amount_due": "195.42"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-003.pdf",
+   "name": "doc-003.pdf",
+   "sha256": "1046e907f620bd5cd165396d66c4ff605d5d1e3be934ef081733e1b37f364ffc",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Isaías Viñas Garzón",
+     "tax_id": "52723779M",
+     "address": "Cañada de Narcisa Estrada, 63, 3.º D, 39100 Santa Cruz de Bezana (Cantabria)"
+    },
+    "number": "F-2025-0002",
+    "date": "2025-02-03",
+    "valid_until": null,
+    "due_date": "2025-02-18",
+    "subject": "Adecuación del cuadro eléctrico",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "265.83",
+      "discount": null,
+      "amount": "265.83",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "63.87",
+      "discount": null,
+      "amount": "127.74",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "5",
+      "unit": "ud",
+      "unit_price": "15.14",
+      "discount": null,
+      "amount": "75.70",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "7",
+      "unit": "h",
+      "unit_price": "32.00",
+      "discount": null,
+      "amount": "224.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Certificado de instalación eléctrica (CIE)",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "151.50",
+      "discount": null,
+      "amount": "151.50",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "844.77",
+      "amount": "177.40"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "844.77",
+    "vat_rate": "21",
+    "vat_amount": "177.40",
+    "withholding": null,
+    "guarantee": null,
+    "total": "1022.17",
+    "amount_due": "1022.17"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-005.pdf",
+   "name": "doc-005.pdf",
+   "sha256": "becc43ce14eec2d2599cc39bed66045717f2a5d67db36129f2c071fc051bbffb",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Gestoría Saez S.L.",
+     "tax_id": "B39384821",
+     "address": "Urbanización de Teodosio Díaz, 97, 39200 Reinosa (Cantabria)"
+    },
+    "number": "F-2025-0004",
+    "date": "2025-03-05",
+    "valid_until": null,
+    "due_date": "2025-05-04",
+    "subject": "Ampliación de enchufes y puntos de luz",
+    "lines": [
+     {
+      "concept": "Punto de luz sencillo",
+      "quantity": "4",
+      "unit": "ud",
+      "unit_price": "39.00",
+      "discount": null,
+      "amount": "156.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Base de enchufe 16 A",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "31.50",
+      "discount": null,
+      "amount": "63.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Cable H07V-K 2,5 mm²",
+      "quantity": "41",
+      "unit": "m",
+      "unit_price": "1.04",
+      "discount": null,
+      "amount": "42.64",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "4",
+      "unit": "h",
+      "unit_price": "34.50",
+      "discount": null,
+      "amount": "138.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "399.64",
+      "amount": "83.92"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "399.64",
+    "vat_rate": "21",
+    "vat_amount": "83.92",
+    "withholding": null,
+    "guarantee": null,
+    "total": "483.56",
+    "amount_due": "483.56"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-008.pdf",
+   "name": "doc-008.pdf",
+   "sha256": "43f507152fe79a700fa1eeebd625f9689943f4c13c3cf4edf0759cd73f588cd7",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Cafetería Suárez S.L.",
+     "tax_id": "B39677448",
+     "address": "Alameda de Silvio Reguera, 41, 39200 Reinosa (Cantabria)"
+    },
+    "number": "F-2025-0005",
+    "date": "2025-03-28",
+    "valid_until": null,
+    "due_date": "2025-05-27",
+    "subject": "Instalación eléctrica de local comercial",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección. Cuadro empotrable de 18 módulos con interruptor general, diferencial y magnetotérmicos por circuito, montado y conexionado.",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "229.08",
+      "discount": null,
+      "amount": "229.08",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA. Interruptor diferencial bipolar de 40 A y 30 mA de sensibilidad, clase AC.",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "60.54",
+      "discount": null,
+      "amount": "121.08",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A. Interruptor magnetotérmico bipolar de 16 A, curva C, 6 kA.",
+      "quantity": "12",
+      "unit": "ud",
+      "unit_price": "14.93",
+      "discount": null,
+      "amount": "179.16",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Punto de luz sencillo. Punto de luz sencillo con caja de registro, tubo corrugado y conductor de 1,5 mm² hasta el cuadro, con mecanismo de gama media.",
+      "quantity": "9",
+      "unit": "ud",
+      "unit_price": "40.00",
+      "discount": null,
+      "amount": "360.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Luminaria LED de panel 60x60. Panel LED de 40 W y 4000 K para falso techo modular, con driver y garantía de cinco años.",
+      "quantity": "10",
+      "unit": "ud",
+      "unit_price": "43.06",
+      "discount": null,
+      "amount": "430.60",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Foco empotrable LED. Foco LED empotrable de 7 W, luz neutra y aro blanco, con su caja de empotrar.",
+      "quantity": "10",
+      "unit": "ud",
+      "unit_price": "13.98",
+      "discount": null,
+      "amount": "139.80",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Base de enchufe 16 A. Base de enchufe schuko de 16 A con toma de tierra, línea de 2,5 mm² bajo tubo corrugado y caja de mecanismo.",
+      "quantity": "19",
+      "unit": "ud",
+      "unit_price": "34.50",
+      "discount": null,
+      "amount": "655.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Detector de presencia. Detector de presencia de techo para el alumbrado de zonas comunes, instalado.",
+      "quantity": "3",
+      "unit": "ud",
+      "unit_price": "38.61",
+      "discount": null,
+      "amount": "115.83",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Cable H07V-K 2,5 mm². Conductor de cobre flexible H07V-K de 2,5 mm² en colores normalizados.",
+      "quantity": "255",
+      "unit": "m",
+      "unit_price": "0.98",
+      "discount": null,
+      "amount": "249.90",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Cable H07V-K 6 mm². Conductor de cobre flexible H07V-K de 6 mm² para circuitos de cocina y horno.",
+      "quantity": "40",
+      "unit": "m",
+      "unit_price": "2.18",
+      "discount": null,
+      "amount": "87.20",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Tubo corrugado de 20 mm. Tubo corrugado reforzado de 20 mm de diámetro para instalación empotrada.",
+      "quantity": "125",
+      "unit": "m",
+      "unit_price": "0.64",
+      "discount": "15",
+      "amount": "68.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Toma de tierra con pica. Pica de acero cobrizado de 2 m, conductor de 35 mm² y arqueta de registro.",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "82.50",
+      "discount": null,
+      "amount": "82.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista. Hora de oficial de primera electricista, con pequeño material de fijación incluido.",
+      "quantity": "50",
+      "unit": "h",
+      "unit_price": "35.00",
+      "discount": null,
+      "amount": "1750.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de ayudante. Hora de ayudante de electricista para tendido de líneas y apertura de rozas.",
+      "quantity": "39.5",
+      "unit": "h",
+      "unit_price": "22.00",
+      "discount": null,
+      "amount": "869.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Certificado de instalación eléctrica (CIE). Redacción del certificado de instalación eléctrica, mediciones y tramitación ante la Dirección General de Industria.",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "129.00",
+      "discount": null,
+      "amount": "129.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "5466.65",
+      "amount": "1148.00"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "5466.65",
+    "vat_rate": "21",
+    "vat_amount": "1148.00",
+    "withholding": null,
+    "guarantee": null,
+    "total": "6614.65",
+    "amount_due": "6614.65"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-009.pdf",
+   "name": "doc-009.pdf",
+   "sha256": "694fe166f2189101d9ee0d9b3c956e9729fc285a7693836aa0a6a1e0fc5b481b",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Comunidad de Propietarios Glorieta de José Antonio Solera 28",
+     "tax_id": "H39914916",
+     "address": "Glorieta de José Antonio Solera, 28, 39005 Santander (Cantabria)"
+    },
+    "number": "F-2025-0006",
+    "date": "2025-03-31",
+    "valid_until": null,
+    "due_date": "2025-04-15",
+    "subject": "Revisión de la instalación de la comunidad",
+    "lines": [
+     {
+      "concept": "Revisión de la instalación de la comunidad",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "164.50",
+      "discount": null,
+      "amount": "164.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "5.5",
+      "unit": "h",
+      "unit_price": "30.50",
+      "discount": null,
+      "amount": "167.75",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "332.25",
+      "amount": "33.23"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "332.25",
+    "vat_rate": "10",
+    "vat_amount": "33.23",
+    "withholding": null,
+    "guarantee": null,
+    "total": "365.48",
+    "amount_due": "365.48"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-013.pdf",
+   "name": "doc-013.pdf",
+   "sha256": "3d6daf31e9922a5ef5e3e512170a7709830574e3c51d6768af7cb3ed91595a25",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Emelina Belda Bejarano",
+     "tax_id": "20400775M",
+     "address": "Ronda de Jacinta Quintanilla, 78, 5.º dcha., 39100 Santa Cruz de Bezana (Cantabria)"
+    },
+    "number": "F-2025-0007",
+    "date": "2025-05-05",
+    "valid_until": null,
+    "due_date": "2025-05-20",
+    "subject": "Reforma eléctrica de cocina",
+    "lines": [
+     {
+      "concept": "Punto de luz sencillo",
+      "quantity": "3",
+      "unit": "ud",
+      "unit_price": "35.50",
+      "discount": null,
+      "amount": "106.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Base de enchufe 16 A",
+      "quantity": "8",
+      "unit": "ud",
+      "unit_price": "34.00",
+      "discount": null,
+      "amount": "272.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Toma de cocina 25 A",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "55.50",
+      "discount": null,
+      "amount": "55.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Foco empotrable LED",
+      "quantity": "7",
+      "unit": "ud",
+      "unit_price": "14.98",
+      "discount": null,
+      "amount": "104.86",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Cable H07V-K 2,5 mm²",
+      "quantity": "32",
+      "unit": "m",
+      "unit_price": "0.95",
+      "discount": null,
+      "amount": "30.40",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Cable H07V-K 6 mm²",
+      "quantity": "8",
+      "unit": "m",
+      "unit_price": "2.11",
+      "discount": null,
+      "amount": "16.88",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Tubo corrugado de 20 mm",
+      "quantity": "21",
+      "unit": "m",
+      "unit_price": "0.65",
+      "discount": null,
+      "amount": "13.65",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "14.49",
+      "discount": null,
+      "amount": "14.49",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "8",
+      "unit": "h",
+      "unit_price": "31.00",
+      "discount": null,
+      "amount": "248.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "862.28",
+      "amount": "181.08"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "862.28",
+    "vat_rate": "21",
+    "vat_amount": "181.08",
+    "withholding": null,
+    "guarantee": null,
+    "total": "1043.36",
+    "amount_due": "1043.36"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-014.pdf",
+   "name": "doc-014.pdf",
+   "sha256": "4e1db04cce1697ae7ceef33aa20847f34bdc20df71acaf4bd29cd61e51533602",
+   "document_type": "factura",
+   "scanned": true,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Isaías Viñas Garzón",
+     "tax_id": "52723779M",
+     "address": "Cañada de Narcisa Estrada, 63, 3.º D, 39100 Santa Cruz de Bezana (Cantabria)"
+    },
+    "number": "F-2025-0008",
+    "date": "2025-05-05",
+    "valid_until": null,
+    "due_date": "2025-05-20",
+    "subject": "Ampliación de enchufes y puntos de luz",
+    "lines": [
+     {
+      "concept": "Punto de luz sencillo",
+      "quantity": "3",
+      "unit": "ud",
+      "unit_price": "41.50",
+      "discount": null,
+      "amount": "124.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Base de enchufe 16 A",
+      "quantity": "3",
+      "unit": "ud",
+      "unit_price": "35.00",
+      "discount": null,
+      "amount": "105.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cable H07V-K 2,5 mm²",
+      "quantity": "16",
+      "unit": "m",
+      "unit_price": "0.97",
+      "discount": null,
+      "amount": "15.52",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Tubo corrugado de 20 mm",
+      "quantity": "34",
+      "unit": "m",
+      "unit_price": "0.69",
+      "discount": null,
+      "amount": "23.46",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "4",
+      "unit": "h",
+      "unit_price": "32.00",
+      "discount": null,
+      "amount": "128.00",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "396.48",
+      "amount": "39.65"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "396.48",
+    "vat_rate": "10",
+    "vat_amount": "39.65",
+    "withholding": null,
+    "guarantee": null,
+    "total": "436.13",
+    "amount_due": "436.13"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-015.pdf",
+   "name": "doc-015.pdf",
+   "sha256": "bab9bf782a07cc78084f8e5b9352f5cc43c2ac8c38fd66358ad4980a27fe6627",
+   "document_type": "otro",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": null,
+   "other": {
+    "kind": "parte_de_trabajo",
+    "description": "Parte de trabajo del propio profesional, sin importes."
+   }
+  },
+  {
+   "file": "electricista/doc-018.pdf",
+   "name": "doc-018.pdf",
+   "sha256": "a2699e359a01c785a5100b4152ba3fcf200b648eab3b7f78280edff2ecb0b141",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Damián Hervia Serra",
+     "tax_id": "44351713P",
+     "address": "Avenida Eliana Lago, 90, 1.º B, 39011 Santander (Cantabria)"
+    },
+    "number": "F-2025-0009",
+    "date": "2025-05-12",
+    "valid_until": null,
+    "due_date": "2025-05-27",
+    "subject": "Adecuación del cuadro eléctrico",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "243.53",
+      "discount": null,
+      "amount": "243.53",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "60.48",
+      "discount": null,
+      "amount": "120.96",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "4",
+      "unit": "ud",
+      "unit_price": "12.77",
+      "discount": null,
+      "amount": "51.08",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Toma de tierra con pica",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "82.00",
+      "discount": null,
+      "amount": "82.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "7.5",
+      "unit": "h",
+      "unit_price": "31.50",
+      "discount": null,
+      "amount": "236.25",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Certificado de instalación eléctrica (CIE)",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "130.50",
+      "discount": null,
+      "amount": "130.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Trabajos adicionales no presupuestados: mano de obra de oficial electricista",
+      "quantity": "4",
+      "unit": "h",
+      "unit_price": "32.50",
+      "discount": null,
+      "amount": "130.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "994.32",
+      "amount": "208.81"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "994.32",
+    "vat_rate": "21",
+    "vat_amount": "208.81",
+    "withholding": null,
+    "guarantee": null,
+    "total": "1203.13",
+    "amount_due": "1203.13"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-019.pdf",
+   "name": "doc-019.pdf",
+   "sha256": "7310e0e52a377536404c7f56534d6ec1de69e8ad95296e54d211337d64b43849",
+   "document_type": "albaran_proveedor",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Suministros Eléctricos Quintana S.L.",
+     "tax_id": "B39499918",
+     "address": "C. Geraldo Urrutia, 84, 39011 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "number": "ALB-25/9907",
+    "date": "2025-05-19",
+    "valid_until": null,
+    "due_date": null,
+    "subject": null,
+    "lines": [
+     {
+      "concept": "Detector de presencia",
+      "item_reference": null,
+      "quantity": "12",
+      "unit": "ud",
+      "unit_price": null,
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Cuadro general de mando y protección",
+      "item_reference": null,
+      "quantity": "4",
+      "unit": "ud",
+      "unit_price": null,
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Cable H07V-K 6 mm²",
+      "item_reference": null,
+      "quantity": "200",
+      "unit": "m",
+      "unit_price": null,
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "item_reference": null,
+      "quantity": "7",
+      "unit": "ud",
+      "unit_price": null,
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [],
+    "reverse_charge": false,
+    "base": null,
+    "vat_rate": null,
+    "vat_amount": null,
+    "withholding": null,
+    "guarantee": null,
+    "total": null,
+    "amount_due": null
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-021.pdf",
+   "name": "doc-021.pdf",
+   "sha256": "41998680e3dfa49f08c70c56a9fd66f8e974310ea5b1564b37fca47f5620e256",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Emelina Belda Bejarano",
+     "tax_id": "20400775M",
+     "address": "Ronda de Jacinta Quintanilla, 78, 5.º dcha., 39100 Santa Cruz de Bezana (Cantabria)"
+    },
+    "number": "F-2025-0010",
+    "date": "2025-05-21",
+    "valid_until": null,
+    "due_date": "2025-06-05",
+    "subject": "Adecuación del cuadro eléctrico",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "267.79",
+      "discount": null,
+      "amount": "267.79",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "62.08",
+      "discount": null,
+      "amount": "62.08",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "7",
+      "unit": "ud",
+      "unit_price": "12.81",
+      "discount": null,
+      "amount": "89.67",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "4",
+      "unit": "h",
+      "unit_price": "33.00",
+      "discount": null,
+      "amount": "132.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Certificado de instalación eléctrica (CIE)",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "148.00",
+      "discount": null,
+      "amount": "148.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "699.54",
+      "amount": "146.90"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "699.54",
+    "vat_rate": "21",
+    "vat_amount": "146.90",
+    "withholding": null,
+    "guarantee": null,
+    "total": "846.44",
+    "amount_due": "846.44"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-022.pdf",
+   "name": "doc-022.pdf",
+   "sha256": "b1285bfe9cbe0573293a4f0c41e308e8e30b281095eb2b0d8230c4d1cec83cd3",
+   "document_type": "factura_proveedor",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Material Eléctrico Ferrández S.L.",
+     "tax_id": "B39851597",
+     "address": "Vial de Cosme Arjona, 60, 39011 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "number": "FV25-1115",
+    "date": "2025-05-28",
+    "valid_until": null,
+    "due_date": null,
+    "subject": null,
+    "lines": [
+     {
+      "concept": "Tubo corrugado de 20 mm",
+      "item_reference": "VARIOS",
+      "quantity": "550",
+      "unit": "m",
+      "unit_price": "0.46",
+      "discount": null,
+      "amount": "253.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Luminaria LED de panel 60x60",
+      "item_reference": "VARIOS",
+      "quantity": "3",
+      "unit": "ud",
+      "unit_price": "32.20",
+      "discount": null,
+      "amount": "96.60",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Foco empotrable LED",
+      "item_reference": "VARIOS",
+      "quantity": "12",
+      "unit": "ud",
+      "unit_price": "10.15",
+      "discount": null,
+      "amount": "121.80",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Detector de presencia",
+      "item_reference": "VARIOS",
+      "quantity": "8",
+      "unit": "ud",
+      "unit_price": "27.30",
+      "discount": null,
+      "amount": "218.40",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "689.80",
+      "amount": "144.86"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "689.80",
+    "vat_rate": "21",
+    "vat_amount": "144.86",
+    "withholding": null,
+    "guarantee": null,
+    "total": "834.66",
+    "amount_due": "834.66"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-023.pdf",
+   "name": "doc-023.pdf",
+   "sha256": "63f4ad0e32669fb76f9fc911ed201c993d0c83aa0c03b6d29a1a85a659e1b171",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Emelina Belda Bejarano",
+     "tax_id": "64037754G",
+     "address": "Acceso de Adrián Botella, 25, 4.º izda., 39008 Santander (Cantabria)"
+    },
+    "number": "F-2025-0011",
+    "date": "2025-05-29",
+    "valid_until": null,
+    "due_date": "2025-06-13",
+    "subject": "Adecuación del cuadro eléctrico",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "245.74",
+      "discount": null,
+      "amount": "245.74",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "60.86",
+      "discount": null,
+      "amount": "121.72",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "6",
+      "unit": "ud",
+      "unit_price": "14.10",
+      "discount": null,
+      "amount": "84.60",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Toma de tierra con pica",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "83.00",
+      "discount": null,
+      "amount": "83.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "7.5",
+      "unit": "h",
+      "unit_price": "32.50",
+      "discount": null,
+      "amount": "243.75",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Certificado de instalación eléctrica (CIE)",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "147.50",
+      "discount": null,
+      "amount": "147.50",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "926.31",
+      "amount": "194.53"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "926.31",
+    "vat_rate": "21",
+    "vat_amount": "194.53",
+    "withholding": null,
+    "guarantee": null,
+    "total": "1120.84",
+    "amount_due": "1120.84"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-024.pdf",
+   "name": "doc-024.pdf",
+   "sha256": "c778597c6080b366136fabc5ea124468d4245785da1880566dfdf474c0b29b14",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Comunidad de Propietarios Camino Selena Corbacho 77",
+     "tax_id": "H39745492",
+     "address": "Camino Selena Corbacho, 77, 39740 Santoña (Cantabria)"
+    },
+    "number": "F-2025-0012",
+    "date": "2025-06-06",
+    "valid_until": null,
+    "due_date": "2025-06-21",
+    "subject": "Sustitución del portero automático",
+    "lines": [
+     {
+      "concept": "Placa de portero automático",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "230.05",
+      "discount": null,
+      "amount": "230.05",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "4",
+      "unit": "h",
+      "unit_price": "33.00",
+      "discount": null,
+      "amount": "132.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "362.05",
+      "amount": "76.03"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "362.05",
+    "vat_rate": "21",
+    "vat_amount": "76.03",
+    "withholding": null,
+    "guarantee": null,
+    "total": "438.08",
+    "amount_due": "438.08"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-025.pdf",
+   "name": "doc-025.pdf",
+   "sha256": "a38dba08d6aaa57de0776f13da08e239a1feb8f57444dad349860afef75328f0",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Comunidad de Propietarios Glorieta de José Antonio Solera 28",
+     "tax_id": "H39914916",
+     "address": "Glorieta de José Antonio Solera, 28, 39005 Santander (Cantabria)"
+    },
+    "number": "F-2025-0013",
+    "date": "2025-06-09",
+    "valid_until": null,
+    "due_date": "2025-06-24",
+    "subject": "Reparación de avería eléctrica",
+    "lines": [
+     {
+      "concept": "Desplazamiento a domicilio",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "24.50",
+      "discount": null,
+      "amount": "24.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "2.5",
+      "unit": "h",
+      "unit_price": "33.50",
+      "discount": null,
+      "amount": "83.75",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "108.25",
+      "amount": "10.83"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "108.25",
+    "vat_rate": "10",
+    "vat_amount": "10.83",
+    "withholding": null,
+    "guarantee": null,
+    "total": "119.08",
+    "amount_due": "119.08"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-027.pdf",
+   "name": "doc-027.pdf",
+   "sha256": "ac62429fdc8baf82a98a95c3985cfdfcd6e0d60b059875a5f4b0d0d9a387291f",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Melisa Llabrés Salas",
+     "tax_id": "49356914H",
+     "address": "Plaza de Marcio Guillén, 24, 2.º A, 39600 Camargo (Cantabria)"
+    },
+    "number": "F-2025-0014",
+    "date": "2025-06-11",
+    "valid_until": null,
+    "due_date": "2025-06-26",
+    "subject": "Adecuación del cuadro eléctrico",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "229.32",
+      "discount": null,
+      "amount": "229.32",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "65.28",
+      "discount": null,
+      "amount": "65.28",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "8",
+      "unit": "ud",
+      "unit_price": "14.75",
+      "discount": null,
+      "amount": "118.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "4",
+      "unit": "h",
+      "unit_price": "31.00",
+      "discount": null,
+      "amount": "124.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Trabajos adicionales no presupuestados: mano de obra de oficial electricista",
+      "quantity": "4",
+      "unit": "h",
+      "unit_price": "35.00",
+      "discount": null,
+      "amount": "140.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "676.60",
+      "amount": "142.09"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "676.60",
+    "vat_rate": "21",
+    "vat_amount": "142.09",
+    "withholding": null,
+    "guarantee": null,
+    "total": "818.69",
+    "amount_due": "818.69"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-028.pdf",
+   "name": "doc-028.pdf",
+   "sha256": "30857adbb8603969d241fa3a0e0f3c3ce130f93787eec6da2e0bac3c76fcf41e",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Tiburcio Garrido Alfaro",
+     "tax_id": "66217214F",
+     "address": "Rambla de Cristóbal Casal, 49, 4.º izda., 39470 Piélagos (Cantabria)"
+    },
+    "number": "F-2025-0015",
+    "date": "2025-06-16",
+    "valid_until": null,
+    "due_date": "2025-07-01",
+    "subject": "Renovación completa de la instalación eléctrica de la vivienda",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección. Cuadro empotrable de 18 módulos con interruptor general, diferencial y magnetotérmicos por circuito, montado y conexionado.",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "248.92",
+      "discount": null,
+      "amount": "248.92",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA. Interruptor diferencial bipolar de 40 A y 30 mA de sensibilidad, clase AC.",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "69.95",
+      "discount": null,
+      "amount": "139.90",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Magnetotérmico 16 A. Interruptor magnetotérmico bipolar de 16 A, curva C, 6 kA.",
+      "quantity": "9",
+      "unit": "ud",
+      "unit_price": "14.43",
+      "discount": null,
+      "amount": "129.87",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Punto de luz sencillo. Punto de luz sencillo con caja de registro, tubo corrugado y conductor de 1,5 mm² hasta el cuadro, con mecanismo de gama media.",
+      "quantity": "14",
+      "unit": "ud",
+      "unit_price": "37.50",
+      "discount": null,
+      "amount": "525.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Punto de luz conmutado. Punto de luz conmutado desde dos lugares, con cajas, tubo, conductor de 1,5 mm² y dos conmutadores de gama media.",
+      "quantity": "5",
+      "unit": "ud",
+      "unit_price": "49.50",
+      "discount": null,
+      "amount": "247.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Base de enchufe 16 A. Base de enchufe schuko de 16 A con toma de tierra, línea de 2,5 mm² bajo tubo corrugado y caja de mecanismo.",
+      "quantity": "17",
+      "unit": "ud",
+      "unit_price": "35.50",
+      "discount": null,
+      "amount": "603.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Toma de cocina 25 A. Toma de 25 A para placa de cocina con línea independiente de 6 mm² desde el cuadro y su magnetotérmico.",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "55.50",
+      "discount": null,
+      "amount": "55.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Foco empotrable LED. Foco LED empotrable de 7 W, luz neutra y aro blanco, con su caja de empotrar.",
+      "quantity": "9",
+      "unit": "ud",
+      "unit_price": "14.51",
+      "discount": null,
+      "amount": "130.59",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cable H07V-K 2,5 mm². Conductor de cobre flexible H07V-K de 2,5 mm² en colores normalizados.",
+      "quantity": "159",
+      "unit": "m",
+      "unit_price": "0.91",
+      "discount": null,
+      "amount": "144.69",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cable H07V-K 6 mm². Conductor de cobre flexible H07V-K de 6 mm² para circuitos de cocina y horno.",
+      "quantity": "18",
+      "unit": "m",
+      "unit_price": "1.94",
+      "discount": null,
+      "amount": "34.92",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Tubo corrugado de 20 mm. Tubo corrugado reforzado de 20 mm de diámetro para instalación empotrada.",
+      "quantity": "139",
+      "unit": "m",
+      "unit_price": "0.69",
+      "discount": null,
+      "amount": "95.91",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Toma de tierra con pica. Pica de acero cobrizado de 2 m, conductor de 35 mm² y arqueta de registro.",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "85.00",
+      "discount": null,
+      "amount": "85.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista. Hora de oficial de primera electricista, con pequeño material de fijación incluido.",
+      "quantity": "35.5",
+      "unit": "h",
+      "unit_price": "31.50",
+      "discount": null,
+      "amount": "1118.25",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de ayudante. Hora de ayudante de electricista para tendido de líneas y apertura de rozas.",
+      "quantity": "21",
+      "unit": "h",
+      "unit_price": "22.50",
+      "discount": null,
+      "amount": "472.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Certificado de instalación eléctrica (CIE). Redacción del certificado de instalación eléctrica, mediciones y tramitación ante la Dirección General de Industria.",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "150.50",
+      "discount": null,
+      "amount": "150.50",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "4182.55",
+      "amount": "418.26"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "4182.55",
+    "vat_rate": "10",
+    "vat_amount": "418.26",
+    "withholding": null,
+    "guarantee": null,
+    "total": "4600.81",
+    "amount_due": "4600.81"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-029.pdf",
+   "name": "doc-029.pdf",
+   "sha256": "dfb5194380301dceccbc9f241192321df1962a6d837fbd7811f3b302b5b84122",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Néstor Bauzà Valentín",
+     "tax_id": "50281627Q",
+     "address": "Alameda de Tomás Ríos, 60, 1.º A, 39470 Piélagos (Cantabria)"
+    },
+    "number": "F-2025-0016",
+    "date": "2025-06-23",
+    "valid_until": null,
+    "due_date": "2025-07-08",
+    "subject": "Adecuación del cuadro eléctrico",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "261.66",
+      "discount": null,
+      "amount": "261.66",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "67.58",
+      "discount": null,
+      "amount": "135.16",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "6",
+      "unit": "ud",
+      "unit_price": "14.49",
+      "discount": null,
+      "amount": "86.94",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Toma de tierra con pica",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "82.50",
+      "discount": null,
+      "amount": "82.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "7.5",
+      "unit": "h",
+      "unit_price": "30.00",
+      "discount": null,
+      "amount": "225.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Certificado de instalación eléctrica (CIE)",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "146.50",
+      "discount": null,
+      "amount": "146.50",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "937.76",
+      "amount": "196.93"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "937.76",
+    "vat_rate": "21",
+    "vat_amount": "196.93",
+    "withholding": null,
+    "guarantee": null,
+    "total": "1134.69",
+    "amount_due": "1134.69"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-030.pdf",
+   "name": "doc-030.pdf",
+   "sha256": "88fdc161698fd9ce8678e875c7ddffe9b5ead7e4e6d783ac6bcb4a76043543d9",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Augusto Rivero Coll",
+     "tax_id": "46347435C",
+     "address": "Alameda Severino Ayuso, 14, 3.º D, 39001 Santander (Cantabria)"
+    },
+    "number": "F-2025-0017",
+    "date": "2025-06-25",
+    "valid_until": null,
+    "due_date": "2025-07-10",
+    "subject": "Ampliación de enchufes y puntos de luz",
+    "lines": [
+     {
+      "concept": "Base de enchufe 16 A",
+      "quantity": "6",
+      "unit": "ud",
+      "unit_price": "35.50",
+      "discount": null,
+      "amount": "213.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "5.5",
+      "unit": "h",
+      "unit_price": "32.00",
+      "discount": null,
+      "amount": "176.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Lámpara de techo (solo suministro)",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "84.00",
+      "discount": null,
+      "amount": "84.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "389.00",
+      "amount": "38.90"
+     },
+     {
+      "rate": "21",
+      "base": "84.00",
+      "amount": "17.64"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "473.00",
+    "vat_rate": null,
+    "vat_amount": "56.54",
+    "withholding": null,
+    "guarantee": null,
+    "total": "529.54",
+    "amount_due": "529.54"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-031.pdf",
+   "name": "doc-031.pdf",
+   "sha256": "757ec4ee90f4d4020428f474cc2937a3c5e1a1e8e6ef1a75bdf31a3c87afd1d5",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Comunidad de Propietarios Acceso de Evita Sastre 31",
+     "tax_id": "H39532841",
+     "address": "Acceso de Evita Sastre, 31, 39001 Santander (Cantabria)"
+    },
+    "number": "F-2025-0018",
+    "date": "2025-06-30",
+    "valid_until": null,
+    "due_date": "2025-07-15",
+    "subject": "Sustitución del portero automático",
+    "lines": [
+     {
+      "concept": "Placa de portero automático",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "232.42",
+      "discount": null,
+      "amount": "232.42",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Cable H07V-K 2,5 mm²",
+      "quantity": "31",
+      "unit": "m",
+      "unit_price": "0.97",
+      "discount": null,
+      "amount": "30.07",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "4.5",
+      "unit": "h",
+      "unit_price": "29.50",
+      "discount": null,
+      "amount": "132.75",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "395.24",
+      "amount": "83.00"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "395.24",
+    "vat_rate": "21",
+    "vat_amount": "83.00",
+    "withholding": null,
+    "guarantee": null,
+    "total": "478.24",
+    "amount_due": "478.24"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-032.pdf",
+   "name": "doc-032.pdf",
+   "sha256": "548fcd9371d23cb34e15332782aad6164660ded37ab967697ac990003fb6ab9e",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Comunidad de Propietarios Glorieta de José Antonio Solera 28",
+     "tax_id": "H39914916",
+     "address": "Glorieta de José Antonio Solera, 28, 39005 Santander (Cantabria)"
+    },
+    "number": "F-2025-0019",
+    "date": "2025-07-15",
+    "valid_until": null,
+    "due_date": "2025-07-30",
+    "subject": "Adecuación del cuadro eléctrico",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "227.85",
+      "discount": null,
+      "amount": "227.85",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "66.30",
+      "discount": null,
+      "amount": "66.30",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "4",
+      "unit": "ud",
+      "unit_price": "14.72",
+      "discount": null,
+      "amount": "58.88",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Toma de tierra con pica",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "87.00",
+      "discount": null,
+      "amount": "87.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "6",
+      "unit": "h",
+      "unit_price": "35.00",
+      "discount": null,
+      "amount": "210.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Certificado de instalación eléctrica (CIE)",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "140.00",
+      "discount": null,
+      "amount": "140.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "790.03",
+      "amount": "165.91"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "790.03",
+    "vat_rate": "21",
+    "vat_amount": "165.91",
+    "withholding": null,
+    "guarantee": null,
+    "total": "955.94",
+    "amount_due": "955.94"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-033.pdf",
+   "name": "doc-033.pdf",
+   "sha256": "4c307290e7ab651552c96d3a99e81cde21621fe1ee4432102fadc6f88a38f5b2",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Comunidad de Propietarios Acceso de Evita Sastre 31",
+     "tax_id": "H39532841",
+     "address": "Acceso de Evita Sastre, 31, 39001 Santander (Cantabria)"
+    },
+    "number": "F-2025-0020",
+    "date": "2025-07-21",
+    "valid_until": null,
+    "due_date": "2025-08-05",
+    "subject": "Revisión de la instalación de la comunidad",
+    "lines": [
+     {
+      "concept": "Revisión de la instalación de la comunidad",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "167.50",
+      "discount": null,
+      "amount": "167.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "3.5",
+      "unit": "h",
+      "unit_price": "35.00",
+      "discount": null,
+      "amount": "122.50",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "290.00",
+      "amount": "29.00"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "290.00",
+    "vat_rate": "10",
+    "vat_amount": "29.00",
+    "withholding": null,
+    "guarantee": null,
+    "total": "319.00",
+    "amount_due": "319.00"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-034.pdf",
+   "name": "doc-034.pdf",
+   "sha256": "e400d97f4e73e322220452310b7d562e8500763ba07cd227cc3889631f16967e",
+   "document_type": "factura",
+   "scanned": true,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Talleres Pizarro S.L.",
+     "tax_id": "B39751540",
+     "address": "C. Andrea Sureda, 62, 39470 Piélagos (Cantabria)"
+    },
+    "number": "F-2025-0021",
+    "date": "2025-08-01",
+    "valid_until": null,
+    "due_date": "2025-09-30",
+    "subject": "Adecuación del cuadro eléctrico",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "235.45",
+      "discount": "5",
+      "amount": "223.68",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "65.34",
+      "discount": null,
+      "amount": "130.68",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "4",
+      "unit": "ud",
+      "unit_price": "12.99",
+      "discount": "10",
+      "amount": "46.76",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "7.5",
+      "unit": "h",
+      "unit_price": "31.00",
+      "discount": null,
+      "amount": "232.50",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "633.62",
+      "amount": "133.06"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "633.62",
+    "vat_rate": "21",
+    "vat_amount": "133.06",
+    "withholding": null,
+    "guarantee": null,
+    "total": "766.68",
+    "amount_due": "766.68"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-035.pdf",
+   "name": "doc-035.pdf",
+   "sha256": "06b087338957256ae2a28a8760b8b424f9c225a5b625aba9017ee98b998ea70e",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Comunidad de Propietarios Acceso de Evita Sastre 13",
+     "tax_id": "H39897079",
+     "address": "Acceso de Evita Sastre, 13, 39001 Santander (Cantabria)"
+    },
+    "number": "F-2025-0022",
+    "date": "2025-08-11",
+    "valid_until": null,
+    "due_date": "2025-08-26",
+    "subject": "Sustitución del portero automático",
+    "lines": [
+     {
+      "concept": "Placa de portero automático",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "225.97",
+      "discount": null,
+      "amount": "225.97",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "3.5",
+      "unit": "h",
+      "unit_price": "34.00",
+      "discount": null,
+      "amount": "119.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "344.97",
+      "amount": "72.44"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "344.97",
+    "vat_rate": "21",
+    "vat_amount": "72.44",
+    "withholding": null,
+    "guarantee": null,
+    "total": "417.41",
+    "amount_due": "417.41"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-036.pdf",
+   "name": "doc-036.pdf",
+   "sha256": "4dde85d5fadb7cf27ee1f27a6a35c9dffb521e469f8ecf6a6157ad1fdba4f94d",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Comunidad de Propietarios Glorieta de José Antonio Solera 28",
+     "tax_id": "H39914916",
+     "address": "Glorieta de José Antonio Solera, 28, 39005 Santander (Cantabria)"
+    },
+    "number": "F-2025-0023",
+    "date": "2025-08-11",
+    "valid_until": null,
+    "due_date": "2025-08-26",
+    "subject": "Reparación de avería eléctrica",
+    "lines": [
+     {
+      "concept": "Desplazamiento a domicilio",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "24.00",
+      "discount": null,
+      "amount": "24.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "1.5",
+      "unit": "h",
+      "unit_price": "32.50",
+      "discount": null,
+      "amount": "48.75",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "72.75",
+      "amount": "7.28"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "72.75",
+    "vat_rate": "10",
+    "vat_amount": "7.28",
+    "withholding": null,
+    "guarantee": null,
+    "total": "80.03",
+    "amount_due": "80.03"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-037.pdf",
+   "name": "doc-037.pdf",
+   "sha256": "0ce574408993a903e2c4350b0d017537613c8ae4b15d95c61aa83ef0658df0fb",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Melisa Llabrés Salas",
+     "tax_id": "49356914H",
+     "address": "Plaza de Marcio Guillén, 24, 2.º A, 39600 Camargo (Cantabria)"
+    },
+    "number": "F-2025-0024",
+    "date": "2025-08-11",
+    "valid_until": null,
+    "due_date": "2025-08-26",
+    "subject": "Reforma eléctrica de cocina",
+    "lines": [
+     {
+      "concept": "Punto de luz sencillo",
+      "quantity": "4",
+      "unit": "ud",
+      "unit_price": "39.50",
+      "discount": null,
+      "amount": "158.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Base de enchufe 16 A",
+      "quantity": "4",
+      "unit": "ud",
+      "unit_price": "34.50",
+      "discount": null,
+      "amount": "138.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Toma de cocina 25 A",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "57.00",
+      "discount": null,
+      "amount": "57.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Foco empotrable LED",
+      "quantity": "5",
+      "unit": "ud",
+      "unit_price": "15.11",
+      "discount": null,
+      "amount": "75.55",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cable H07V-K 2,5 mm²",
+      "quantity": "32",
+      "unit": "m",
+      "unit_price": "0.91",
+      "discount": null,
+      "amount": "29.12",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cable H07V-K 6 mm²",
+      "quantity": "15",
+      "unit": "m",
+      "unit_price": "2.04",
+      "discount": null,
+      "amount": "30.60",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Tubo corrugado de 20 mm",
+      "quantity": "15",
+      "unit": "m",
+      "unit_price": "0.67",
+      "discount": null,
+      "amount": "10.05",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "9.5",
+      "unit": "h",
+      "unit_price": "31.50",
+      "discount": null,
+      "amount": "299.25",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "797.57",
+      "amount": "79.76"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "797.57",
+    "vat_rate": "10",
+    "vat_amount": "79.76",
+    "withholding": null,
+    "guarantee": null,
+    "total": "877.33",
+    "amount_due": "877.33"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-038.pdf",
+   "name": "doc-038.pdf",
+   "sha256": "3a3092b3cf6003d7de1531d8d6ef1904a62aa48f72300c6b8481a3161fd8d35f",
+   "document_type": "factura",
+   "scanned": true,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Comunidad de Propietarios Acceso de Evita Sastre 13",
+     "tax_id": "H39897079",
+     "address": "Acceso de Evita Sastre, 13, 39001 Santander (Cantabria)"
+    },
+    "number": "F-2025-0025",
+    "date": "2025-08-22",
+    "valid_until": null,
+    "due_date": "2025-09-06",
+    "subject": "Revisión de la instalación de la comunidad",
+    "lines": [
+     {
+      "concept": "Revisión de la instalación de la comunidad",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "181.00",
+      "discount": null,
+      "amount": "181.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Foco empotrable LED",
+      "quantity": "7",
+      "unit": "ud",
+      "unit_price": "13.89",
+      "discount": null,
+      "amount": "97.23",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "3.5",
+      "unit": "h",
+      "unit_price": "31.50",
+      "discount": null,
+      "amount": "110.25",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "388.48",
+      "amount": "38.85"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "388.48",
+    "vat_rate": "10",
+    "vat_amount": "38.85",
+    "withholding": null,
+    "guarantee": null,
+    "total": "427.33",
+    "amount_due": "427.33"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-040.pdf",
+   "name": "doc-040.pdf",
+   "sha256": "914da7499af7f9715936b8d6b9a1c6ce1b2f31fbb7224d79ce01aa63f15de277",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Eugenia Manzanares Nogués",
+     "tax_id": "38914427Z",
+     "address": "Camino de Clara Carreras, 84, 1.º A, 39008 Santander (Cantabria)"
+    },
+    "number": "F-2025-0026",
+    "date": "2025-09-08",
+    "valid_until": null,
+    "due_date": "2025-09-23",
+    "subject": "Ampliación de enchufes y puntos de luz",
+    "lines": [
+     {
+      "concept": "Punto de luz sencillo",
+      "quantity": "4",
+      "unit": "ud",
+      "unit_price": "41.50",
+      "discount": null,
+      "amount": "166.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Base de enchufe 16 A",
+      "quantity": "6",
+      "unit": "ud",
+      "unit_price": "32.00",
+      "discount": null,
+      "amount": "192.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cable H07V-K 2,5 mm²",
+      "quantity": "45",
+      "unit": "m",
+      "unit_price": "1.03",
+      "discount": null,
+      "amount": "46.35",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "3.5",
+      "unit": "h",
+      "unit_price": "34.00",
+      "discount": null,
+      "amount": "119.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Lámpara de techo (solo suministro)",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "86.50",
+      "discount": null,
+      "amount": "86.50",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "523.35",
+      "amount": "52.34"
+     },
+     {
+      "rate": "21",
+      "base": "86.50",
+      "amount": "18.17"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "609.85",
+    "vat_rate": null,
+    "vat_amount": "70.51",
+    "withholding": null,
+    "guarantee": null,
+    "total": "680.36",
+    "amount_due": "680.36"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-042.pdf",
+   "name": "doc-042.pdf",
+   "sha256": "196c32a408695162f8e08e7cde891501fe4d0573090e7e09abf06f0eba388493",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Germán Llopis Quirós",
+     "tax_id": "31733735Z",
+     "address": "Via de Zaira Bartolomé, 66, 5.º dcha., 39470 Piélagos (Cantabria)"
+    },
+    "number": "F-2025-0027",
+    "date": "2025-09-18",
+    "valid_until": null,
+    "due_date": "2025-10-03",
+    "subject": "Renovación completa de la instalación eléctrica de la vivienda",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección. Cuadro empotrable de 18 módulos con interruptor general, diferencial y magnetotérmicos por circuito, montado y conexionado.",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "268.77",
+      "discount": null,
+      "amount": "268.77",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA. Interruptor diferencial bipolar de 40 A y 30 mA de sensibilidad, clase AC.",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "68.99",
+      "discount": null,
+      "amount": "137.98",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Magnetotérmico 16 A. Interruptor magnetotérmico bipolar de 16 A, curva C, 6 kA.",
+      "quantity": "9",
+      "unit": "ud",
+      "unit_price": "13.95",
+      "discount": null,
+      "amount": "125.55",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Punto de luz sencillo. Punto de luz sencillo con caja de registro, tubo corrugado y conductor de 1,5 mm² hasta el cuadro, con mecanismo de gama media.",
+      "quantity": "15",
+      "unit": "ud",
+      "unit_price": "38.00",
+      "discount": null,
+      "amount": "570.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Punto de luz conmutado. Punto de luz conmutado desde dos lugares, con cajas, tubo, conductor de 1,5 mm² y dos conmutadores de gama media.",
+      "quantity": "5",
+      "unit": "ud",
+      "unit_price": "53.50",
+      "discount": null,
+      "amount": "267.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Base de enchufe 16 A. Base de enchufe schuko de 16 A con toma de tierra, línea de 2,5 mm² bajo tubo corrugado y caja de mecanismo.",
+      "quantity": "18",
+      "unit": "ud",
+      "unit_price": "33.00",
+      "discount": null,
+      "amount": "594.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Toma de cocina 25 A. Toma de 25 A para placa de cocina con línea independiente de 6 mm² desde el cuadro y su magnetotérmico.",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "54.50",
+      "discount": null,
+      "amount": "54.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Foco empotrable LED. Foco LED empotrable de 7 W, luz neutra y aro blanco, con su caja de empotrar.",
+      "quantity": "10",
+      "unit": "ud",
+      "unit_price": "13.51",
+      "discount": null,
+      "amount": "135.10",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cable H07V-K 2,5 mm². Conductor de cobre flexible H07V-K de 2,5 mm² en colores normalizados.",
+      "quantity": "131",
+      "unit": "m",
+      "unit_price": "0.99",
+      "discount": null,
+      "amount": "129.69",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cable H07V-K 6 mm². Conductor de cobre flexible H07V-K de 6 mm² para circuitos de cocina y horno.",
+      "quantity": "24",
+      "unit": "m",
+      "unit_price": "2.22",
+      "discount": null,
+      "amount": "53.28",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Tubo corrugado de 20 mm. Tubo corrugado reforzado de 20 mm de diámetro para instalación empotrada.",
+      "quantity": "144",
+      "unit": "m",
+      "unit_price": "0.61",
+      "discount": null,
+      "amount": "87.84",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Toma de tierra con pica. Pica de acero cobrizado de 2 m, conductor de 35 mm² y arqueta de registro.",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "87.50",
+      "discount": null,
+      "amount": "87.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista. Hora de oficial de primera electricista, con pequeño material de fijación incluido.",
+      "quantity": "36.5",
+      "unit": "h",
+      "unit_price": "31.50",
+      "discount": null,
+      "amount": "1149.75",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de ayudante. Hora de ayudante de electricista para tendido de líneas y apertura de rozas.",
+      "quantity": "37.5",
+      "unit": "h",
+      "unit_price": "23.00",
+      "discount": null,
+      "amount": "862.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Certificado de instalación eléctrica (CIE). Redacción del certificado de instalación eléctrica, mediciones y tramitación ante la Dirección General de Industria.",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "145.00",
+      "discount": null,
+      "amount": "145.00",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "4668.96",
+      "amount": "466.90"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "4668.96",
+    "vat_rate": "10",
+    "vat_amount": "466.90",
+    "withholding": null,
+    "guarantee": null,
+    "total": "5135.86",
+    "amount_due": "5135.86"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-043.pdf",
+   "name": "doc-043.pdf",
+   "sha256": "d5b1be4ff89c1bc0b7d35cb067c2d87dce67ed20075d4c2d0714c4020a002832",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Panadería Neira S.L.",
+     "tax_id": "B39112479",
+     "address": "Callejón de Nicanor Santana, 75, 39300 Torrelavega (Cantabria)"
+    },
+    "number": "F-2025-0028",
+    "date": "2025-09-26",
+    "valid_until": null,
+    "due_date": "2025-11-25",
+    "subject": "Iluminación LED del local",
+    "lines": [
+     {
+      "concept": "Luminaria LED de panel 60x60",
+      "quantity": "19",
+      "unit": "ud",
+      "unit_price": "49.82",
+      "discount": null,
+      "amount": "946.58",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Cable H07V-K 2,5 mm²",
+      "quantity": "72",
+      "unit": "m",
+      "unit_price": "0.95",
+      "discount": "10",
+      "amount": "61.56",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "13",
+      "unit": "h",
+      "unit_price": "32.00",
+      "discount": null,
+      "amount": "416.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "1424.14",
+      "amount": "299.07"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "1424.14",
+    "vat_rate": "21",
+    "vat_amount": "299.07",
+    "withholding": null,
+    "guarantee": null,
+    "total": "1723.21",
+    "amount_due": "1723.21"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-044.pdf",
+   "name": "doc-044.pdf",
+   "sha256": "ba92591b26450c95af208252b806d679dc2abebf577c14624fd4542fd4ce1489",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [
+    "total_no_cuadra"
+   ],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Néstor Bauzà Valentín",
+     "tax_id": "50281627Q",
+     "address": "Alameda de Tomás Ríos, 60, 1.º A, 39470 Piélagos (Cantabria)"
+    },
+    "number": "F-2025-0029",
+    "date": "2025-10-01",
+    "valid_until": null,
+    "due_date": "2025-10-16",
+    "subject": "Reforma eléctrica de cocina",
+    "lines": [
+     {
+      "concept": "Punto de luz sencillo",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "36.00",
+      "discount": null,
+      "amount": "72.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Base de enchufe 16 A",
+      "quantity": "8",
+      "unit": "ud",
+      "unit_price": "34.00",
+      "discount": null,
+      "amount": "272.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Toma de cocina 25 A",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "63.00",
+      "discount": null,
+      "amount": "63.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Foco empotrable LED",
+      "quantity": "6",
+      "unit": "ud",
+      "unit_price": "14.02",
+      "discount": null,
+      "amount": "84.12",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cable H07V-K 2,5 mm²",
+      "quantity": "31",
+      "unit": "m",
+      "unit_price": "1.00",
+      "discount": null,
+      "amount": "31.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cable H07V-K 6 mm²",
+      "quantity": "12",
+      "unit": "m",
+      "unit_price": "2.25",
+      "discount": null,
+      "amount": "27.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Tubo corrugado de 20 mm",
+      "quantity": "36",
+      "unit": "m",
+      "unit_price": "0.68",
+      "discount": null,
+      "amount": "24.48",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "6.5",
+      "unit": "h",
+      "unit_price": "33.00",
+      "discount": null,
+      "amount": "214.50",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "788.10",
+      "amount": "78.81"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "788.10",
+    "vat_rate": "10",
+    "vat_amount": "78.81",
+    "withholding": null,
+    "guarantee": null,
+    "total": "876.91",
+    "amount_due": "876.91"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-049.pdf",
+   "name": "doc-049.pdf",
+   "sha256": "e2a8464fb68ade2c5d7ea858e396768103d37d4444527bb31b4b90d0f297daaa",
+   "document_type": "factura",
+   "scanned": true,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Comunidad de Propietarios Acceso de Evita Sastre 13",
+     "tax_id": "H39897079",
+     "address": "Acceso de Evita Sastre, 13, 39001 Santander (Cantabria)"
+    },
+    "number": "F-2025-0030",
+    "date": "2025-10-27",
+    "valid_until": null,
+    "due_date": "2025-11-11",
+    "subject": "Reparación de avería eléctrica",
+    "lines": [
+     {
+      "concept": "Desplazamiento a domicilio",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "25.00",
+      "discount": null,
+      "amount": "25.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "4",
+      "unit": "h",
+      "unit_price": "35.00",
+      "discount": null,
+      "amount": "140.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "14.27",
+      "discount": null,
+      "amount": "14.27",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "179.27",
+      "amount": "17.93"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "179.27",
+    "vat_rate": "10",
+    "vat_amount": "17.93",
+    "withholding": null,
+    "guarantee": null,
+    "total": "197.20",
+    "amount_due": "197.20"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-051.pdf",
+   "name": "doc-051.pdf",
+   "sha256": "9465b2f9992fbd86715c5f0c4f033fd784630aa4d3120632dfaedae4b1e1615e",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Comunidad de Propietarios Acceso de Evita Sastre 31",
+     "tax_id": "H39532841",
+     "address": "Acceso de Evita Sastre, 31, 39001 Santander (Cantabria)"
+    },
+    "number": "F-2025-0032",
+    "date": "2025-11-06",
+    "valid_until": null,
+    "due_date": "2025-11-21",
+    "subject": "Revisión de la instalación de la comunidad",
+    "lines": [
+     {
+      "concept": "Revisión de la instalación de la comunidad",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "179.50",
+      "discount": null,
+      "amount": "179.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Detector de presencia",
+      "quantity": "3",
+      "unit": "ud",
+      "unit_price": "41.61",
+      "discount": null,
+      "amount": "124.83",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Foco empotrable LED",
+      "quantity": "5",
+      "unit": "ud",
+      "unit_price": "15.76",
+      "discount": null,
+      "amount": "78.80",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "3.5",
+      "unit": "h",
+      "unit_price": "30.50",
+      "discount": null,
+      "amount": "106.75",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "489.88",
+      "amount": "102.87"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "489.88",
+    "vat_rate": "21",
+    "vat_amount": "102.87",
+    "withholding": null,
+    "guarantee": null,
+    "total": "592.75",
+    "amount_due": "592.75"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-052.pdf",
+   "name": "doc-052.pdf",
+   "sha256": "1df089c75f263b47fbc90e91c10c74a929a6f31e60741c75a18583ae74e8bc63",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [
+    "base_no_cuadra"
+   ],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Comunidad de Propietarios Acceso de Evita Sastre 13",
+     "tax_id": "H39897079",
+     "address": "Acceso de Evita Sastre, 13, 39001 Santander (Cantabria)"
+    },
+    "number": "F-2025-0033",
+    "date": "2025-11-06",
+    "valid_until": null,
+    "due_date": "2025-11-21",
+    "subject": "Adecuación del cuadro eléctrico",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "250.39",
+      "discount": "15",
+      "amount": "212.83",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "63.23",
+      "discount": null,
+      "amount": "126.46",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "5",
+      "unit": "ud",
+      "unit_price": "13.01",
+      "discount": null,
+      "amount": "65.05",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Toma de tierra con pica",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "90.50",
+      "discount": null,
+      "amount": "90.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "5",
+      "unit": "h",
+      "unit_price": "34.00",
+      "discount": null,
+      "amount": "170.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "494.84",
+      "amount": "103.92"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "494.84",
+    "vat_rate": "21",
+    "vat_amount": "103.92",
+    "withholding": null,
+    "guarantee": null,
+    "total": "598.76",
+    "amount_due": "598.76"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-053.pdf",
+   "name": "doc-053.pdf",
+   "sha256": "799fd0df2f2245da0067fc5e40a4e225a034879941a05834f79482c04d754870",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [
+    "cuota_iva_no_cuadra"
+   ],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Comunidad de Propietarios Acceso de Evita Sastre 31",
+     "tax_id": "H39532841",
+     "address": "Acceso de Evita Sastre, 31, 39001 Santander (Cantabria)"
+    },
+    "number": "F-2025-0034",
+    "date": "2025-11-11",
+    "valid_until": null,
+    "due_date": "2025-11-26",
+    "subject": "Adecuación del cuadro eléctrico",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "249.17",
+      "discount": null,
+      "amount": "249.17",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "69.25",
+      "discount": null,
+      "amount": "69.25",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "4",
+      "unit": "ud",
+      "unit_price": "15.06",
+      "discount": null,
+      "amount": "60.24",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "8",
+      "unit": "h",
+      "unit_price": "35.00",
+      "discount": null,
+      "amount": "280.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "658.66",
+      "amount": "65.87"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "658.66",
+    "vat_rate": "21",
+    "vat_amount": "65.87",
+    "withholding": null,
+    "guarantee": null,
+    "total": "724.53",
+    "amount_due": "724.53"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-056.pdf",
+   "name": "doc-056.pdf",
+   "sha256": "1e0cc1ac61f235dccd914324fcb9ae5106513fcf9791a5762d1281c8021f86a5",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Eugenia Manzanares Nogués",
+     "tax_id": "38914427Z",
+     "address": "Camino de Clara Carreras, 84, 1.º A, 39008 Santander (Cantabria)"
+    },
+    "number": "F-2025-0035",
+    "date": "2025-11-24",
+    "valid_until": null,
+    "due_date": "2025-12-09",
+    "subject": "Reparación de avería eléctrica",
+    "lines": [
+     {
+      "concept": "Desplazamiento a domicilio",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "26.50",
+      "discount": null,
+      "amount": "26.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "1.5",
+      "unit": "h",
+      "unit_price": "34.00",
+      "discount": null,
+      "amount": "51.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "65.41",
+      "discount": null,
+      "amount": "65.41",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "142.91",
+      "amount": "30.01"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "142.91",
+    "vat_rate": "21",
+    "vat_amount": "30.01",
+    "withholding": null,
+    "guarantee": null,
+    "total": "172.92",
+    "amount_due": "172.92"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-057.pdf",
+   "name": "doc-057.pdf",
+   "sha256": "c47ff92e98b0b4986f9da08768b6024150dc2b8bc3e803a4e35f8cd7ccd66516",
+   "document_type": "factura",
+   "scanned": true,
+   "expected_review_reasons": [
+    "cuota_iva_no_cuadra"
+   ],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Emelina Belda Bejarano",
+     "tax_id": "64037754G",
+     "address": "Acceso de Adrián Botella, 25, 4.º izda., 39008 Santander (Cantabria)"
+    },
+    "number": "F-2025-0036",
+    "date": "2025-11-27",
+    "valid_until": null,
+    "due_date": "2025-12-12",
+    "subject": "Reparación de avería eléctrica",
+    "lines": [
+     {
+      "concept": "Desplazamiento a domicilio",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "25.50",
+      "discount": null,
+      "amount": "25.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "1.5",
+      "unit": "h",
+      "unit_price": "34.00",
+      "discount": null,
+      "amount": "51.00",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "76.50",
+      "amount": "16.07"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "76.50",
+    "vat_rate": "10",
+    "vat_amount": "16.07",
+    "withholding": null,
+    "guarantee": null,
+    "total": "92.57",
+    "amount_due": "92.57"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-058.pdf",
+   "name": "doc-058.pdf",
+   "sha256": "233ea0a5baf190782deb4c42a3b0338fb41f0a8879b813cbd2339e96316092b2",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Emelina Belda Bejarano",
+     "tax_id": "64037754G",
+     "address": "Acceso de Adrián Botella, 25, 4.º izda., 39008 Santander (Cantabria)"
+    },
+    "number": "F-2025-0037",
+    "date": "2025-12-04",
+    "valid_until": null,
+    "due_date": "2025-12-19",
+    "subject": "Ampliación de enchufes y puntos de luz",
+    "lines": [
+     {
+      "concept": "Punto de luz sencillo",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "36.50",
+      "discount": null,
+      "amount": "73.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Base de enchufe 16 A",
+      "quantity": "5",
+      "unit": "ud",
+      "unit_price": "32.00",
+      "discount": null,
+      "amount": "160.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cable H07V-K 2,5 mm²",
+      "quantity": "21",
+      "unit": "m",
+      "unit_price": "0.92",
+      "discount": null,
+      "amount": "19.32",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "5.5",
+      "unit": "h",
+      "unit_price": "33.50",
+      "discount": null,
+      "amount": "184.25",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "436.57",
+      "amount": "43.66"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "436.57",
+    "vat_rate": "10",
+    "vat_amount": "43.66",
+    "withholding": null,
+    "guarantee": null,
+    "total": "480.23",
+    "amount_due": "480.23"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-059.pdf",
+   "name": "doc-059.pdf",
+   "sha256": "d0813504ea02de9fc4207e2f59fac15af48cf9af612386248f71e4ee6254055d",
+   "document_type": "factura",
+   "scanned": true,
+   "expected_review_reasons": [
+    "falta_nif_cliente"
+   ],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Eugenia Manzanares Nogués",
+     "tax_id": null,
+     "address": "Camino de Clara Carreras, 84, 1.º A, 39008 Santander (Cantabria)"
+    },
+    "number": "F-2025-0038",
+    "date": "2025-12-22",
+    "valid_until": null,
+    "due_date": "2026-01-06",
+    "subject": "Adecuación del cuadro eléctrico",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "229.81",
+      "discount": null,
+      "amount": "229.81",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "68.54",
+      "discount": null,
+      "amount": "137.08",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "4",
+      "unit": "ud",
+      "unit_price": "14.82",
+      "discount": null,
+      "amount": "59.28",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "4",
+      "unit": "h",
+      "unit_price": "35.00",
+      "discount": null,
+      "amount": "140.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Certificado de instalación eléctrica (CIE)",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "139.50",
+      "discount": null,
+      "amount": "139.50",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "705.67",
+      "amount": "148.19"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "705.67",
+    "vat_rate": "21",
+    "vat_amount": "148.19",
+    "withholding": null,
+    "guarantee": null,
+    "total": "853.86",
+    "amount_due": "853.86"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-060.pdf",
+   "name": "doc-060.pdf",
+   "sha256": "57a8936459306779b0105a0f037e6c5dcf3eec3761e3b71a4b2c7aedf793bfed",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Talleres Pizarro S.L.",
+     "tax_id": "B39751540",
+     "address": "C. Andrea Sureda, 62, 39470 Piélagos (Cantabria)"
+    },
+    "number": "F-2025-0039",
+    "date": "2025-12-23",
+    "valid_until": null,
+    "due_date": "2026-02-21",
+    "subject": "Adecuación del cuadro eléctrico",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "231.77",
+      "discount": null,
+      "amount": "231.77",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "59.71",
+      "discount": null,
+      "amount": "59.71",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "5",
+      "unit": "ud",
+      "unit_price": "13.33",
+      "discount": null,
+      "amount": "66.65",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Toma de tierra con pica",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "92.00",
+      "discount": null,
+      "amount": "92.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "5.5",
+      "unit": "h",
+      "unit_price": "30.00",
+      "discount": null,
+      "amount": "165.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Certificado de instalación eléctrica (CIE)",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "138.50",
+      "discount": null,
+      "amount": "138.50",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "753.63",
+      "amount": "158.26"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "753.63",
+    "vat_rate": "21",
+    "vat_amount": "158.26",
+    "withholding": null,
+    "guarantee": null,
+    "total": "911.89",
+    "amount_due": "911.89"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-062.pdf",
+   "name": "doc-062.pdf",
+   "sha256": "b378fc52cc3a3abac11ff163110402fc518e4464f74c84cbc03942fafb9b1cb7",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Damián Hervia Serra",
+     "tax_id": "44351713P",
+     "address": "Avenida Eliana Lago, 90, 1.º B, 39011 Santander (Cantabria)"
+    },
+    "number": "F-2025-0040",
+    "date": "2025-12-30",
+    "valid_until": null,
+    "due_date": "2026-01-14",
+    "subject": "Ampliación de enchufes y puntos de luz",
+    "lines": [
+     {
+      "concept": "Punto de luz sencillo",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "39.00",
+      "discount": null,
+      "amount": "78.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Base de enchufe 16 A",
+      "quantity": "6",
+      "unit": "ud",
+      "unit_price": "32.50",
+      "discount": null,
+      "amount": "195.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cable H07V-K 2,5 mm²",
+      "quantity": "33",
+      "unit": "m",
+      "unit_price": "0.99",
+      "discount": null,
+      "amount": "32.67",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Tubo corrugado de 20 mm",
+      "quantity": "37",
+      "unit": "m",
+      "unit_price": "0.60",
+      "discount": null,
+      "amount": "22.20",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "4",
+      "unit": "h",
+      "unit_price": "33.50",
+      "discount": null,
+      "amount": "134.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Lámpara de techo (solo suministro)",
+      "quantity": "3",
+      "unit": "ud",
+      "unit_price": "85.50",
+      "discount": null,
+      "amount": "256.50",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "461.87",
+      "amount": "46.19"
+     },
+     {
+      "rate": "21",
+      "base": "256.50",
+      "amount": "53.87"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "718.37",
+    "vat_rate": null,
+    "vat_amount": "100.06",
+    "withholding": null,
+    "guarantee": null,
+    "total": "818.43",
+    "amount_due": "818.43"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-063.pdf",
+   "name": "doc-063.pdf",
+   "sha256": "70f5f6c46ed7f453475db1f868835438ec77d9d82a5973b1ac5a1a6602048b4e",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Isaías Viñas Garzón",
+     "tax_id": "52723779M",
+     "address": "Cañada de Narcisa Estrada, 63, 3.º D, 39100 Santa Cruz de Bezana (Cantabria)"
+    },
+    "number": "F-2025-0041",
+    "date": "2025-12-31",
+    "valid_until": null,
+    "due_date": "2026-01-15",
+    "subject": "Adecuación del cuadro eléctrico",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "234.47",
+      "discount": null,
+      "amount": "234.47",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "62.53",
+      "discount": null,
+      "amount": "125.06",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "4",
+      "unit": "ud",
+      "unit_price": "13.83",
+      "discount": null,
+      "amount": "55.32",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "8",
+      "unit": "h",
+      "unit_price": "32.50",
+      "discount": null,
+      "amount": "260.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Certificado de instalación eléctrica (CIE)",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "135.50",
+      "discount": null,
+      "amount": "135.50",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "810.35",
+      "amount": "170.17"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "810.35",
+    "vat_rate": "21",
+    "vat_amount": "170.17",
+    "withholding": null,
+    "guarantee": null,
+    "total": "980.52",
+    "amount_due": "980.52"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-064.pdf",
+   "name": "doc-064.pdf",
+   "sha256": "c6b4b7eeb6519b3907fe3e2b1657f0cb073d6ca032cf2ababa537585254600ba",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Germán Llopis Quirós",
+     "tax_id": "31733735Z",
+     "address": "Via de Zaira Bartolomé, 66, 5.º dcha., 39470 Piélagos (Cantabria)"
+    },
+    "number": "F-2026-0001",
+    "date": "2026-01-12",
+    "valid_until": null,
+    "due_date": "2026-01-27",
+    "subject": "Adecuación del cuadro eléctrico",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "238.22",
+      "discount": null,
+      "amount": "238.22",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "72.12",
+      "discount": null,
+      "amount": "72.12",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "4",
+      "unit": "ud",
+      "unit_price": "13.67",
+      "discount": null,
+      "amount": "54.68",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Toma de tierra con pica",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "89.00",
+      "discount": null,
+      "amount": "89.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "7",
+      "unit": "h",
+      "unit_price": "36.00",
+      "discount": null,
+      "amount": "252.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "706.02",
+      "amount": "148.26"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "706.02",
+    "vat_rate": "21",
+    "vat_amount": "148.26",
+    "withholding": null,
+    "guarantee": null,
+    "total": "854.28",
+    "amount_due": "854.28"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-065.pdf",
+   "name": "doc-065.pdf",
+   "sha256": "1625cf569167956d5da801f1d122873e6b5414a7919d3326026e52855370cce0",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Comunidad de Propietarios Acceso de Evita Sastre 13",
+     "tax_id": "H39897079",
+     "address": "Acceso de Evita Sastre, 13, 39001 Santander (Cantabria)"
+    },
+    "number": "F-2026-0002",
+    "date": "2026-01-19",
+    "valid_until": null,
+    "due_date": "2026-02-03",
+    "subject": "Adecuación del cuadro eléctrico",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "240.35",
+      "discount": null,
+      "amount": "240.35",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "61.06",
+      "discount": null,
+      "amount": "61.06",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "4",
+      "unit": "ud",
+      "unit_price": "14.43",
+      "discount": null,
+      "amount": "57.72",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "5.5",
+      "unit": "h",
+      "unit_price": "31.50",
+      "discount": null,
+      "amount": "173.25",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Trabajos adicionales no presupuestados: mano de obra de oficial electricista",
+      "quantity": "4",
+      "unit": "h",
+      "unit_price": "32.50",
+      "discount": null,
+      "amount": "130.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "662.38",
+      "amount": "139.10"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "662.38",
+    "vat_rate": "21",
+    "vat_amount": "139.10",
+    "withholding": null,
+    "guarantee": null,
+    "total": "801.48",
+    "amount_due": "801.48"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-066.pdf",
+   "name": "doc-066.pdf",
+   "sha256": "7e7b775dbd888c50d91df72473e1a5b38f039a0a27d2e55a4ff5944d9c83d6bc",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Gestoría Saez S.L.",
+     "tax_id": "B39384821",
+     "address": "Urbanización de Teodosio Díaz, 97, 39200 Reinosa (Cantabria)"
+    },
+    "number": "F-2026-0003",
+    "date": "2026-02-25",
+    "valid_until": null,
+    "due_date": "2026-04-26",
+    "subject": "Iluminación LED del local",
+    "lines": [
+     {
+      "concept": "Luminaria LED de panel 60x60",
+      "quantity": "20",
+      "unit": "ud",
+      "unit_price": "44.25",
+      "discount": "10",
+      "amount": "796.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Cable H07V-K 2,5 mm²",
+      "quantity": "47",
+      "unit": "m",
+      "unit_price": "1.00",
+      "discount": "5",
+      "amount": "44.65",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "11",
+      "unit": "h",
+      "unit_price": "32.00",
+      "discount": null,
+      "amount": "352.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "1193.15",
+      "amount": "250.56"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "1193.15",
+    "vat_rate": "21",
+    "vat_amount": "250.56",
+    "withholding": null,
+    "guarantee": null,
+    "total": "1443.71",
+    "amount_due": "1443.71"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-067.pdf",
+   "name": "doc-067.pdf",
+   "sha256": "54256b6986c8601017e1282c6e1c6442247575fdc13c60816a4d3ef0271a8cd4",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Melisa Llabrés Salas",
+     "tax_id": "49356914H",
+     "address": "Plaza de Marcio Guillén, 24, 2.º A, 39600 Camargo (Cantabria)"
+    },
+    "number": "F-2026-0004",
+    "date": "2026-03-06",
+    "valid_until": null,
+    "due_date": "2026-03-21",
+    "subject": "Reparación de avería eléctrica",
+    "lines": [
+     {
+      "concept": "Desplazamiento a domicilio",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "27.50",
+      "discount": null,
+      "amount": "27.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "1",
+      "unit": "h",
+      "unit_price": "30.50",
+      "discount": null,
+      "amount": "30.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "15.29",
+      "discount": null,
+      "amount": "30.58",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "88.58",
+      "amount": "8.86"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "88.58",
+    "vat_rate": "10",
+    "vat_amount": "8.86",
+    "withholding": null,
+    "guarantee": null,
+    "total": "97.44",
+    "amount_due": "97.44"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-070.pdf",
+   "name": "doc-070.pdf",
+   "sha256": "3ec59d49ed141eb4d721d406251acdbab389db03a59fd71b6853a0c10d4c137c",
+   "document_type": "otro",
+   "scanned": true,
+   "expected_review_reasons": [],
+   "extraction": null,
+   "other": {
+    "kind": "carta_comunidad",
+    "description": "Carta del administrador de una comunidad de propietarios."
+   }
+  },
+  {
+   "file": "electricista/doc-071.pdf",
+   "name": "doc-071.pdf",
+   "sha256": "620618fc7633282ce4dd02fe2b20d29c859428e484a49a559587f0a5a596586d",
+   "document_type": "factura",
+   "scanned": true,
+   "expected_review_reasons": [
+    "falta_nif_cliente"
+   ],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Cafetería Suárez S.L.",
+     "tax_id": null,
+     "address": "Alameda de Silvio Reguera, 41, 39200 Reinosa (Cantabria)"
+    },
+    "number": "F-2026-0005",
+    "date": "2026-04-06",
+    "valid_until": null,
+    "due_date": "2026-06-05",
+    "subject": "Reparación de avería eléctrica",
+    "lines": [
+     {
+      "concept": "Desplazamiento a domicilio",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "25.00",
+      "discount": null,
+      "amount": "25.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "3.5",
+      "unit": "h",
+      "unit_price": "34.00",
+      "discount": null,
+      "amount": "119.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "144.00",
+      "amount": "30.24"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "144.00",
+    "vat_rate": "21",
+    "vat_amount": "30.24",
+    "withholding": null,
+    "guarantee": null,
+    "total": "174.24",
+    "amount_due": "174.24"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-072.pdf",
+   "name": "doc-072.pdf",
+   "sha256": "835ca04cd71279f46d24d887087d7a36a91c62ae582ebcba160481584690f783",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Comunidad de Propietarios Camino Selena Corbacho 77",
+     "tax_id": "H39745492",
+     "address": "Camino Selena Corbacho, 77, 39740 Santoña (Cantabria)"
+    },
+    "number": "F-2026-0006",
+    "date": "2026-04-09",
+    "valid_until": null,
+    "due_date": "2026-04-24",
+    "subject": "Reparación de avería eléctrica",
+    "lines": [
+     {
+      "concept": "Desplazamiento a domicilio",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "27.50",
+      "discount": null,
+      "amount": "27.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "3.5",
+      "unit": "h",
+      "unit_price": "30.50",
+      "discount": null,
+      "amount": "106.75",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "134.25",
+      "amount": "13.43"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "134.25",
+    "vat_rate": "10",
+    "vat_amount": "13.43",
+    "withholding": null,
+    "guarantee": null,
+    "total": "147.68",
+    "amount_due": "147.68"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-073.pdf",
+   "name": "doc-073.pdf",
+   "sha256": "1b1a6af212e6b35856e2883e8bb34b111529d2b0bd8a6a06e84a86e9b5a2b6f5",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Comunidad de Propietarios Acceso de Evita Sastre 31",
+     "tax_id": "H39532841",
+     "address": "Acceso de Evita Sastre, 31, 39001 Santander (Cantabria)"
+    },
+    "number": "F-2026-0007",
+    "date": "2026-04-13",
+    "valid_until": null,
+    "due_date": "2026-04-28",
+    "subject": "Revisión de la instalación de la comunidad",
+    "lines": [
+     {
+      "concept": "Revisión de la instalación de la comunidad",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "183.50",
+      "discount": null,
+      "amount": "183.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Detector de presencia",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "41.05",
+      "discount": null,
+      "amount": "82.10",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Foco empotrable LED",
+      "quantity": "9",
+      "unit": "ud",
+      "unit_price": "15.01",
+      "discount": null,
+      "amount": "135.09",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "3.5",
+      "unit": "h",
+      "unit_price": "34.00",
+      "discount": null,
+      "amount": "119.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "519.69",
+      "amount": "109.13"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "519.69",
+    "vat_rate": "21",
+    "vat_amount": "109.13",
+    "withholding": null,
+    "guarantee": null,
+    "total": "628.82",
+    "amount_due": "628.82"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-075.pdf",
+   "name": "doc-075.pdf",
+   "sha256": "d1cf9ebdfe5038ed5ad75bc5f8b36ca523e52192abb415cd02e9887f9585eb66",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Damián Hervia Serra",
+     "tax_id": "44351713P",
+     "address": "Avenida Eliana Lago, 90, 1.º B, 39011 Santander (Cantabria)"
+    },
+    "number": "F-2026-0008",
+    "date": "2026-04-28",
+    "valid_until": null,
+    "due_date": "2026-05-13",
+    "subject": "Reparación de avería eléctrica",
+    "lines": [
+     {
+      "concept": "Desplazamiento a domicilio",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "26.00",
+      "discount": null,
+      "amount": "26.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "1",
+      "unit": "h",
+      "unit_price": "31.00",
+      "discount": null,
+      "amount": "31.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "57.00",
+      "amount": "11.97"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "57.00",
+    "vat_rate": "21",
+    "vat_amount": "11.97",
+    "withholding": null,
+    "guarantee": null,
+    "total": "68.97",
+    "amount_due": "68.97"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-076.pdf",
+   "name": "doc-076.pdf",
+   "sha256": "3fd3946fce30007fab3a602e219720f67c25ab1f8246829e604fc7e2466d80c0",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Emelina Belda Bejarano",
+     "tax_id": "20400775M",
+     "address": "Ronda de Jacinta Quintanilla, 78, 5.º dcha., 39100 Santa Cruz de Bezana (Cantabria)"
+    },
+    "number": "F-2026-0009",
+    "date": "2026-05-21",
+    "valid_until": null,
+    "due_date": "2026-06-05",
+    "subject": "Adecuación del cuadro eléctrico",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "261.43",
+      "discount": null,
+      "amount": "261.43",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "2",
+      "unit": "ud",
+      "unit_price": "65.66",
+      "discount": null,
+      "amount": "131.32",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "5",
+      "unit": "ud",
+      "unit_price": "14.90",
+      "discount": null,
+      "amount": "74.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "8",
+      "unit": "h",
+      "unit_price": "34.50",
+      "discount": null,
+      "amount": "276.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "743.25",
+      "amount": "156.08"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "743.25",
+    "vat_rate": "21",
+    "vat_amount": "156.08",
+    "withholding": null,
+    "guarantee": null,
+    "total": "899.33",
+    "amount_due": "899.33"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-077.pdf",
+   "name": "doc-077.pdf",
+   "sha256": "e07410b3375f9967d39f791d3843161357aeb45508acfd45a49d27f6dcfc8a68",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Tiburcio Garrido Alfaro",
+     "tax_id": "66217214F",
+     "address": "Rambla de Cristóbal Casal, 49, 4.º izda., 39470 Piélagos (Cantabria)"
+    },
+    "number": "F-2026-0010",
+    "date": "2026-06-04",
+    "valid_until": null,
+    "due_date": "2026-06-19",
+    "subject": "Reforma eléctrica de cocina",
+    "lines": [
+     {
+      "concept": "Punto de luz sencillo",
+      "quantity": "4",
+      "unit": "ud",
+      "unit_price": "39.50",
+      "discount": null,
+      "amount": "158.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Base de enchufe 16 A",
+      "quantity": "7",
+      "unit": "ud",
+      "unit_price": "33.00",
+      "discount": null,
+      "amount": "231.00",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Toma de cocina 25 A",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "58.50",
+      "discount": null,
+      "amount": "58.50",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Foco empotrable LED",
+      "quantity": "6",
+      "unit": "ud",
+      "unit_price": "14.10",
+      "discount": null,
+      "amount": "84.60",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cable H07V-K 2,5 mm²",
+      "quantity": "22",
+      "unit": "m",
+      "unit_price": "1.04",
+      "discount": null,
+      "amount": "22.88",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Cable H07V-K 6 mm²",
+      "quantity": "11",
+      "unit": "m",
+      "unit_price": "2.08",
+      "discount": null,
+      "amount": "22.88",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Tubo corrugado de 20 mm",
+      "quantity": "34",
+      "unit": "m",
+      "unit_price": "0.65",
+      "discount": null,
+      "amount": "22.10",
+      "vat_rate": "10"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "4.5",
+      "unit": "h",
+      "unit_price": "31.00",
+      "discount": null,
+      "amount": "139.50",
+      "vat_rate": "10"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "10",
+      "base": "739.46",
+      "amount": "73.95"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "739.46",
+    "vat_rate": "10",
+    "vat_amount": "73.95",
+    "withholding": null,
+    "guarantee": null,
+    "total": "813.41",
+    "amount_due": "813.41"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-078.pdf",
+   "name": "doc-078.pdf",
+   "sha256": "da8b7162df3b1c9c2c0548aad63356cb70e81830b9dbe8cbaa8d577640689f06",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Panadería Neira S.L.",
+     "tax_id": "B39112479",
+     "address": "Callejón de Nicanor Santana, 75, 39300 Torrelavega (Cantabria)"
+    },
+    "number": "F-2026-0011",
+    "date": "2026-06-08",
+    "valid_until": null,
+    "due_date": "2026-08-07",
+    "subject": "Adecuación del cuadro eléctrico",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "256.64",
+      "discount": null,
+      "amount": "256.64",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "71.52",
+      "discount": null,
+      "amount": "71.52",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "8",
+      "unit": "ud",
+      "unit_price": "15.11",
+      "discount": null,
+      "amount": "120.88",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "6.5",
+      "unit": "h",
+      "unit_price": "35.50",
+      "discount": null,
+      "amount": "230.75",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Certificado de instalación eléctrica (CIE)",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "144.00",
+      "discount": null,
+      "amount": "144.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "823.79",
+      "amount": "173.00"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "823.79",
+    "vat_rate": "21",
+    "vat_amount": "173.00",
+    "withholding": null,
+    "guarantee": null,
+    "total": "996.79",
+    "amount_due": "996.79"
+   },
+   "other": null
+  },
+  {
+   "file": "electricista/doc-079.pdf",
+   "name": "doc-079.pdf",
+   "sha256": "2efd0eacf5f5e00ca2f2c67c88eb81d6b6c4ae9ec7856ad06e39f4b476386873",
+   "document_type": "factura",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Melisa Llabrés Salas",
+     "tax_id": "49356914H",
+     "address": "Plaza de Marcio Guillén, 24, 2.º A, 39600 Camargo (Cantabria)"
+    },
+    "number": "F-2026-0012",
+    "date": "2026-06-12",
+    "valid_until": null,
+    "due_date": "2026-06-27",
+    "subject": "Adecuación del cuadro eléctrico",
+    "lines": [
+     {
+      "concept": "Cuadro general de mando y protección",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "253.11",
+      "discount": null,
+      "amount": "253.11",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "71.33",
+      "discount": null,
+      "amount": "71.33",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "quantity": "8",
+      "unit": "ud",
+      "unit_price": "14.50",
+      "discount": null,
+      "amount": "116.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Toma de tierra con pica",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "88.50",
+      "discount": null,
+      "amount": "88.50",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Mano de obra de oficial electricista",
+      "quantity": "4",
+      "unit": "h",
+      "unit_price": "35.50",
+      "discount": null,
+      "amount": "142.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Certificado de instalación eléctrica (CIE)",
+      "quantity": "1",
+      "unit": "ud",
+      "unit_price": "154.00",
+      "discount": null,
+      "amount": "154.00",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "824.94",
+      "amount": "173.24"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "824.94",
+    "vat_rate": "21",
+    "vat_amount": "173.24",
+    "withholding": null,
+    "guarantee": null,
+    "total": "998.18",
+    "amount_due": "998.18"
+   },
+   "other": null
+  },
+  {
+   "file": "purchases/electricista/doc-012.pdf",
+   "name": "oferta-012.pdf",
+   "sha256": "4b8e4b2181e2f586212a20d8c22a69911f8999369ed8db9547ec66a4ceb32506",
+   "document_type": "oferta_proveedor",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Material Ribes S.L.",
+     "tax_id": "B39114343",
+     "address": "Rambla de Albina Ramis, 25, 39400 Los Corrales de Buelna (Cantabria)"
+    },
+    "customer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "number": "OF-2025-958",
+    "date": "2025-07-18",
+    "valid_until": "2025-08-17",
+    "due_date": null,
+    "subject": null,
+    "lines": [
+     {
+      "concept": "Detector de presencia",
+      "item_reference": "LK-1938",
+      "quantity": "10",
+      "unit": "ud",
+      "unit_price": "28.07",
+      "discount": null,
+      "amount": "280.70",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Placa de portero automático",
+      "item_reference": "HP-7155",
+      "quantity": "8",
+      "unit": "ud",
+      "unit_price": "147.55",
+      "discount": null,
+      "amount": "1180.40",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Luminaria LED de panel 60x60",
+      "item_reference": "CG-4799",
+      "quantity": "10",
+      "unit": "ud",
+      "unit_price": "34.15",
+      "discount": null,
+      "amount": "341.50",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "1802.60",
+      "amount": "378.55"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "1802.60",
+    "vat_rate": "21",
+    "vat_amount": "378.55",
+    "withholding": null,
+    "guarantee": null,
+    "total": "2181.15",
+    "amount_due": "2181.15"
+   },
+   "other": null
+  },
+  {
+   "file": "purchases/electricista/doc-013.pdf",
+   "name": "oferta-013.pdf",
+   "sha256": "e1f89f67687b4085385de8dae35c30fd2cc0b49284fd36ebf2476169cc078629",
+   "document_type": "oferta_proveedor",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Marita Cobo Díez",
+     "tax_id": "48553229E",
+     "address": "Pasaje de Griselda Acedo, 112, 4.º izda., 39008 Santander (Cantabria)"
+    },
+    "customer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "number": "OF-2025-595",
+    "date": "2025-05-30",
+    "valid_until": "2025-06-29",
+    "due_date": null,
+    "subject": null,
+    "lines": [
+     {
+      "concept": "Cable H07V-K 6 mm²",
+      "item_reference": null,
+      "quantity": "150",
+      "unit": "m",
+      "unit_price": "1.60",
+      "discount": null,
+      "amount": "240.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Tubo corrugado de 20 mm",
+      "item_reference": null,
+      "quantity": "200",
+      "unit": "m",
+      "unit_price": "0.39",
+      "discount": null,
+      "amount": "78.00",
+      "vat_rate": "21"
+     },
+     {
+      "concept": "Cuadro general de mando y protección",
+      "item_reference": null,
+      "quantity": "8",
+      "unit": "ud",
+      "unit_price": "182.18",
+      "discount": null,
+      "amount": "1457.44",
+      "vat_rate": "21"
+     }
+    ],
+    "vat_breakdown": [
+     {
+      "rate": "21",
+      "base": "1775.44",
+      "amount": "372.84"
+     }
+    ],
+    "reverse_charge": false,
+    "base": "1775.44",
+    "vat_rate": "21",
+    "vat_amount": "372.84",
+    "withholding": null,
+    "guarantee": null,
+    "total": "2148.28",
+    "amount_due": "2148.28"
+   },
+   "other": null
+  },
+  {
+   "file": "purchases/electricista/doc-014.pdf",
+   "name": "oferta-014.pdf",
+   "sha256": "8c6d1b1e7770ae57f0d24846521eb127aed946b2e2145103026ee7055b197a24",
+   "document_type": "oferta_proveedor",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Suministros Eléctricos Jáuregui S.L.",
+     "tax_id": "B39127386",
+     "address": "Acceso de Miguel Ángel Ferrán, 70, 39100 Santa Cruz de Bezana (Cantabria)"
+    },
+    "customer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "number": "T-2026-11",
+    "date": "2026-01-26",
+    "valid_until": "2026-02-25",
+    "due_date": null,
+    "subject": null,
+    "lines": [
+     {
+      "concept": "Foco empotrable LED",
+      "item_reference": "SV-4051",
+      "quantity": null,
+      "unit": "ud",
+      "unit_price": "11.2303",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Magnetotérmico 16 A",
+      "item_reference": "PL-5618",
+      "quantity": null,
+      "unit": "ud",
+      "unit_price": "8.2883",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Interruptor diferencial 40 A 30 mA",
+      "item_reference": "RP-1476",
+      "quantity": null,
+      "unit": "ud",
+      "unit_price": "39.9232",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Cable H07V-K 6 mm²",
+      "item_reference": "LR-9636",
+      "quantity": null,
+      "unit": "m",
+      "unit_price": "1.3383",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Cuadro general de mando y protección",
+      "item_reference": "JG-8947",
+      "quantity": null,
+      "unit": "ud",
+      "unit_price": "158.7845",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Cable H07V-K 2,5 mm²",
+      "item_reference": "GN-1989",
+      "quantity": null,
+      "unit": "m",
+      "unit_price": "0.6268",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [],
+    "reverse_charge": false,
+    "base": null,
+    "vat_rate": null,
+    "vat_amount": null,
+    "withholding": null,
+    "guarantee": null,
+    "total": null,
+    "amount_due": null
+   },
+   "other": null
+  },
+  {
+   "file": "purchases/electricista/doc-015.pdf",
+   "name": "oferta-015.pdf",
+   "sha256": "8919f605dfc7c4622a348cb2af59cc0478aec59d2d9ef260a9ab43893330480f",
+   "document_type": "oferta_proveedor",
+   "scanned": false,
+   "expected_review_reasons": [],
+   "extraction": {
+    "issuer": {
+     "name": "Rosa Material Lda",
+     "tax_id": "PT511408944",
+     "address": "Rua do Exemplo, 210, 1100-063 Lisboa (Portugal)"
+    },
+    "customer": {
+     "name": "Sara Batlle Cardona",
+     "tax_id": "39579038V",
+     "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "number": "T-2025-11",
+    "date": "2025-08-11",
+    "valid_until": "2025-09-10",
+    "due_date": null,
+    "subject": null,
+    "lines": [
+     {
+      "concept": "Cable H07V-K 6 mm²",
+      "item_reference": "LC-9037",
+      "quantity": null,
+      "unit": "m",
+      "unit_price": "1.3736",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Tubo corrugado de 20 mm",
+      "item_reference": "SD-7870",
+      "quantity": null,
+      "unit": "m",
+      "unit_price": "0.4590",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Placa de portero automático",
+      "item_reference": "KV-3967",
+      "quantity": null,
+      "unit": "ud",
+      "unit_price": "157.2295",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Luminaria LED de panel 60x60",
+      "item_reference": "KS-5404",
+      "quantity": null,
+      "unit": "ud",
+      "unit_price": "30.5118",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Foco empotrable LED",
+      "item_reference": "LT-3426",
+      "quantity": null,
+      "unit": "ud",
+      "unit_price": "8.4361",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     },
+     {
+      "concept": "Cable H07V-K 2,5 mm²",
+      "item_reference": "PV-8426",
+      "quantity": null,
+      "unit": "m",
+      "unit_price": "0.5949",
+      "discount": null,
+      "amount": null,
+      "vat_rate": null
+     }
+    ],
+    "vat_breakdown": [],
+    "reverse_charge": false,
+    "base": null,
+    "vat_rate": null,
+    "vat_amount": null,
+    "withholding": null,
+    "guarantee": null,
+    "total": null,
+    "amount_due": null
+   },
+   "other": null
+  }
+ ]
+}

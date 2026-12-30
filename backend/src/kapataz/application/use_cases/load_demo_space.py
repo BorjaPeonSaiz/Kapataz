@@ -1,13 +1,16 @@
 """Crea el espacio de demostración de la cuenta de la sesión y lo llena de datos (RF-CF-04).
 
-El botón «Cargar datos de ejemplo». La cuenta sale del usuario autenticado,
-nunca de un id que llegue con la petición: el tipo del argumento lo impone
-(S3-R-03). Una sola transacción: o se carga todo o nada.
+El contenido de «Probar con datos de ejemplo» (``SetUpDemoSpace``). La cuenta
+sale del usuario autenticado, nunca de un id que llegue con la petición: el
+tipo del argumento lo impone (S3-R-03). Una sola transacción: o se carga todo
+o nada.
 
 El contenido llega ya construido con el dominio por quien llama
 (``DemoContentBuilder``); este caso de uso no sabe de dónde sale. No emite
 facturas: el histórico llega como documentos importados y aprobados, con sus
-PDF (``DemoContent.history``, RF-IN-09), que se guardan en ``storage``.
+PDF (``DemoContent.history``, RF-IN-09), que se guardan en ``storage``. Por eso
+el espacio queda sin terminar, y nadie puede entrar en él hasta que
+``SetUpDemoSpace``, que es quien lo llama, envía y emite lo que falta.
 
 La carga para una cuenta elegida por id o por email es de administración y
 vive aparte (``admin/``), fuera del alcance de la API, como el núcleo que
@@ -57,4 +60,5 @@ class LoadDemoSpace:
                 build,
                 now=self._clock.now(),
                 storage=self._storage,
+                unfinished=True,
             )

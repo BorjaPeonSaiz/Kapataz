@@ -1201,7 +1201,7 @@ async def load_demo(
         await uow.commit()
     # seed_demo envía los presupuestos de ejemplo como el usuario de la cuenta padre.
     await _add_eval_user(factory, parent, clock)
-    history = list(seed_demo.demo_history(trade, seed, clock))
+    history = list(seed_demo.demo_history(trade, seed, clock, with_offers=False))
     history.extend(traps)
     loaded = await seed_demo.seed_demo(
         factory,

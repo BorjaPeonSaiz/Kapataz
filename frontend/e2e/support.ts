@@ -13,7 +13,7 @@ const SUPPORT_URL = "http://127.0.0.1:8011";
 type Credentials = { email: string; password: string };
 export type Account = Credentials & { customer: string };
 
-export const test = base.extend<{ account: Account }>({
+export const test = base.extend<{ account: Account; emptyAccount: Credentials }>({
   page: async ({ page, request }, use) => {
     // La hora del servidor: una propuesta caduca y un cobro no admite un día futuro.
     const now = (await (await request.get(`${SUPPORT_URL}/now`)).json()) as string;
@@ -38,6 +38,12 @@ export const test = base.extend<{ account: Account }>({
     const response = await request.post(`${SUPPORT_URL}/accounts`);
     expect(response.ok()).toBe(true);
     await use((await response.json()) as Account);
+  },
+  // Una cuenta nueva sin nada: los datos de ejemplo se cargan desde la app.
+  emptyAccount: async ({ request }, use) => {
+    const response = await request.post(`${SUPPORT_URL}/accounts?demo=false`);
+    expect(response.ok()).toBe(true);
+    await use((await response.json()) as Credentials);
   },
 });
 export { expect };

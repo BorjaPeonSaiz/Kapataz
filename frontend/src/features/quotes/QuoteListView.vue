@@ -11,6 +11,7 @@ import FilterChips from "@/components/list/FilterChips.vue";
 import ListResults from "@/components/list/ListResults.vue";
 import ListSearch from "@/components/list/ListSearch.vue";
 import { useListQuery } from "@/components/list/useListQuery";
+import DemoTryButton from "@/features/demo/DemoTryButton.vue";
 import { useQuotesStore } from "@/stores/quotes";
 import QuoteCard from "./QuoteCard.vue";
 import { FILTER_KEYS, isFilterKey } from "./status";
@@ -98,6 +99,7 @@ const emptyFilterText = computed(() =>
             {{ t("quotes.list.empty.assistant") }}
           </LinkButton>
         </div>
+        <DemoTryButton />
       </template>
       <template #default="{ item }"><QuoteCard :quote="item" /></template>
     </ListResults>

@@ -21,6 +21,8 @@ SESSION_TTL = timedelta(days=14)
 SESSION_TOUCH_INTERVAL = timedelta(minutes=5)
 EMAIL_VERIFICATION_TTL = timedelta(hours=24)
 PASSWORD_RESET_TTL = timedelta(hours=1)
+# Cargar los datos de ejemplo son segundos: pasado esto, quien los cargaba ya no está.
+DEMO_LOAD_TIMEOUT = timedelta(minutes=5)
 
 # Espacio de nombres fijo del id del espacio de demostración. No cambia nunca:
 # los espacios ya creados dejarían de encontrarse.
@@ -56,10 +58,15 @@ class Tenant:
     kind: TenantKind
     parent_tenant_id: TenantId | None
     created_at: datetime
+    # Solo en un espacio de demostración: desde cuándo se está cargando, o None si ya está entero.
+    demo_loading_since: datetime | None = None
 
     def __post_init__(self) -> None:
         if (self.kind is TenantKind.DEMO) != (self.parent_tenant_id is not None):
             msg = "Un espacio de demostración, y solo él, tiene cuenta padre."
+            raise ValueError(msg)
+        if self.demo_loading_since is not None and self.kind is not TenantKind.DEMO:
+            msg = "Solo se cargan datos de ejemplo en un espacio de demostración."
             raise ValueError(msg)
 
     def __repr__(self) -> str:
@@ -70,9 +77,17 @@ class Tenant:
         """Si es la demostración de esa cuenta; se comprueba antes de trabajar en ella (S3-09)."""
         return self.kind is TenantKind.DEMO and self.parent_tenant_id == account_id
 
+    def demo_load_abandoned(self, now: datetime) -> bool:
+        """La carga se cortó sin poder recogerse (se paró el servidor): hay que vaciarla."""
+        since = self.demo_loading_since
+        return since is not None and now - since >= DEMO_LOAD_TIMEOUT
+
     @classmethod
-    def demo_of(cls, parent: "Tenant", created_at: datetime) -> Self:
-        """El espacio de demostración de una cuenta normal o de cortesía (RF-CF-04), sin nombre."""
+    def demo_of(cls, parent: "Tenant", created_at: datetime, *, loading: bool = False) -> Self:
+        """El espacio de demostración de una cuenta normal o de cortesía (RF-CF-04), sin nombre.
+
+        ``loading``: aún le falta contenido, y no se puede entrar en él.
+        """
         if parent.kind is TenantKind.DEMO:
             raise InvalidDemoParentError("Un espacio de demostración no tiene otro dentro.")
         return cls(
@@ -81,6 +96,7 @@ class Tenant:
             kind=TenantKind.DEMO,
             parent_tenant_id=parent.id,
             created_at=created_at,
+            demo_loading_since=created_at if loading else None,
         )
 
 

@@ -18,6 +18,8 @@ Dockerfile text eol=lf
 # Fuentes que incrusta el PDF (docs/07 §10.1).
 *.ttf binary
 evals/**/*.json text eol=lf
+# Se comparan byte a byte con lo que da el generador (gen_synthetic --check).
+backend/src/kapataz/infrastructure/demo/data/*.json text eol=lf
 
 # Registro acumulado del gasto de las evaluaciones de pago (S6-01, S6-R-01):
 # solo se le añaden líneas, así que dos ramas con apuntes se unen sin conflicto.

@@ -101,7 +101,7 @@ describe("Cabecera de navegación", () => {
       "Catálogo",
       "Mis datos",
       "Ajustes",
-      "Demostración",
+      "Probar con datos de ejemplo",
       "Cerrar sesión",
     ]);
   });
@@ -123,7 +123,7 @@ describe("Cabecera de navegación", () => {
         "Catálogo",
         "Mis datos",
         "Ajustes",
-        "Demostración",
+        "Probar con datos de ejemplo",
         "Cerrar sesión",
       ]);
     }
@@ -141,7 +141,12 @@ describe("Cabecera de navegación", () => {
     ]);
     expect(more(w).text()).toBe("Cuenta");
     expect(more(w).attributes("aria-label")).toBe("Cuenta");
-    expect(await menuItems(w)).toEqual(["Mis datos", "Ajustes", "Demostración", "Cerrar sesión"]);
+    expect(await menuItems(w)).toEqual([
+      "Mis datos",
+      "Ajustes",
+      "Probar con datos de ejemplo",
+      "Cerrar sesión",
+    ]);
   });
 
   it("marca la sección actual con aria-current, también en sus detalles req('RNF-10') req('RF-PR-01') req('RF-FA-01')", async () => {

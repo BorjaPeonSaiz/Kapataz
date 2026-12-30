@@ -6,6 +6,7 @@ import { useRouter } from "vue-router";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import { PROBLEM } from "@/api/problem";
+import DemoTryButton from "@/features/demo/DemoTryButton.vue";
 import { useAiNoticeStore } from "@/stores/aiNotice";
 import { useDocumentsStore } from "@/stores/documents";
 import { getDocument, type DocumentFilter, type DocumentStatus, type DocumentSummary } from "./api";
@@ -321,6 +322,7 @@ onBeforeUnmount(() => {
       <h2 class="font-display text-xl text-text">{{ t("documents.empty.none.title") }}</h2>
       <p class="text-text">{{ t("documents.empty.none.body") }}</p>
       <p class="text-sm text-muted">{{ t("documents.empty.none.privacy") }}</p>
+      <DemoTryButton />
     </section>
     <p v-else-if="empty" class="py-6 text-center text-muted">
       {{ emptyText }}

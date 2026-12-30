@@ -62,14 +62,34 @@ export default {
     band: "Demostración: datos inventados, sin validez fiscal.",
     leave: "Salir",
     menu: "Demostración",
+    try: "Probar con datos de ejemplo",
     menuLeave: "Salir de la demostración",
     enter: {
       title: "Entrar en la demostración",
       body: "Vas a entrar en la demostración. Tiene clientes y facturas inventados, y puedes emitir sin que cuente. Tus datos no se tocan.",
       confirm: "Entrar en la demostración",
-      cancel: "Volver",
-      unavailable: "Todavía no hay datos de ejemplo en tu cuenta.",
     },
+    load: {
+      title: "Probar con datos de ejemplo",
+      body: "Preparamos una demostración aparte, con clientes, presupuestos, facturas y compras inventados. Puedes emitir sin que cuente. Tus datos no se tocan.",
+      trade: "Elige un oficio",
+      trades: { electricista: "Electricista", albanil: "Albañil" },
+      chooseTrade: "Elige un oficio para seguir.",
+      confirm: "Preparar y entrar",
+      preparing: "Preparando los datos de ejemplo. Tarda unos segundos.",
+      failed:
+        "No se han podido preparar los datos de ejemplo. Comprueba la conexión e inténtalo de nuevo.",
+    },
+    empty: {
+      action: "Vaciar datos de ejemplo",
+      title: "Vaciar datos de ejemplo",
+      body: "Se borran los datos de ejemplo. Los tuyos no se tocan.",
+      work: "También se borra lo que hayas hecho en la demostración. Después puedes volver a cargarla.",
+      confirm: "Vaciar",
+      failed:
+        "No se han podido vaciar los datos de ejemplo. Comprueba la conexión e inténtalo de nuevo.",
+    },
+    cancel: "Volver",
     failed: "No se ha podido cambiar de espacio. Inténtalo de nuevo.",
     changed: {
       title: "Has cambiado de espacio en otra pestaña. Recarga esta para seguir.",

@@ -389,6 +389,13 @@ class MemoryAccounts:
             return None
         return self._s.tenants.get(tenant_id)
 
+    async def finish_demo_load(self, tenant_id: TenantId, since: datetime) -> bool:
+        tenant = await self.get_tenant(tenant_id)
+        if tenant is None or tenant.demo_loading_since != since:
+            return False
+        self._s.tenants[tenant_id] = replace(tenant, demo_loading_since=None)
+        return True
+
     async def add_user(self, user: User) -> None:
         if any(u.email == user.email for u in self._s.users.values()):
             msg = "Email ya registrado."

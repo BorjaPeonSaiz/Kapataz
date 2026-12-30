@@ -61,6 +61,7 @@ class SqlAccountRepository:
                 kind=tenant.kind.value,
                 parent_tenant_id=tenant.parent_tenant_id,
                 created_at=tenant.created_at,
+                demo_loading_since=tenant.demo_loading_since,
             )
         )
         try:
@@ -84,7 +85,17 @@ class SqlAccountRepository:
                 None if row.parent_tenant_id is None else TenantId(row.parent_tenant_id)
             ),
             created_at=row.created_at,
+            demo_loading_since=row.demo_loading_since,
         )
+
+    async def finish_demo_load(self, tenant_id: TenantId, since: datetime) -> bool:
+        finished = await self._session.scalar(
+            update(TenantRow)
+            .where(TenantRow.id == tenant_id, TenantRow.demo_loading_since == since)
+            .values(demo_loading_since=None)
+            .returning(TenantRow.id)
+        )
+        return finished is not None
 
     async def add_user(self, user: User) -> None:
         self._session.add(

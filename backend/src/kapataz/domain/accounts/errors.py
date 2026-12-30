@@ -122,6 +122,12 @@ class DemoSpaceAlreadyExistsError(DomainError):
     slug = "espacio-de-demostracion-ya-existe"
 
 
+class DemoSpaceBeingLoadedError(DomainError):
+    """Los datos de ejemplo de la cuenta se están cargando en otra petición (RF-CF-04)."""
+
+    slug = "demostracion-cargandose"
+
+
 class DemoSpaceBeingEmptiedError(DomainError):
     """Los ficheros de la demostración anterior aún no se han borrado del disco (ADR-039).
 

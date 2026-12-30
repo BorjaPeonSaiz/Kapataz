@@ -94,6 +94,7 @@ class TenantRow(Base):
         CheckConstraint("kind IN ('standard', 'courtesy', 'demo')", name="kind"),
         CheckConstraint("ai_token_limit > 0", name="ai_token_limit"),
         CheckConstraint("(kind = 'demo') = (parent_tenant_id IS NOT NULL)", name="demo_has_parent"),
+        CheckConstraint("demo_loading_since IS NULL OR kind = 'demo'", name="demo_loading"),
         # Un espacio de demostración por cuenta (migración 0004).
         Index("uq_tenants_parent_tenant_id", "parent_tenant_id", unique=True),
         # El listado de cuentas de la superadministración (migración 0036).
@@ -115,6 +116,8 @@ class TenantRow(Base):
     # Migración 0036 (RF-SA-03): el límite de IA propio, o el de la plataforma. La app no lo
     # escribe: solo lo cambian las funciones de la zona, que lo registran.
     ai_token_limit: Mapped[int | None] = mapped_column(BigInteger)
+    # Migración 0039: desde cuándo se cargan los datos de ejemplo; NULL si ya están enteros.
+    demo_loading_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class UserRow(Base):

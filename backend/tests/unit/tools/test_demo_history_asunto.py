@@ -14,7 +14,7 @@ from uuid import uuid4
 
 import pytest
 
-from demo_history import DemoHistoryError, extraction_from_truth
+from demo_history import DemoDataError, extraction_from_truth
 from kapataz.domain.documents.errors import InvalidExtractionError
 from kapataz.domain.documents.extraction import (
     SUBJECT_PATH,
@@ -62,7 +62,7 @@ def test_con_texto_el_asunto_se_lee_con_confianza_alta():
 
 
 def test_un_asunto_que_no_es_texto_se_rechaza_sin_ensenar_su_valor():
-    with pytest.raises(DemoHistoryError, match="forma esperada en subject") as caught:
+    with pytest.raises(DemoDataError, match="forma esperada en subject") as caught:
         _convert(_truth(subject=["Reforma", 12345]))
 
     assert "12345" not in str(caught.value)
