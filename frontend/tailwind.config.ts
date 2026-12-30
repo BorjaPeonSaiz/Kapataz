@@ -74,6 +74,8 @@ export default {
       3: "var(--shadow-3)",
     },
     extend: {
+      // Bajo los avisos fijos de toda la app (AppNotices.vue).
+      inset: { "below-notices": "calc(1rem + var(--app-notices-h, 0px))" },
       maxWidth: { column: "1120px", chat: "720px" },
       transitionDuration: { DEFAULT: "150ms" },
     },

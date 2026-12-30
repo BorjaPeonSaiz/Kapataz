@@ -112,7 +112,11 @@ async function deliver(mode: DeliveryMode) {
         <p v-if="issued" class="text-sm text-muted">{{ t("invoices.pdf.imageNote") }}</p>
       </div>
 
-      <StickyBar v-if="issued" :label="t('invoices.pdf.actions')" class="lg:sticky lg:top-4">
+      <StickyBar
+        v-if="issued"
+        :label="t('invoices.pdf.actions')"
+        class="lg:sticky lg:top-below-notices"
+      >
         <div class="flex w-full flex-wrap gap-2 lg:flex-col" data-testid="pdf-actions">
           <BaseButton
             v-if="sharable"

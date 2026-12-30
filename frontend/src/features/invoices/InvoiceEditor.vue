@@ -400,7 +400,7 @@ async function reload() {
         </LinesSection>
       </div>
 
-      <aside class="mt-6 flex flex-col gap-4 lg:sticky lg:top-4 lg:mt-0">
+      <aside class="mt-6 flex flex-col gap-4 lg:sticky lg:top-below-notices lg:mt-0">
         <InvoiceTotals
           :invoice="inv"
           :calculating="draft.calculating.value"
@@ -424,6 +424,7 @@ async function reload() {
       <template v-if="phase.action.value" #action>
         <BaseButton
           v-if="phase.action.value === 'correct'"
+          write
           size="lg"
           :loading="busy"
           data-testid="prepare-correction"
@@ -433,6 +434,7 @@ async function reload() {
         </BaseButton>
         <BaseButton
           v-else
+          write
           size="lg"
           :loading="busy"
           data-testid="close-billing"
@@ -457,6 +459,7 @@ async function reload() {
     />
     <ConfirmSheet
       v-if="sheet === 'delete'"
+      write
       danger
       :title="t('invoices.editor.delete.title')"
       :body="inv.quote ? t('invoices.editor.delete.bodyQuote') : t('invoices.editor.delete.body')"

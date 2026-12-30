@@ -150,6 +150,13 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           },
         ],
       },
+      {
+        // Vacía: de paso al activar una versión nueva (AppNotices.vue). Abierta a mano, al chat.
+        path: "/actualizando",
+        name: "updating",
+        component: { render: () => null },
+        beforeEnter: (_to, from) => from.matched.length > 0 || { name: "chat" },
+      },
       { path: "/:pathMatch(.*)*", redirect: { name: "chat" } },
     ],
   });
@@ -157,8 +164,9 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
   // Sin sesión (GET /api/auth/me devuelve 401) → pantalla de acceso.
   router.beforeEach(async (to) => {
     const session = useSessionStore();
-    if (!session.loaded) await session.fetchMe();
-    if (to.meta.requiresAuth && !session.user) return { name: "login" };
+    if (!session.loaded || session.unreachable) await session.fetchMe();
+    // Sin poder preguntarlo no se echa a nadie: App.vue enseña «Sin conexión» en su lugar (RF-MO-03).
+    if (to.meta.requiresAuth && !session.user) return session.unreachable || { name: "login" };
     // «Atrás» mientras se cierra no abre otra pantalla de la cuenta (S10-23).
     if (session.closing && to.name !== "login") return false;
     if (to.name === "login" && session.user && session.leaving) {

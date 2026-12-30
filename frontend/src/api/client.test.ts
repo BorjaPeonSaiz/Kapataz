@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { online } from "@/lib/online";
 import { api, readCsrfCookie } from "./client";
 import { currentSpace, SPACE_HEADER, spaceChanged } from "./space";
 
@@ -76,5 +77,32 @@ describe("cliente de API: espacio de la pestaña", () => {
       fetch: async () => problem("/problemas/espacio-cambiado", 409),
     });
     expect(spaceChanged.value).toBe(true);
+  });
+});
+
+describe("cliente de API: sin conexión", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    online.value = true;
+  });
+
+  it("ninguna escritura sale ni se guarda para después; una lectura sí se intenta req('RF-MO-03')", async () => {
+    document.cookie = "kapataz_csrf=token";
+    const sent: string[] = [];
+    const fetchMock = async (r: Request) => {
+      sent.push(r.method);
+      return new Response(null, { status: 204 });
+    };
+    online.value = false;
+    const logout = () => api.POST("/api/auth/logout", { fetch: fetchMock });
+    await expect(logout()).rejects.toThrow(TypeError);
+    await api.GET("/api/auth/me", { fetch: fetchMock });
+    expect(sent).toEqual(["GET"]);
+
+    online.value = true;
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(sent).toEqual(["GET"]);
+    await logout();
+    expect(sent).toEqual(["GET", "POST"]);
   });
 });

@@ -1,15 +1,24 @@
 <script setup lang="ts">
 // Hoja del aviso de IA (docs/11 §4.1). «Ahora no» deja usar todo lo demás.
+import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { aiNoticeStale } from "@/api/aiNotice";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
+import { reloadLatest } from "@/features/pwa/updates";
 import { useAiNoticeStore } from "@/stores/aiNotice";
 import AiNoticeText from "./AiNoticeText.vue";
 
 const { t } = useI18n();
 const notice = useAiNoticeStore();
 
-const reload = () => window.location.reload();
+// El texto nuevo viene en la versión nueva de la app.
+const reloading = ref(false);
+async function reload() {
+  reloading.value = true;
+  await reloadLatest();
+  // Con un editor a medias, el navegador pregunta y se puede decir que no.
+  reloading.value = false;
+}
 </script>
 
 <template>
@@ -20,6 +29,7 @@ const reload = () => window.location.reload();
     :body="t('aiNotice.stale.body')"
     :confirm-label="t('aiNotice.stale.reload')"
     :cancel-label="t('aiNotice.decline')"
+    :loading="reloading"
     data-testid="ai-notice-stale"
     @confirm="reload"
     @cancel="aiNoticeStale = false"
@@ -27,6 +37,7 @@ const reload = () => window.location.reload();
   <ConfirmSheet
     v-else-if="notice.asking"
     key="ask"
+    write
     :title="t('aiNotice.title')"
     :confirm-label="t('aiNotice.accept')"
     :cancel-label="t('aiNotice.decline')"

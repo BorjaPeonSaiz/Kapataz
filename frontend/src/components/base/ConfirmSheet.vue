@@ -3,8 +3,10 @@
 // Escape cancela, el foco queda atrapado dentro y vuelve al elemento que la abrió al cerrarse.
 // La ranura por defecto admite contenido propio (listas, resúmenes, campos); la ranura `confirm`,
 // el texto del botón de confirmar con marcas propias (un número que no se parte).
-import { nextTick, onBeforeUnmount, onMounted, ref, useId } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from "vue";
+import { useI18n } from "vue-i18n";
 import BaseButton from "@/components/base/BaseButton.vue";
+import { online } from "@/lib/online";
 
 const props = defineProps<{
   title: string;
@@ -23,8 +25,22 @@ const props = defineProps<{
   loading?: boolean;
   /** Hay que leerla antes de contestar: el foco empieza en el título, y una hoja larga, por arriba. */
   readFirst?: boolean;
+  /** Confirmar escribe en el servidor: sin conexión no se puede, y la hoja lo dice (RF-MO-03). */
+  write?: boolean;
+  /** Lo mismo para la acción intermedia, cuando confirmar no escribe («Guardar» al salir). */
+  extraWrite?: boolean;
 }>();
 const emit = defineEmits<{ confirm: []; cancel: []; extra: [] }>();
+
+const { t } = useI18n();
+const offline = computed(() => props.write && !online.value);
+const extraOffline = computed(() => (props.write || props.extraWrite) && !online.value);
+const confirmBlocked = computed(() => props.confirmDisabled || offline.value);
+const blockedReason = computed(() => {
+  if (offline.value) return t("pwa.offline.needed");
+  if (extraOffline.value) return t("pwa.offline.neededToSave");
+  return props.confirmDisabled ? props.disabledReason : undefined;
+});
 
 const FOCUSABLE =
   'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -113,7 +129,8 @@ function onEnter(event: KeyboardEvent) {
         <BaseButton
           v-if="extraLabel"
           variant="secondary"
-          :disabled="loading"
+          :disabled="loading || extraOffline"
+          :aria-describedby="extraOffline ? 'sheet-disabled-reason' : undefined"
           @click="emit('extra')"
         >
           {{ extraLabel }}
@@ -121,10 +138,8 @@ function onEnter(event: KeyboardEvent) {
         <BaseButton
           :variant="fiscal ? 'fiscal' : danger ? 'danger' : 'primary'"
           :loading="loading"
-          :disabled="confirmDisabled"
-          :aria-describedby="
-            confirmDisabled && disabledReason ? 'sheet-disabled-reason' : undefined
-          "
+          :disabled="confirmBlocked"
+          :aria-describedby="confirmBlocked && blockedReason ? 'sheet-disabled-reason' : undefined"
           data-testid="sheet-confirm"
           @click="emit('confirm')"
         >
@@ -132,11 +147,11 @@ function onEnter(event: KeyboardEvent) {
         </BaseButton>
       </div>
       <p
-        v-if="confirmDisabled && disabledReason"
+        v-if="blockedReason"
         id="sheet-disabled-reason"
         class="mt-2 text-sm text-muted sm:text-right"
       >
-        {{ disabledReason }}
+        {{ blockedReason }}
       </p>
     </div>
   </div>

@@ -20,6 +20,8 @@ vi.mock("./photos", async (importOriginal) => ({
 
 import UploadZone from "./UploadZone.vue";
 import { api as client } from "@/api/client";
+import { online } from "@/lib/online";
+import { hasUnsavedWork } from "@/lib/unsavedWork";
 import { useAiNoticeStore } from "@/stores/aiNotice";
 import { useSessionStore } from "@/stores/session";
 import { PENDING_NOTICE, testUser } from "@/test/user";
@@ -129,6 +131,32 @@ describe("UploadZone", () => {
     );
 
     expect(api.uploadDocuments.mock.calls.map((c) => c[0].length)).toEqual([2, 2, 1]);
+  });
+
+  it("sin conexión no se sube nada, tampoco al soltarlo, y se dice req('RF-MO-03')", async () => {
+    const w = await mountZone();
+    online.value = false;
+    await flushPromises();
+    expect(w.get('[data-testid="upload-pdf"]').attributes("aria-disabled")).toBe("true");
+    await w
+      .get(".border-dashed")
+      .trigger("drop", { dataTransfer: { files: [pdf("a.pdf")] } as unknown as DataTransfer });
+    await flushPromises();
+    online.value = true;
+    expect(api.uploadDocuments).not.toHaveBeenCalled();
+    expect(w.get("[role='alert']").text()).not.toBe("");
+  });
+
+  it("mientras sube, una versión nueva pregunta antes, aunque se salga de la pantalla req('RF-MO-04')", async () => {
+    let release: (v: unknown) => void = () => {};
+    api.uploadDocuments.mockReturnValue(new Promise((r) => (release = r)));
+    const w = await mountZone();
+    await pick(w, [pdf("a.pdf")]);
+    w.unmount();
+    expect(hasUnsavedWork()).toBe(true);
+    release({ ok: true, data: { items: [] } });
+    await flushPromises();
+    expect(hasUnsavedWork()).toBe(false);
   });
 
   it("un 413 pide subir menos documentos y marca los ficheros como no subidos req('RF-IN-01')", async () => {

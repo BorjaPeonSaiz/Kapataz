@@ -73,6 +73,7 @@ async function save() {
 
 <template>
   <ConfirmSheet
+    write
     :title="t('customerSheet.title')"
     :confirm-label="t('customerSheet.save')"
     :cancel-label="t('customerSheet.cancel')"

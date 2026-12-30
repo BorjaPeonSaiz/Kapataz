@@ -99,6 +99,7 @@ async function confirmVoid() {
     </ul>
     <ConfirmSheet
       v-if="target"
+      write
       :title="target.kind === 'refund' ? t('invoices.void.titleRefund') : t('invoices.void.title')"
       :body="t('invoices.void.body')"
       :confirm-label="t('invoices.void.confirm')"

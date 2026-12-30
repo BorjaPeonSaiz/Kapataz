@@ -38,7 +38,9 @@ const title = computed(() => {
       t("chat.voice.permissionBody")
     }}</template>
     <template v-if="canRetry" #actions>
-      <BaseButton variant="secondary" @click="$emit('retry')">{{ t("chat.retry") }}</BaseButton>
+      <BaseButton write variant="secondary" @click="$emit('retry')">{{
+        t("chat.retry")
+      }}</BaseButton>
     </template>
   </BaseAlert>
 </template>

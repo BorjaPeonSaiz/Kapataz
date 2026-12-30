@@ -269,9 +269,10 @@ Cuatro pasos, con el progreso en texto («Paso 2 de 4»). Meta: menos de 5 minut
 
 ## 11. PWA (fase 14)
 
-- **Instalar:** en Android y escritorio, «Instalar Kapataz» en Ajustes, y una sola sugerencia tras el primer presupuesto o factura. En iPhone, que no deja ofrecerlo, la misma fila explica: «Pulsa Compartir y luego “Añadir a pantalla de inicio”». Instalada, la fila desaparece.
-- **Sin conexión:** la app abre y enseña el aviso de `docs/02`. Lo ya cargado en la pestaña sigue a la vista; al abrirla sin red no hay datos, porque el dispositivo no guarda ninguno, y lo dice: «Sin conexión. Tus datos están en el servidor: vuelve a intentarlo cuando tengas cobertura.» Guardar, emitir, cobrar, confirmar y enviar mensajes quedan deshabilitados.
-- **Versión nueva:** «Hay una versión nueva. [Actualizar]». No recarga sola. Con cambios sin guardar, pregunta antes, con la misma guarda que ya usan los editores.
+- **Instalar:** en Android y escritorio, «Instalar Kapataz» en Ajustes, y una sola sugerencia por dispositivo, tras enviar el primer presupuesto o emitir la primera factura. En iPhone, que no deja ofrecerlo, la misma fila explica: «Pulsa Compartir y luego “Añadir a pantalla de inicio”». Instalada, la fila desaparece.
+- **Sin conexión:** la app abre y enseña el aviso de `docs/02`. Lo ya cargado en la pestaña sigue a la vista; al abrirla sin red no hay datos, porque el dispositivo no guarda ninguno, y lo dice: «Sin conexión. Tus datos están en el servidor: vuelve a intentarlo cuando tengas cobertura.» Guardar, emitir, cobrar, confirmar y enviar mensajes quedan deshabilitados. El aviso se queda arriba al desplazar la página, porque es el que explica por qué; en una hoja, el motivo va junto al botón. Si hay red y el servidor no contesta al abrir: «No hemos podido conectar».
+- **Versión nueva:** «Hay una versión nueva», con su número y «Actualizar». No recarga sola. Con cambios sin guardar, pregunta antes, con la misma guarda que ya usan los editores. Las demás pestañas no se recargan: avisan.
+- **De uno en uno:** sin conexión, versión nueva y la sugerencia de instalar, por ese orden. Van por debajo de las hojas: con una abierta no se puede actualizar.
 - Nada de `/api` ni de `/plataforma` pasa por el service worker.
 
 ## 12. Zona de superadministración (`/plataforma`, fases 5 y 6)
@@ -325,7 +326,7 @@ Cada vista con datos tiene cinco estados, y ninguno es una pantalla en blanco: c
 | 2 | A 320 px, ninguna cabecera desplaza la página. El consumo coincide con `ai_usage`. Sin aceptar el aviso no se envía nada a Claude |
 | 3 | Con un email que existe y otro que no, la respuesta y el tiempo del registro y de la recuperación no se distinguen. Un enlace sirve una vez |
 | 4 | Con el segundo factor activo, la contraseña sola no da acceso a ninguna ruta, y recuperarla no lo desactiva. Un código no vale dos veces |
-| 5 y 6 | Con sesión de cliente, toda la API de la zona responde 404. El JavaScript de la app no contiene `/plataforma`. Cada cambio aparece en «Cambios» |
+| 5 y 6 | Con sesión de cliente, toda la API de la zona responde 404. El JavaScript de la app no contiene `/plataforma`, salvo `sw.js`, que lo nombra para dejarlo fuera (ADR-027). Cada cambio aparece en «Cambios» |
 | 7 | La exportación se pide y se descarga en solo lectura y no contiene nada de otra cuenta |
 | 8 y 9 | Cerrar, anular y volver a cerrar. A los 7 días no queda una fila ni un fichero. Vaciar la demostración no toca la cuenta |
 | 10 y 11 | Volver del pago sin webhook no abre el acceso. Con el reloj adelantado, gracia y solo lectura. El borrado, con la fecha vencida preparada en la base de pruebas (ADR-039) |

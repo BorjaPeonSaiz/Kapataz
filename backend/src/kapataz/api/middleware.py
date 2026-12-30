@@ -42,6 +42,8 @@ REQUEST_ID_HEADER = "X-Request-ID"
 _VALID_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 
 # CSP para una SPA del mismo origen, sin 'unsafe-inline' ni 'unsafe-eval'.
+# Al cambiarla, o al cambiar SECURITY_HEADERS, cambia también la marca de frontend/index.html
+# (ADR-027; lo comprueba test_cabeceras_en_la_app_guardada.py).
 CONTENT_SECURITY_POLICY = "; ".join(
     (
         "default-src 'self'",

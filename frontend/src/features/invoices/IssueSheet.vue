@@ -105,6 +105,7 @@ watch(
 
 <template>
   <ConfirmSheet
+    write
     fiscal
     :title="t('invoices.issue.title')"
     :body="t('invoices.issue.intro')"

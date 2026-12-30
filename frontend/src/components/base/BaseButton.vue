@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { online } from "@/lib/online";
 
 const props = withDefaults(
   defineProps<{
@@ -11,13 +12,32 @@ const props = withDefaults(
     loading?: boolean;
     disabled?: boolean;
     block?: boolean;
+    /** Escribe en el servidor: sin conexión se apaga, y el aviso de arriba dice por qué (RF-MO-03). */
+    write?: boolean;
+    /** Declarado para sumarlo al motivo de sin conexión: como atributo suelto lo pisaría. */
+    ariaDescribedby?: string;
   }>(),
-  { variant: "primary", type: "button", size: "md", loading: false, disabled: false, block: false },
+  {
+    variant: "primary",
+    type: "button",
+    size: "md",
+    loading: false,
+    disabled: false,
+    block: false,
+    write: false,
+    ariaDescribedby: undefined,
+  },
 );
 
 const emit = defineEmits<{ click: [event: MouseEvent] }>();
 
-const inactive = computed(() => props.disabled || props.loading);
+const offline = computed(() => props.write && !online.value);
+const describedby = computed(
+  () =>
+    [props.ariaDescribedby, offline.value && "offline-notice"].filter(Boolean).join(" ") ||
+    undefined,
+);
+const inactive = computed(() => props.disabled || props.loading || offline.value);
 
 const variantClasses = {
   primary:
@@ -48,6 +68,7 @@ function onClick(event: MouseEvent) {
     :type="type"
     :aria-disabled="inactive || undefined"
     :aria-busy="loading || undefined"
+    :aria-describedby="describedby"
     class="focus-ring inline-flex items-center justify-center gap-2 rounded-full px-6 font-sans text-base font-semibold transition-colors duration-150 ease-out"
     :class="[
       variantClasses[variant],

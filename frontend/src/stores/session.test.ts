@@ -70,6 +70,30 @@ describe("cierre de sesión y conversación del chat (S6-11)", () => {
   });
 });
 
+describe("lo que queda en el dispositivo", () => {
+  it("S10-49: con la sesión caducada se borra la conversación; sin poder preguntar, no req('RNF-08') req('RF-AC-02')", async () => {
+    const session = useSessionStore();
+    saveChat("u1", stored);
+    fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+    await session.fetchMe();
+    expect(sessionStorage.getItem(KEY)).not.toBeNull();
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 401 }));
+    await session.fetchMe();
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("S10-48: cerrar sesión avisa a las demás ventanas y no deja rastro req('RF-AC-02')", async () => {
+    const session = useSessionStore();
+    session.user = USER;
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    const set = vi.spyOn(Storage.prototype, "setItem");
+    await session.logout();
+    expect(set).toHaveBeenCalledWith("kapataz.loggedOut", expect.anything());
+    set.mockRestore();
+    expect(localStorage.length).toBe(0);
+  });
+});
+
 describe("cierre que el servidor no confirma (S10-22)", () => {
   const paths = () => fetchMock.mock.calls.map((c) => new URL((c[0] as Request).url).pathname);
   const reopen = () => {

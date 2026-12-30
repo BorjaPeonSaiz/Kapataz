@@ -26,6 +26,7 @@ const rows = computed(() => [
 
 <template>
   <ConfirmSheet
+    write
     :title="t('quotes.send.title')"
     :body="
       t(mode === 'share' ? 'quotes.send.intro' : 'quotes.send.introDownload', {

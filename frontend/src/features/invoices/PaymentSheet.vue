@@ -14,7 +14,7 @@ import { MONEY, decimalProblem, parseDecimal, toInput } from "@/lib/decimal";
 import { formatMoney } from "@/lib/format";
 import { spainToday } from "@/lib/spainDate";
 import { useQuotesStore } from "@/stores/quotes";
-import { registerMovement, type Invoice, type PaymentMethod } from "./api";
+import { getInvoice, registerMovement, type Invoice, type PaymentMethod } from "./api";
 
 const METHODS: PaymentMethod[] = ["transfer", "card", "cash", "bizum", "cheque", "deposit"];
 
@@ -37,6 +37,8 @@ const form = reactive({
 const errors = reactive({ amount: "", date: "", method: "" });
 const failure = ref("");
 const saving = ref(false);
+/** Se ha enviado y no se sabe si se apuntó: hasta saberlo no se repite, o se cobraría dos veces. */
+const unsure = ref(false);
 const root = ref<HTMLElement | null>(null);
 
 const intro = computed(() => {
@@ -47,6 +49,10 @@ const intro = computed(() => {
     return t("invoices.payment.dueNow", { amount: formatMoney(b.due_now) });
   }
   return t("invoices.payment.pending", { amount: formatMoney(b.pending) });
+});
+const confirmLabel = computed(() => {
+  if (unsure.value) return t("invoices.payment.check");
+  return refund.value ? t("invoices.payment.saveRefund") : t("invoices.payment.save");
 });
 const warning = computed(() =>
   !refund.value && form.method && settlement.value?.warn_methods.includes(form.method)
@@ -78,6 +84,29 @@ function validate(): string | null {
   return errors.amount || errors.date || errors.method ? null : amount;
 }
 
+/** ¿Se apuntó? Se busca en la factura un movimiento igual que antes no estaba. */
+async function check(amount: string) {
+  saving.value = true;
+  const r = quotes.observe(await getInvoice(props.invoice.id));
+  saving.value = false;
+  unsure.value = !r.ok;
+  if (!r.ok) {
+    failure.value = t("invoices.payment.unsure");
+    return;
+  }
+  const known = new Set(settlement.value?.movements.map((m) => m.id));
+  const found = r.data.settlement?.movements.some(
+    (m) =>
+      !known.has(m.id) &&
+      m.invoice.id === props.invoice.id &&
+      m.kind === props.kind &&
+      m.paid_at === form.date &&
+      formatMoney(m.amount) === formatMoney(amount),
+  );
+  if (found) emit("saved", r.data, doneMessage(r.data));
+  else failure.value = t("invoices.payment.notSaved");
+}
+
 async function save() {
   if (saving.value) return;
   failure.value = "";
@@ -88,6 +117,7 @@ async function save() {
     root.value?.querySelector<HTMLElement>(`[data-field="${first}"] input`)?.focus();
     return;
   }
+  if (unsure.value) return check(amount);
   saving.value = true;
   const r = await registerMovement(props.invoice.id, {
     kind: props.kind,
@@ -113,8 +143,11 @@ async function save() {
     await focusAmount();
   } else if (r.type === PROBLEM.invoiceSubstituted) {
     failure.value = t("invoices.payment.substituted");
+  } else if (r.offline || (r.status >= 500 && !r.type)) {
+    // Ha podido llegar y perderse solo la respuesta (S10-47).
+    await check(amount);
   } else {
-    failure.value = r.offline ? t("errors.network") : t(problemMessageKey(r));
+    failure.value = t(problemMessageKey(r));
   }
 }
 
@@ -130,8 +163,9 @@ function doneMessage(updated: Invoice): string {
 
 <template>
   <ConfirmSheet
+    write
     :title="refund ? t('invoices.payment.titleRefund') : t('invoices.payment.title')"
-    :confirm-label="refund ? t('invoices.payment.saveRefund') : t('invoices.payment.save')"
+    :confirm-label="confirmLabel"
     :cancel-label="t('invoices.payment.cancel')"
     :loading="saving"
     @confirm="save"
@@ -142,6 +176,7 @@ function doneMessage(updated: Invoice): string {
       <BaseAlert v-if="failure" tone="danger" :title="failure" />
       <BaseField
         v-model="form.amount"
+        :disabled="unsure"
         data-field="amount"
         :label="t('invoices.payment.amount')"
         inputmode="decimal"
@@ -150,6 +185,7 @@ function doneMessage(updated: Invoice): string {
       />
       <BaseField
         v-model="form.date"
+        :disabled="unsure"
         data-field="date"
         type="date"
         :label="t('invoices.payment.date')"
@@ -159,6 +195,7 @@ function doneMessage(updated: Invoice): string {
       <fieldset
         class="flex flex-col gap-1"
         data-field="method"
+        :disabled="unsure"
         :aria-describedby="errors.method ? `${uid}-method-error` : undefined"
       >
         <legend class="text-sm font-medium text-text">

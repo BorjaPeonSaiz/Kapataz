@@ -216,6 +216,7 @@ onMounted(async () => {
         </LinkButton>
         <BaseButton
           v-if="inv.phase === 'advance' && canMove && toCollect"
+          write
           variant="secondary"
           @click="paymentSheet = 'payment'"
         >
@@ -266,10 +267,10 @@ onMounted(async () => {
         </RouterLink>
       </p>
       <div v-if="canMove && (toCollect || toRefund || canClaim)" class="mt-2 flex flex-wrap gap-2">
-        <BaseButton v-if="toCollect" @click="paymentSheet = 'payment'">
+        <BaseButton v-if="toCollect" write @click="paymentSheet = 'payment'">
           {{ t("invoices.detail.registerPayment") }}
         </BaseButton>
-        <BaseButton v-else-if="toRefund" @click="paymentSheet = 'refund'">
+        <BaseButton v-else-if="toRefund" write @click="paymentSheet = 'refund'">
           {{ t("invoices.detail.registerRefund") }}
         </BaseButton>
         <BaseButton v-if="canClaim" variant="secondary" @click="claimOpen = true">

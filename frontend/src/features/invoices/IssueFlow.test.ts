@@ -14,6 +14,10 @@ vi.mock("./api", async (importOriginal) => ({
   ...api,
 }));
 
+const suggestInstall = vi.hoisted(() => vi.fn());
+vi.mock("@/features/pwa/install", () => ({ suggestInstall }));
+
+import { online } from "@/lib/online";
 import IssueSheet from "./IssueSheet.vue";
 import { INVOICE_ID, invoice, issuedInvoice, issueSummary } from "./testing";
 import { useIssue, type IssueOutcome } from "./useIssue";
@@ -242,6 +246,21 @@ describe("emitir una factura", () => {
     await flow.check();
     expect(flow.phase.value).toBe("sheet");
     expect(api.issueInvoice).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin conexión no se emite; emitida, ofrece instalar la app req('RF-MO-03') req('RF-MO-01')", async () => {
+    const w = await open();
+    online.value = false;
+    await flushPromises();
+    await confirmButton(w).trigger("click");
+    online.value = true;
+    await flushPromises();
+    expect(api.issueInvoice).not.toHaveBeenCalled();
+    expect(suggestInstall).not.toHaveBeenCalled();
+    await confirmButton(w).trigger("click");
+    await flushPromises();
+    expect(api.issueInvoice).toHaveBeenCalledTimes(1);
+    expect(suggestInstall).toHaveBeenCalledTimes(1);
   });
 
   it("CA-FA-25: un doble toque emite una sola factura req('RF-FA-02')", async () => {

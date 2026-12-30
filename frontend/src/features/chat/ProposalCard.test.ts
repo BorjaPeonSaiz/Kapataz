@@ -11,6 +11,7 @@ const fetchMock = vi.hoisted(() => {
 
 import { QUOTE_ID, source, testRouter, totals } from "@/features/quotes/testing";
 import { spaceChanged } from "@/api/space";
+import { online } from "@/lib/online";
 import { formatTime } from "@/lib/format";
 import { useChatStore } from "@/stores/chat";
 import { useSessionStore } from "@/stores/session";
@@ -78,6 +79,18 @@ afterEach(() => {
 });
 
 describe("tarjeta pendiente", () => {
+  it("sin conexión no se confirma ni se descarta, y dice por qué req('RF-MO-03') req('RN-06')", async () => {
+    const w = await mountCard();
+    online.value = false;
+    await flushPromises();
+    const actions = w.findAll("button[aria-describedby='offline-notice']");
+    expect(actions).toHaveLength(2);
+    for (const action of actions) await action.trigger("click");
+    online.value = true;
+    await flushPromises();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("CA-PR-71: contenido, origen, totales, caducidad y botones req('RF-PR-03') req('RN-06')", async () => {
     const w = await mountCard();
     const card = w.get("section");

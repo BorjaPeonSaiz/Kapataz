@@ -11,11 +11,13 @@ import { changePassword } from "@/features/account/api";
 import FormError from "@/features/account/FormError.vue";
 import { useAccessForm } from "@/features/account/useAccessForm";
 import { useSessionLost } from "@/features/account/useSessionLost";
+import { useTypedWork } from "@/lib/unsavedWork";
 import { useSessionStore } from "@/stores/session";
 import SecondFactorSection from "./SecondFactorSection.vue";
 import SessionsSection from "./SessionsSection.vue";
 
 const { t } = useI18n();
+const forgetTyped = useTypedWork();
 const session = useSessionStore();
 const sessionLost = useSessionLost();
 const { busy, waiting, message, send } = useAccessForm();
@@ -41,6 +43,7 @@ async function submit() {
   });
   if (!changed.value) return;
   current.value = next.value = "";
+  forgetTyped();
   changes.value++;
 }
 </script>
@@ -91,7 +94,7 @@ async function submit() {
         />
         <p class="text-sm text-muted">{{ t("settings.security.password.closesOthers") }}</p>
         <FormError :message="message" />
-        <BaseButton type="submit" size="lg" :loading="busy" :disabled="waiting">
+        <BaseButton write type="submit" size="lg" :loading="busy" :disabled="waiting">
           {{
             busy
               ? t("settings.security.password.submitting")

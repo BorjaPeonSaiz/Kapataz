@@ -1606,14 +1606,13 @@ Portátil (dos paneles; al tocar un campo, se resalta su zona en el PDF):
 |     emitir nada hasta que vuelva.    |
 +--------------------------------------+
 | Facturas                             |
-| ...(contenido ya cargado, atenuado)  |
+| ...(contenido ya cargado)            |
 |                                      |
 |  [Emitir factura]   <- deshabilitado |
-|  Se necesita conexion para emitir    |
 +--------------------------------------+
 ```
 
-- No se encolan escrituras (RF-MO-03, ADR-027): los botones de guardar, emitir, cobrar y confirmar quedan deshabilitados con el motivo, no desaparecen.
+- No se encolan escrituras (RF-MO-03, ADR-027): los botones de guardar, emitir, cobrar y confirmar quedan deshabilitados, no desaparecen. El motivo es el aviso de arriba, que no se va al desplazar; en una hoja, que lo tapa, va junto al botón.
 - Al volver la red, el banner cambia a «Ya tienes conexión» durante 3 s y se rehabilitan los controles. Lo que la persona estaba escribiendo se conserva en pantalla.
 - Nueva versión de la PWA (RF-MO-04): banner «Hay una versión nueva. [Actualizar]»; no recarga mientras haya un formulario con cambios sin guardar sin pedir permiso.
 
@@ -1745,7 +1744,7 @@ Tono: tuteo, directo, sin tecnicismos, sin exclamaciones. Todos los textos van e
 - Importe no cuadra: «El total no coincide con la suma (diferencia 90,00 €). Revísalo antes de aprobarlo.»
 - IA agotada: «Has usado toda la IA de este mes. Se renueva el 1 de diciembre. Mientras tanto puedes crear facturas y presupuestos con los formularios.»
 - IA no disponible: «El asistente no está disponible ahora mismo. Todo lo demás funciona con normalidad.»
-- Sin conexión (banner): «Sin conexión. Puedes mirar lo que ya has abierto, pero no guardar ni emitir hasta que vuelva.»
+- Sin conexión (banner): «Sin conexión. Puedes mirar lo que ya has abierto, pero no guardar ni emitir nada hasta que vuelva.»
 - Solo lectura (RN-12): «Tu suscripción ha terminado. Puedes consultar y exportar tus datos hasta el 10 de febrero, pero no crear documentos. [Volver a suscribirme] [Exportar mis datos]»
 - Vencida: «La factura F-2026-0012 venció hace 5 días y quedan 1.210,00 € por cobrar. [Preparar reclamación]»
 

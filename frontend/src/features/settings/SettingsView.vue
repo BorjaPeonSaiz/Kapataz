@@ -6,6 +6,7 @@ import { RouterLink } from "vue-router";
 import { useI18n } from "vue-i18n";
 import BaseDisclosure from "@/components/base/BaseDisclosure.vue";
 import AiNoticeText from "@/features/aiNotice/AiNoticeText.vue";
+import InstallSection from "@/features/pwa/InstallSection.vue";
 import { formatDateLong } from "@/lib/format";
 import { currentTheme, setTheme, type Theme } from "@/lib/theme";
 import { useSessionStore } from "@/stores/session";
@@ -65,6 +66,8 @@ onMounted(async () => {
       </label>
       <p class="mt-1 text-sm text-muted">{{ t("settings.theme.hint") }}</p>
     </fieldset>
+
+    <InstallSection />
 
     <RouterLink
       :to="{ name: 'security' }"

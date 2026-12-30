@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import { nextTick } from "vue";
+import { online } from "@/lib/online";
 import ConfirmSheet from "./ConfirmSheet.vue";
 
 const props = { title: "Quitar", confirmLabel: "Sí", cancelLabel: "No" };
@@ -146,5 +147,29 @@ describe("ConfirmSheet", () => {
 
     expect(confirm.attributes("aria-busy")).toBe("true");
     expect(w.emitted("confirm")).toBeUndefined();
+  });
+});
+
+describe("ConfirmSheet que escribe en el servidor", () => {
+  afterEach(() => (online.value = true));
+
+  it("sin conexión no confirma, lo dice en la hoja y deja cancelar req('RF-MO-03')", async () => {
+    const w = mount(ConfirmSheet, { props: { ...props, write: true, extraLabel: "Guardar" } });
+    const button = (name: string) => w.findAll("button").find((b) => b.text() === name)!;
+    online.value = false;
+    await nextTick();
+    expect(w.text()).toContain("Necesitas conexión para continuar.");
+    expect(button("Sí").attributes("aria-describedby")).toBe("sheet-disabled-reason");
+    await button("Sí").trigger("click");
+    await button("Guardar").trigger("click");
+    expect(w.emitted("confirm")).toBeUndefined();
+    expect(w.emitted("extra")).toBeUndefined();
+    await button("No").trigger("click");
+    expect(w.emitted("cancel")).toHaveLength(1);
+
+    online.value = true;
+    await nextTick();
+    await button("Sí").trigger("click");
+    expect(w.emitted("confirm")).toHaveLength(1);
   });
 });

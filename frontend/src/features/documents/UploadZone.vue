@@ -9,6 +9,8 @@ import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import { formatDate } from "@/lib/format";
 import { PROBLEM } from "@/api/problem";
+import { online } from "@/lib/online";
+import { trackUnsaved } from "@/lib/unsavedWork";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { useAiNoticeStore } from "@/stores/aiNotice";
 import { useSessionStore } from "@/stores/session";
@@ -109,8 +111,17 @@ async function mayUseAi(): Promise<boolean> {
   return false;
 }
 
+/** Sin conexión no se sube nada; se dice al soltar los ficheros, que no pasa por los botones. */
+function stopOffline(): boolean {
+  if (online.value) return false;
+  rows.value = [];
+  error.value = t("documents.offline");
+  if (input.value) input.value.value = "";
+  return true;
+}
+
 async function handle(list: File[]) {
-  if (props.disabled || uploading.value || list.length === 0) return;
+  if (props.disabled || uploading.value || list.length === 0 || stopOffline()) return;
   if (list.some(isPdf) && !(await mayUseAi())) return;
   error.value = "";
   rows.value = [];
@@ -123,6 +134,8 @@ async function handle(list: File[]) {
     tandas.push(pdfs.slice(i, i + MAX_UPLOAD_FILES));
   }
   uploading.value = true;
+  // Hasta que acabe, no hasta salir de la pantalla: las tandas siguen subiendo.
+  const finished = trackUnsaved(() => true);
   count.value = pdfs.length;
   const ids: string[] = [];
   try {
@@ -143,6 +156,7 @@ async function handle(list: File[]) {
   } catch {
     error.value = t("documents.offline");
   } finally {
+    finished();
     uploading.value = false;
     waiting.value = false;
     if (input.value) input.value.value = "";
@@ -155,7 +169,7 @@ function onPick(e: Event) {
 }
 async function onDrop(e: DragEvent) {
   dragging.value = false;
-  if (props.disabled || uploading.value) return;
+  if (props.disabled || uploading.value || stopOffline()) return;
   const files = Array.from(e.dataTransfer?.files ?? []);
   // Antes de abrir la hoja de las fotos: no salen dos diálogos a la vez.
   if (files.some((f) => isPhoto(f) || isPdf(f)) && !(await mayUseAi())) return;
@@ -227,6 +241,7 @@ function rowTitle(r: Row): string {
           :variant="i === 0 ? 'primary' : 'secondary'"
           :loading="uploading && action === 'pdf'"
           :disabled="disabled || uploading"
+          :write="action === 'pdf'"
           :data-testid="`upload-${action}`"
           @click="action === 'pdf' ? input?.click() : photoInput?.open()"
         >

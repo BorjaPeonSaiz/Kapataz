@@ -19,6 +19,7 @@ vi.mock("./securityApi", () => security);
 
 import { createAppRouter } from "@/app/router";
 import { sessionEnded } from "@/features/account/accessState";
+import { hasUnsavedWork } from "@/lib/unsavedWork";
 import { useSessionStore } from "@/stores/session";
 import { testUser } from "@/test/user";
 import SecurityView from "./SecurityView.vue";
@@ -69,6 +70,17 @@ const SESSIONS = [
   openSession("s2", "Firefox", "Windows"),
   openSession("s3", null, null),
 ];
+
+it("lo escrito cuenta como sin guardar hasta que se cambia la contraseña req('RF-MO-04')", async () => {
+  show();
+  await router.isReady().catch(() => undefined);
+  changePassword.mockResolvedValue(problem("contrasena-debil"));
+  await change("la-actual", "corta");
+  expect(hasUnsavedWork()).toBe(true);
+  changePassword.mockResolvedValue({ ok: true, data: undefined });
+  await change("la-actual", "una-contrasena-larga");
+  expect(hasUnsavedWork()).toBe(false);
+});
 
 function show() {
   w?.unmount();

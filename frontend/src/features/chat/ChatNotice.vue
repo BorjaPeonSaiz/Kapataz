@@ -82,7 +82,7 @@ const retryable = computed(() => ["unavailable", "offline", "failure"].includes(
   >
     <template v-if="body" #default>{{ body }}</template>
     <template v-if="retryable || kind === 'limit'" #actions>
-      <BaseButton v-if="retryable" variant="secondary" @click="$emit('retry')">
+      <BaseButton v-if="retryable" write variant="secondary" @click="$emit('retry')">
         {{ t("chat.retry") }}
       </BaseButton>
       <RouterLink

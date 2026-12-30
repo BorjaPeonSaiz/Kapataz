@@ -4,8 +4,8 @@ import pytest
 
 from tests.support import harness
 
-# No comprueba que la PWA se pueda instalar (RF-MO-01); eso lo hará Playwright cuando
-# exista el service worker (Bloque 10).
+# Que la PWA se pueda instalar (RF-MO-01) y lo que hace su service worker lo comprueba
+# Playwright (frontend/e2e/pwa.spec.ts).
 pytestmark = pytest.mark.infra("servir la SPA es infraestructura (ADR-013)")
 
 

@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { RouterView } from "vue-router";
 import { useI18n } from "vue-i18n";
+import { useTypedWork } from "@/lib/unsavedWork";
 
 const { t } = useI18n();
+useTypedWork();
 </script>
 
 <template>

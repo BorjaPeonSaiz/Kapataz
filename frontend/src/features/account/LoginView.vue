@@ -31,7 +31,7 @@ const codesLeft = ref<number | null>(null);
 // Un cierre de sesión que el servidor no llegó a confirmar se termina aquí (S10-22).
 const revoking = ref(false);
 async function finishLogout() {
-  if (!session.logoutPending || revoking.value || busy.value) return;
+  if (!session.logoutPending || revoking.value || busy.value || askingCode.value) return;
   revoking.value = true;
   await session.revoke();
   revoking.value = false;
@@ -43,6 +43,8 @@ onBeforeUnmount(() => {
 });
 
 async function submit() {
+  // Si el cierre respondiera después, se llevaría la sesión nueva (S10-51).
+  if (revoking.value) return;
   const address = email.value.trim();
   emailError.value = address ? "" : t("account.validation.emailRequired");
   passwordError.value = password.value ? "" : t("account.validation.passwordRequired");
@@ -105,7 +107,7 @@ async function restart(expired: boolean) {
     >
       {{ t("logoutPending.body") }}
       <template #actions>
-        <BaseButton variant="secondary" :loading="revoking" @click="finishLogout">
+        <BaseButton write variant="secondary" :loading="revoking" @click="finishLogout">
           {{ t("logoutPending.retry") }}
         </BaseButton>
       </template>
@@ -142,7 +144,14 @@ async function restart(expired: boolean) {
         :error="passwordError"
       />
       <FormError :message="message" />
-      <BaseButton type="submit" size="lg" block :loading="busy" :disabled="waiting">
+      <BaseButton
+        write
+        type="submit"
+        size="lg"
+        block
+        :loading="busy"
+        :disabled="waiting || revoking"
+      >
         {{ busy ? t("account.login.submitting") : t("account.login.submit") }}
       </BaseButton>
     </form>

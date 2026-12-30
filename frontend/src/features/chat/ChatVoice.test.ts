@@ -30,6 +30,7 @@ vi.mock("./voice/engine", async (importOriginal) => ({
 }));
 
 import { useChatStore } from "@/stores/chat";
+import { hasUnsavedWork } from "@/lib/unsavedWork";
 import { useSessionStore } from "@/stores/session";
 import { useAiNoticeStore } from "@/stores/aiNotice";
 import { PENDING_NOTICE, testUser } from "@/test/user";
@@ -527,6 +528,8 @@ describe("ChatView: errores de la voz", () => {
     const w = await mountChat();
     await dictate(w);
     expect(notice(w).text()).toContain("No hay conexión. El audio no se ha enviado.");
+    // El audio solo está aquí: una versión nueva pregunta antes de recargar (RF-MO-04).
+    expect(hasUnsavedWork()).toBe(true);
     expect(document.activeElement).toBe(mic(w).element);
     const again = notice(w)
       .findAll("button")

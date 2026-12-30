@@ -21,6 +21,7 @@ import {
 } from "@/features/chat/testing";
 import { useChatStore } from "./chat";
 import { useSessionStore } from "./session";
+import { hasUnsavedWork } from "@/lib/unsavedWork";
 import { testUser } from "@/test/user";
 
 const USER = testUser();
@@ -71,6 +72,19 @@ afterEach(() => {
 });
 
 describe("turno del chat", () => {
+  it("con la respuesta en camino, una versión nueva pregunta antes, desde cualquier pantalla req('RF-MO-04')", async () => {
+    const stream = chatStream();
+    fetchMock.mockResolvedValue(stream.response());
+    const chat = setup();
+    expect(hasUnsavedWork()).toBe(false);
+    const turn = chat.send("¿Cuánto me deben?");
+    expect(hasUnsavedWork()).toBe(true);
+    stream.send("done");
+    stream.close();
+    await turn;
+    expect(hasUnsavedWork()).toBe(false);
+  });
+
   it("CA-CH-02/04: tool, step, token, sources, usage y done dejan la respuesta con sus fuentes y su panel req('RF-CO-03')", async () => {
     const stream = chatStream();
     fetchMock.mockResolvedValue(stream.response());

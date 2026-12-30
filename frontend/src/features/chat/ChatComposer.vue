@@ -84,7 +84,7 @@ defineExpose({
             :describedby="blocked ? 'chat-notice' : undefined"
           />
         </div>
-        <BaseButton type="submit" size="lg" :loading="sending" :disabled="blocked">
+        <BaseButton write type="submit" size="lg" :loading="sending" :disabled="blocked">
           {{ sending ? t("chat.sending") : t("chat.send") }}
         </BaseButton>
       </template>

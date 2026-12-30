@@ -11,6 +11,9 @@ En otro puerto, y nunca en la app, lo que las pruebas necesitan y no se puede
 hacer desde la interfaz: leer el buzón y crear una cuenta con la demostración
 cargada (la única en la que se emiten facturas, RN-13).
 
+Una versión nueva de la PWA la pide cada prueba para su navegador, con una cookie
+(``NewVersion``): si fuera para todos, le saldría el aviso a la que corre a la vez.
+
 Usa su propio PostgreSQL desechable (skill kapataz-verificar, §4). Lo arranca
 ``frontend/playwright.config.ts``; en el CI, el job «imagen», dentro de la imagen
 construida.
@@ -35,6 +38,9 @@ from alembic.config import Config
 from fastapi import FastAPI
 from pydantic import SecretStr
 from sqlalchemy import text
+from starlette.datastructures import MutableHeaders
+from starlette.requests import Request
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 BACKEND: Final = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(BACKEND / "tools"))
@@ -120,6 +126,35 @@ class Mailbox(SmtpEmail):
         self.sent.append({"to": to.value, "subject": subject, "body": body})
 
 
+class NewVersion:
+    """Con la cookie ``version-nueva``, un ``sw.js`` distinto: hay un despliegue nuevo."""
+
+    COOKIE: Final = "version-nueva"
+    CHANGE: Final = b"\n// version-nueva\n"
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] != "http"
+            or scope["path"] != "/sw.js"
+            or self.COOKIE not in Request(scope).cookies
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        async def send_changed(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["content-length"] = str(int(headers["content-length"]) + len(self.CHANGE))
+            elif not message.get("more_body", False):
+                message["body"] = message.get("body", b"") + self.CHANGE
+            await send(message)
+
+        await self.app(scope, receive, send_changed)
+
+
 def _migrate() -> None:
     os.environ["DATABASE_MIGRATION_URL"] = MIGRATION_URL
     config = Config(str(BACKEND / "alembic.ini"))
@@ -203,7 +238,7 @@ async def serve(settings: Settings, mailbox: Mailbox, clock: RunningClock, files
     servers = [
         uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
         for app, port in (
-            (bootstrap.build_app(settings), APP_PORT),
+            (NewVersion(bootstrap.build_app(settings)), APP_PORT),
             (build_support(mailbox, clock), SUPPORT_PORT),
         )
     ]

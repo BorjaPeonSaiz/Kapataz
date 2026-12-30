@@ -647,7 +647,7 @@ onBeforeUnmount(() => documents.disconnect());
       >
         <BaseAlert v-if="message" :tone="message.tone" :title="message.text" quiet>
           <template v-if="message.undo && !locked" #actions>
-            <BaseButton variant="secondary" :loading="busy === 'reopen'" @click="reopen">
+            <BaseButton write variant="secondary" :loading="busy === 'reopen'" @click="reopen">
               {{ t("documents.action.undo") }}
             </BaseButton>
           </template>
@@ -695,7 +695,7 @@ onBeforeUnmount(() => documents.disconnect());
 
       <div class="flex flex-col gap-6 lg:grid lg:grid-cols-12">
         <section
-          class="lg:sticky lg:top-4 lg:col-span-5 lg:self-start"
+          class="lg:sticky lg:top-below-notices lg:col-span-5 lg:self-start"
           :class="tab === 'document' ? 'block' : 'hidden sm:block'"
           role="tabpanel"
           aria-labelledby="tab-document"
@@ -745,6 +745,7 @@ onBeforeUnmount(() => documents.disconnect());
             />
             <template v-if="!locked" #actions>
               <BaseButton
+                write
                 variant="secondary"
                 :loading="busy === 'reclassify'"
                 :disabled="!rescueKind"
@@ -772,7 +773,7 @@ onBeforeUnmount(() => documents.disconnect());
               <PhotoInput ref="photoInput" @photos="onNewPhotos" />
             </template>
             <template v-else-if="detail.failure_retriable && !locked" #actions>
-              <BaseButton variant="secondary" :loading="busy === 'retry'" @click="retry">
+              <BaseButton write variant="secondary" :loading="busy === 'retry'" @click="retry">
                 {{
                   busy === "retry" ? t("documents.action.retrying") : t("documents.action.retry")
                 }}
@@ -927,6 +928,7 @@ onBeforeUnmount(() => documents.disconnect());
             <div class="flex flex-wrap items-center justify-between gap-2">
               <BaseButton
                 v-if="detail.status !== 'excluded' && !locked"
+                write
                 variant="secondary"
                 :loading="busy === 'exclude'"
                 @click="exclude"
@@ -943,6 +945,7 @@ onBeforeUnmount(() => documents.disconnect());
               </BaseButton>
               <BaseButton
                 v-if="detail.status === 'excluded' && !locked"
+                write
                 :loading="busy === 'reopen'"
                 @click="reopen"
               >
@@ -950,6 +953,7 @@ onBeforeUnmount(() => documents.disconnect());
               </BaseButton>
               <div v-if="editable && !locked" class="flex flex-wrap gap-2">
                 <BaseButton
+                  write
                   :variant="dirty ? 'primary' : 'secondary'"
                   :size="dirty ? 'lg' : 'md'"
                   :loading="busy === 'save'"
@@ -959,6 +963,7 @@ onBeforeUnmount(() => documents.disconnect());
                   {{ t("documents.action.save") }}
                 </BaseButton>
                 <BaseButton
+                  write
                   :variant="dirty ? 'secondary' : 'primary'"
                   :size="dirty ? 'md' : 'lg'"
                   :loading="busy === 'approve'"
@@ -989,6 +994,7 @@ onBeforeUnmount(() => documents.disconnect());
 
     <ConfirmSheet
       v-if="showExclude"
+      write
       danger
       :title="t(purchase ? 'documents.purchase.exclude' : 'documents.exclude.title')"
       :body="t(purchase ? 'documents.purchase.excludeBody' : 'documents.exclude.body')"
@@ -999,6 +1005,7 @@ onBeforeUnmount(() => documents.disconnect());
     />
     <ConfirmSheet
       v-if="showDelete"
+      write
       danger
       :title="t('documents.delete.title')"
       :body="t('documents.delete.body')"
@@ -1009,6 +1016,7 @@ onBeforeUnmount(() => documents.disconnect());
     />
     <ConfirmSheet
       v-if="showLeave"
+      extra-write
       danger
       :title="t('documents.review.unsaved.title')"
       :confirm-label="t('documents.review.unsaved.leave')"

@@ -12,6 +12,7 @@ import BaseField from "@/components/base/BaseField.vue";
 import ComboBox, { type ComboOption } from "@/components/base/ComboBox.vue";
 import LinkButton from "@/components/base/LinkButton.vue";
 import { createCustomer, searchCustomers, type CustomerSummary } from "@/features/customers/api";
+import { useTypedWork } from "@/lib/unsavedWork";
 import { useQuotesStore } from "@/stores/quotes";
 import { createQuote } from "./api";
 
@@ -21,6 +22,7 @@ const SEARCH_DELAY_MS = 250;
 const DEFAULT_VALIDITY_DAYS = 30;
 
 const { t } = useI18n();
+useTypedWork();
 const router = useRouter();
 const quotes = useQuotesStore();
 
@@ -160,7 +162,7 @@ async function submit() {
       />
 
       <div class="flex flex-col gap-2">
-        <BaseButton type="submit" size="lg" :loading="creating" block>
+        <BaseButton write type="submit" size="lg" :loading="creating" block>
           {{ t("quotes.create.submit") }}
         </BaseButton>
         <p class="text-sm text-muted">{{ t("quotes.create.hint") }}</p>

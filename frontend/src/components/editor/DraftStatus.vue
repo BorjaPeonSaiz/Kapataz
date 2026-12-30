@@ -30,7 +30,7 @@ const warn = computed(() => ["offline", "invalid"].includes(props.state));
     >
       {{ text }}
     </p>
-    <BaseButton v-if="stopped && !readonly" variant="ghost" @click="emit('save')">
+    <BaseButton v-if="stopped && !readonly" write variant="ghost" @click="emit('save')">
       {{ t("quotes.editor.save.saveNow") }}
     </BaseButton>
   </div>

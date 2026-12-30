@@ -120,6 +120,7 @@ const who = computed(() =>
       <span class="flex flex-wrap gap-2">
         <BaseButton
           v-if="quick && !mustReview"
+          write
           :loading="busy"
           :aria-label="t('documents.quick.confirmName', { name: document.filename })"
           @click="emit('act', 'confirm')"
@@ -128,6 +129,7 @@ const who = computed(() =>
         </BaseButton>
         <BaseButton
           v-if="confirmed && !readOnly"
+          write
           variant="secondary"
           :loading="busy"
           data-action="revert"

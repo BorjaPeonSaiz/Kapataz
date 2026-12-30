@@ -166,6 +166,7 @@ defineExpose({ reveal, hasSuggestions: computed(() => suggestions.value.length >
               </div>
               <div class="flex flex-wrap gap-2">
                 <BaseButton
+                  write
                   data-action="add"
                   :loading="busy === `add:${idOf(s)}`"
                   :aria-label="t('catalog.suggest.addLabel', { name: s.concept })"
@@ -174,6 +175,7 @@ defineExpose({ reveal, hasSuggestions: computed(() => suggestions.value.length >
                   {{ t("catalog.suggest.add") }}
                 </BaseButton>
                 <BaseButton
+                  write
                   variant="secondary"
                   data-action="dismiss"
                   :loading="busy === `dismiss:${idOf(s)}`"

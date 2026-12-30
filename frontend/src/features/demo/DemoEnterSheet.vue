@@ -34,6 +34,7 @@ function confirm() {
 
 <template>
   <ConfirmSheet
+    write
     :title="t(`demo.${mode}.title`)"
     :body="t(`demo.${mode}.body`)"
     :confirm-label="t(`demo.${mode}.confirm`)"
