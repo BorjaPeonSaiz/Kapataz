@@ -286,6 +286,7 @@ watch(state, async (now, before) => {
       <span v-if="working" :id="reasonId" class="sr-only">{{ t("chat.proposal.busy") }}</span>
       <div class="flex flex-col gap-2 sm:flex-row">
         <BaseButton
+          write
           size="lg"
           :loading="working === 'confirm'"
           :disabled="held || working === 'discard'"
@@ -295,6 +296,7 @@ watch(state, async (now, before) => {
           {{ confirmLabel }}
         </BaseButton>
         <BaseButton
+          write
           variant="secondary"
           :loading="working === 'discard'"
           :disabled="held || working === 'confirm'"

@@ -19,6 +19,7 @@ import ChatSources from "./ChatSources.vue";
 import ProposalCard from "./ProposalCard.vue";
 import { toolActivityKey } from "./tools";
 import { useChatScroll } from "./useChatScroll";
+import { useUnsavedWork } from "@/lib/unsavedWork";
 import { useShortViewport } from "@/lib/useShortViewport";
 import { appendDictation, canRecord, useVoice } from "./voice/useVoice";
 
@@ -73,6 +74,8 @@ const voice = reactive(
     focusButton: () => void focusMicOrNotice(),
   }),
 );
+// Un dictado que no se pudo subir solo está aquí, aunque la voz ya haya acabado.
+useUnsavedWork(() => !!draft.value.trim() || voice.phase !== "idle" || voice.canRetry);
 const showMic = computed(() => recordable && !chat.blocked);
 // Prioridad de los avisos (docs/09 §4): los del chat, luego el de la voz y al final el de uso.
 const chatNotice = computed(() =>
@@ -243,7 +246,7 @@ onMounted(() => {
 
 <template>
   <div
-    class="mx-auto flex h-[calc(100dvh-var(--app-header-h)-var(--demo-band-h,0px))] w-full max-w-chat flex-col"
+    class="mx-auto flex h-[calc(100dvh-var(--app-header-h)-var(--demo-band-h,0px)-var(--app-notices-h,0px))] w-full max-w-chat flex-col"
   >
     <header class="flex items-center justify-between gap-2 px-4 py-2 sm:px-6">
       <h1 class="text-xl">{{ t("chat.title") }}</h1>
@@ -308,6 +311,7 @@ onMounted(() => {
                 }}</span>
                 <BaseButton
                   v-if="m.failed && canRetry && !retryInNotice"
+                  write
                   variant="secondary"
                   class="mt-2"
                   @click="retry"
@@ -341,7 +345,12 @@ onMounted(() => {
                 class="flex flex-wrap items-center justify-end gap-2 text-sm text-muted"
               >
                 <span>{{ t("chat.unanswered") }}</span>
-                <BaseButton v-if="canRetry && !retryInNotice" variant="secondary" @click="retry">
+                <BaseButton
+                  v-if="canRetry && !retryInNotice"
+                  write
+                  variant="secondary"
+                  @click="retry"
+                >
                   {{ t("chat.retry") }}
                 </BaseButton>
               </div>

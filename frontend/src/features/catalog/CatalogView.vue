@@ -222,7 +222,7 @@ async function restore(item: CatalogItem, undo = false) {
       "
     >
       <template v-if="note.kind === 'archived' && !readOnly" #actions>
-        <BaseButton variant="secondary" @click="restore(note.item, true)">{{
+        <BaseButton write variant="secondary" @click="restore(note.item, true)">{{
           t("catalog.undo")
         }}</BaseButton>
       </template>
@@ -313,6 +313,7 @@ async function restore(item: CatalogItem, undo = false) {
           </BaseButton>
           <BaseButton
             v-if="view === 'active'"
+            write
             variant="secondary"
             data-action="archive"
             :aria-label="t('catalog.item.archiveLabel', { name: item.concept })"
@@ -322,6 +323,7 @@ async function restore(item: CatalogItem, undo = false) {
           </BaseButton>
           <BaseButton
             v-else
+            write
             variant="secondary"
             data-action="restore"
             :aria-label="t('catalog.item.restoreLabel', { name: item.concept })"

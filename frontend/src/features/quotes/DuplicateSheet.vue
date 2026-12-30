@@ -85,6 +85,7 @@ async function confirm() {
 
 <template>
   <ConfirmSheet
+    write
     :title="t('quotes.duplicate.title')"
     :body="t('quotes.duplicate.body')"
     :confirm-label="t('quotes.duplicate.confirm')"

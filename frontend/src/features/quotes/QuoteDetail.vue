@@ -261,6 +261,7 @@ async function onDuplicated(copy: Quote) {
           </RouterLink>
         </p>
         <BaseButton
+          write
           size="lg"
           :disabled="hasDraft"
           :aria-describedby="hasDraft ? 'blocked-reason' : undefined"
@@ -269,6 +270,7 @@ async function onDuplicated(copy: Quote) {
           {{ t("quotes.detail.accept") }}
         </BaseButton>
         <BaseButton
+          write
           variant="secondary"
           :disabled="hasDraft"
           :aria-describedby="hasDraft ? 'blocked-reason' : undefined"
@@ -288,6 +290,7 @@ async function onDuplicated(copy: Quote) {
         </LinkButton>
         <template v-else>
           <BaseButton
+            write
             variant="secondary"
             :loading="busy"
             aria-describedby="modify-help"
@@ -351,6 +354,7 @@ async function onDuplicated(copy: Quote) {
 
     <ConfirmSheet
       v-if="sheet === 'accept'"
+      write
       :title="t('quotes.accept.title')"
       :body="t('quotes.accept.body', { customer: quote.customer.name, number: quote.number })"
       :confirm-label="t('quotes.accept.confirm')"
@@ -361,6 +365,7 @@ async function onDuplicated(copy: Quote) {
     />
     <ConfirmSheet
       v-if="sheet === 'reject'"
+      write
       :title="t('quotes.reject.title')"
       :body="t('quotes.reject.body', { number: quote.number })"
       :confirm-label="t('quotes.reject.confirm')"

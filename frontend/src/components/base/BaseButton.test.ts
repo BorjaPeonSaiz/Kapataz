@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
+import { online } from "@/lib/online";
 import BaseButton from "./BaseButton.vue";
 
 describe("BaseButton", () => {
@@ -55,5 +56,41 @@ describe("BaseButton", () => {
     expect(w.get("[data-testid=fiscal-lock]").attributes("aria-hidden")).toBe("true");
     const busy = mount(BaseButton, { props: { variant: "fiscal", loading: true } });
     expect(busy.find("[data-testid=fiscal-lock]").exists()).toBe(false);
+  });
+});
+
+describe("BaseButton que escribe en el servidor", () => {
+  afterEach(() => (online.value = true));
+
+  it("sin conexión se apaga, dice por qué y vuelve solo req('RF-MO-03')", async () => {
+    const w = mount(BaseButton, { props: { write: true } });
+    expect(w.attributes("aria-disabled")).toBeUndefined();
+    online.value = false;
+    await w.vm.$nextTick();
+    expect(w.attributes("aria-disabled")).toBe("true");
+    expect(w.attributes("aria-describedby")).toBe("offline-notice");
+    await w.trigger("click");
+    expect(w.emitted("click")).toBeUndefined();
+    online.value = true;
+    await w.vm.$nextTick();
+    await w.trigger("click");
+    expect(w.emitted("click")).toHaveLength(1);
+  });
+
+  it("el motivo de sin conexión se suma al que ya tuviera req('RF-MO-03') req('RNF-10')", async () => {
+    const w = mount(BaseButton, { props: { write: true, ariaDescribedby: "ayuda" } });
+    expect(w.attributes("aria-describedby")).toBe("ayuda");
+    online.value = false;
+    await w.vm.$nextTick();
+    expect(w.attributes("aria-describedby")).toBe("ayuda offline-notice");
+    await w.setProps({ ariaDescribedby: undefined });
+    expect(w.attributes("aria-describedby")).toBe("offline-notice");
+  });
+
+  it("uno que no escribe sigue igual sin conexión req('RF-MO-03')", async () => {
+    online.value = false;
+    const w = mount(BaseButton);
+    await w.trigger("click");
+    expect(w.emitted("click")).toHaveLength(1);
   });
 });

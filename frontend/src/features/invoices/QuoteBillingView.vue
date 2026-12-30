@@ -15,6 +15,7 @@ import BaseField from "@/components/base/BaseField.vue";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
 import { isBlank, MONEY, parseDecimal, QUANTITY, toInput } from "@/lib/decimal";
 import { formatDate, formatMoney, formatQuantity } from "@/lib/format";
+import { useTypedWork } from "@/lib/unsavedWork";
 import { useQuotesStore } from "@/stores/quotes";
 import {
   getQuoteBilling,
@@ -30,6 +31,7 @@ import type { LoadState } from "./useLoadInvoice";
 type Phase = BillingPhase["phase"];
 
 const { t } = useI18n();
+useTypedWork();
 const route = useRoute();
 const router = useRouter();
 const store = useQuotesStore();
@@ -376,7 +378,7 @@ async function create() {
           {{ t("invoices.billing.split") }}
         </p>
         <div>
-          <BaseButton size="lg" :loading="busy" data-testid="prepare" @click="prepare">
+          <BaseButton write size="lg" :loading="busy" data-testid="prepare" @click="prepare">
             {{ t("invoices.billing.prepare") }}
           </BaseButton>
         </div>
@@ -385,6 +387,7 @@ async function create() {
 
     <ConfirmSheet
       v-if="splitSheet"
+      write
       :title="t('invoices.billing.splitTitle')"
       :body="t('invoices.billing.split')"
       :confirm-label="t('invoices.billing.splitConfirm')"

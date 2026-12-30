@@ -46,6 +46,7 @@ async function submit() {
     <p class="text-sm text-muted">{{ t("account.recover.notArrived") }}</p>
     <FormError :message="message" />
     <BaseButton
+      write
       variant="secondary"
       block
       :loading="busy"
@@ -67,7 +68,7 @@ async function submit() {
       :error="emailError"
     />
     <FormError :message="message" />
-    <BaseButton type="submit" size="lg" block :loading="busy" :disabled="waiting">
+    <BaseButton write type="submit" size="lg" block :loading="busy" :disabled="waiting">
       {{ busy ? t("account.recover.submitting") : t("account.recover.submit") }}
     </BaseButton>
   </form>

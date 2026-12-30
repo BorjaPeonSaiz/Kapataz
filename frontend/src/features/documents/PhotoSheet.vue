@@ -213,6 +213,7 @@ const ICON =
   <ConfirmSheet
     v-else-if="mode === 'photos' && !aiNoticeStale"
     key="photos"
+    write
     :title="t('documents.photos.title', { n: total, max: MAX_PHOTOS })"
     :confirm-label="t('documents.photos.upload')"
     :cancel-label="t('documents.photos.cancel')"

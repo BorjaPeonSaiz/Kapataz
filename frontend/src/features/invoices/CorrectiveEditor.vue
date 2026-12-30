@@ -306,6 +306,7 @@ async function restart() {
     />
     <ConfirmSheet
       v-if="sheet === 'restart'"
+      write
       danger
       :title="t('invoices.corrective.restartTitle')"
       :body="t('invoices.corrective.restartBody')"

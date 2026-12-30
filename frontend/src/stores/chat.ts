@@ -14,6 +14,7 @@ import {
 } from "@/features/chat/storage";
 import { isProposalTool } from "@/features/chat/tools";
 import { readSse } from "@/lib/sse";
+import { trackUnsaved } from "@/lib/unsavedWork";
 import { useSessionStore } from "@/stores/session";
 
 export interface ChatMessage extends StoredMessage {
@@ -61,6 +62,8 @@ export const useChatStore = defineStore("chat", () => {
   const draftToRestore = ref<string | null>(null);
 
   const sending = computed(() => pending.value !== null);
+  // También desde otra pantalla: el turno sigue aunque se salga del chat.
+  trackUnsaved(() => sending.value || draftToRestore.value !== null);
   const blocked = computed(() => problem.value === "limit" || problem.value === "subscription");
   const usageNotice = computed(() => {
     const u = usage.value;

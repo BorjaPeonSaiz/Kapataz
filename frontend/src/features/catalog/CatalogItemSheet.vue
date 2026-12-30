@@ -63,6 +63,7 @@ function cancel() {
 <template>
   <ConfirmSheet
     v-if="!asking"
+    write
     :title="item ? t('catalog.form.edit') : t('catalog.form.add')"
     :confirm-label="t('catalog.form.save')"
     :cancel-label="t('catalog.form.cancel')"

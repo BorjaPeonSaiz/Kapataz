@@ -91,6 +91,7 @@ async function close(what: string, run: () => Promise<ApiResult<null>>, message:
           </span>
           <BaseButton
             v-if="!session.current"
+            write
             variant="secondary"
             :loading="closing === session.id"
             :aria-label="
@@ -113,6 +114,7 @@ async function close(what: string, run: () => Promise<ApiResult<null>>, message:
       </ul>
       <BaseButton
         v-if="others > 1"
+        write
         class="self-start"
         variant="secondary"
         :loading="closing === 'others'"

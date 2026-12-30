@@ -16,6 +16,8 @@
     font-family: theme("fontFamily.sans");
     -webkit-text-size-adjust: 100%;
     scroll-padding-bottom: 6rem;
+    /* Los avisos fijos de arriba (AppNotices) no tapan lo que recibe el foco. */
+    scroll-padding-top: var(--app-notices-h, 0px);
   }
   body {
     margin: 0;

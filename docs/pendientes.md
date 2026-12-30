@@ -42,7 +42,8 @@ Qué fase resuelve cada entrada, en la propuesta 04, §5; el orden de las fases,
   - R10-40 (`revisor-codigo`, observación): cuentan como código fallado peticiones que no llegan a mirarlo (pestaña atrasada, entrada ya gastada).
 - Con el borrado de cuenta (RF-AC-06; misma revisión): las tareas de «correo» que agotan los reintentos se quedan en `procrastinate_jobs`, y las del aviso de contraseña cambiada llevan el UUID del usuario.
 - F-04: el límite de Argon2 (2 a la vez, 6 en espera) es por proceso; si hay varios workers de uvicorn, se multiplica.
-- Service worker de la PWA (volver a añadir `vite-plugin-pwa` sin cachear `/api`).
+- **Antes de la 1.0.0, forzar una actualización de seguridad** (S10-52, 30/12/2026): quien no pulsa «Actualizar» sigue con el código anterior mientras tenga una ventana abierta (RF-MO-04). Propuesta: una versión mínima que publique el servidor y que no deje escribir hasta actualizar. Lo decide Borja.
+- **Fase 20, móviles reales** (PWA, 30/12/2026): instalarla en un Android con Chrome y en un iPhone con Safari, abrirla sin red, actualizarla y usar el micrófono con la app instalada. El service worker solo se registra con un certificado de confianza: en local, el de mkcert (`docs/operacion/https-local.md`).
 - Copias fuera del servidor, archivado de WAL y copia de `kapataz-uploads`, sin las carpetas `fotos`: las fotos llevan la ubicación GPS y no pueden durar lo que dure la copia (RF-IN-10, S9b-13).
 - Alerta de cola atascada (ADR-026), con el resto de la monitorización; umbral por fijar (Borja, 24/11/2026). Que avise también del worker parado, porque entonces no se borran las fotos caducadas (S9b-12), y de los documentos pendientes sin tarea viva: quedan así si la base de datos falla justo al darlos por fallidos (S9b-11). Hasta entonces, el worker lo vigila solo el healthcheck de Compose.
 - RNF-10: contrastes automáticos.
@@ -263,7 +264,7 @@ De la fase 6 del Bloque 9b (26/12/2026):
 - Propuestas de seguridad (`docs/03-modelo-amenazas.md` §8): P-06, P-14 y P-15 están resueltas, P-05 retirada, y P-01, P-02, P-13 y P-20 ya aplicadas en el código (25/12/2026). P-03, P-04, P-09 y parte de P-16 tienen diseño y fase en el Bloque 10 (27/12/2026). P-10, P-11, P-12, P-17 y el resto de P-16 van en su fase 19. Las otras 4 siguen abiertas.
 - Umbrales de evaluación sin fijar (`docs/04-evaluacion-ia.md`).
 - 1 pregunta de diseño abierta (`docs/02-arquitectura.md`, §Diseño): la 10 (Bloque 12). La 7, la 8 y la 14 se decidieron en la fase 1 del Bloque 10 (27/12/2026).
-- npm: quedan 5 vulnerabilidades moderadas en herramientas de desarrollo (`@vue/test-utils` → `js-beautify` → `editorconfig`/`glob`/`minimatch`), que solo se arreglan con `npm audit fix --force` (30/11/2026; eran 14). Borja, 30/11/2026: sin `--force`. Se espera a una versión nueva de `@vue/test-utils` y se revisa en cada bloque.
+- npm: quedan 7 vulnerabilidades moderadas en herramientas de desarrollo (`@vue/test-utils` → `js-beautify` → `editorconfig`/`glob`/`minimatch`, y desde el 30/12/2026 `vite-plugin-pwa` → `workbox-build` → `glob`), que solo se arreglan con `npm audit fix --force` (30/11/2026; eran 14). Borja, 30/11/2026: sin `--force`. Se espera a una versión nueva de `@vue/test-utils` y se revisa en cada bloque.
 - pip-audit ignora CVE-2026-137940 (Pillow 13.0.0, sin versión corregida al 22/12/2026) en el CI y en la skill `kapataz-verificar`. Solo afecta a la división y el módulo de `ImageMath` con una imagen TIFF manipulada, y Kapataz no usa `ImageMath`. Borja, 22/12/2026: excepción aprobada. Al salir la versión corregida, subir Pillow y quitar `--ignore-vuln`. Si antes se empieza a usar `ImageMath`, revisarlo.
 
 ## Excepción aprobada: prueba del Bloque 1 con un móvil real

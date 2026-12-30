@@ -361,7 +361,9 @@ onMounted(async () => {
           {{ t(draft.saveErrorKey.value) }}
         </p>
         <template #actions>
-          <BaseButton @click="newVersion">{{ t("quotes.conflict.locked.newVersion") }}</BaseButton>
+          <BaseButton write @click="newVersion">{{
+            t("quotes.conflict.locked.newVersion")
+          }}</BaseButton>
           <BaseButton variant="secondary" @click="emit('refresh')">
             {{ t("quotes.conflict.locked.view") }}
           </BaseButton>
@@ -575,7 +577,7 @@ onMounted(async () => {
         <QuoteVersions :quote="q" />
       </div>
 
-      <aside class="mt-6 flex flex-col gap-4 lg:sticky lg:top-4 lg:mt-0">
+      <aside class="mt-6 flex flex-col gap-4 lg:sticky lg:top-below-notices lg:mt-0">
         <QuoteTotals
           :totals="totals"
           :calculating="draft.calculating.value"
@@ -603,6 +605,7 @@ onMounted(async () => {
 
     <ConfirmSheet
       v-if="sheet === 'discard'"
+      write
       danger
       :title="t('quotes.discardVersion.title')"
       :body="t('quotes.discardVersion.body', { n: version.version, prev: prevVersion })"

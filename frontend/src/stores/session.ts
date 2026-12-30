@@ -10,7 +10,10 @@ type Me = paths["/api/auth/me"]["get"]["responses"][200]["content"]["application
 // El servidor no ha confirmado el cierre: la cookie es HttpOnly y sigue valiendo (S10-22). Se apunta
 // en el dispositivo, sin datos de nadie, para terminarlo antes de volver a abrir nada.
 const LOGOUT_PENDING = "kapataz.logoutPending";
-const LOGOUT_WAIT_MS = 8_000;
+// Marca de un instante: solo sirve para que las demás ventanas reciban el evento `storage`.
+const LOGGED_OUT = "kapataz.loggedOut";
+// Con mala cobertura una petición puede quedarse colgada minutos, sin fallar.
+const WAIT_MS = 8_000;
 
 function readPending(): boolean {
   try {
@@ -20,9 +23,24 @@ function readPending(): boolean {
   }
 }
 
+/** Se ha cerrado sesión en otra ventana de este navegador (la app instalada y una pestaña). */
+export const isLogoutElsewhere = (event: StorageEvent) =>
+  event.key === LOGGED_OUT && event.newValue !== null;
+
+function tellOtherWindows() {
+  try {
+    localStorage.setItem(LOGGED_OUT, "1");
+    localStorage.removeItem(LOGGED_OUT);
+  } catch {
+    // Sin almacenamiento no hay forma de avisarlas: se enteran con su primer 401.
+  }
+}
+
 export const useSessionStore = defineStore("session", () => {
   const user = ref<Me | null>(null);
   const loaded = ref(false);
+  /** No se ha podido preguntar al servidor quién es: no es lo mismo que no tener sesión. */
+  const unreachable = ref(false);
   // `leaving`: se ha pedido cerrar sesión y el router va al acceso (router.ts). `closing`: ya no se
   // puede cancelar, se está cerrando.
   const leaving = ref(false);
@@ -44,7 +62,7 @@ export const useSessionStore = defineStore("session", () => {
     let revoked = false;
     try {
       const { response } = await api.POST("/api/auth/logout", {
-        signal: AbortSignal.timeout(LOGOUT_WAIT_MS),
+        signal: AbortSignal.timeout(WAIT_MS),
       });
       revoked = response.ok;
     } catch {
@@ -57,16 +75,24 @@ export const useSessionStore = defineStore("session", () => {
   async function fetchMe(): Promise<boolean> {
     // Quien pulsó «Cerrar sesión» no puede encontrársela abierta al recargar.
     if (readPending() && !(await revoke())) {
+      clearChat();
       user.value = null;
+      unreachable.value = false;
       loaded.value = true;
       return false;
     }
     try {
-      const { data } = await api.GET("/api/auth/me");
+      const { data, response } = await api.GET("/api/auth/me", {
+        signal: AbortSignal.timeout(WAIT_MS),
+      });
       user.value = data ?? null;
+      // Caducada o cerrada desde otro sitio: la conversación guardada era de esa sesión (S10-49).
+      if (response.status === 401) clearChat();
       currentSpace.value = data?.space ?? "own";
+      unreachable.value = response.status >= 500;
     } catch {
       user.value = null;
+      unreachable.value = true;
     }
     loaded.value = true;
     return user.value !== null;
@@ -83,6 +109,7 @@ export const useSessionStore = defineStore("session", () => {
   function clear() {
     user.value = null;
     currentSpace.value = "own";
+    unreachable.value = false;
     loaded.value = true;
     // La conversación del chat vive en sessionStorage; se borra aunque el store del chat no
     // se haya creado todavía (p. ej. tras una recarga) y sin esperar a que vuelva el mismo usuario.
@@ -108,6 +135,7 @@ export const useSessionStore = defineStore("session", () => {
     await Promise.allSettled([...beforeLogout].map((task) => task()));
     const revoked = await revoke();
     clear();
+    tellOtherWindows();
     closing.value = false;
     return revoked;
   }
@@ -115,6 +143,7 @@ export const useSessionStore = defineStore("session", () => {
   return {
     user,
     loaded,
+    unreachable,
     leaving,
     closing,
     logoutPending,

@@ -221,7 +221,7 @@ onBeforeUnmount(() => {
     <BaseAlert v-if="aiLimit" tone="warning" :title="t('documents.ai.limit.title')">
       {{ t("documents.ai.limit.body") }}
       <template v-if="retriable.length" #actions>
-        <BaseButton variant="secondary" :loading="retrying" @click="retryPending">
+        <BaseButton write variant="secondary" :loading="retrying" @click="retryPending">
           {{ t("documents.ai.retryAll") }}
         </BaseButton>
       </template>
@@ -229,7 +229,7 @@ onBeforeUnmount(() => {
     <BaseAlert v-else-if="aiDown" tone="warning" :title="t('documents.ai.unavailable.title')">
       {{ t("documents.ai.unavailable.body") }}
       <template v-if="retriable.length" #actions>
-        <BaseButton variant="secondary" :loading="retrying" @click="retryPending">
+        <BaseButton write variant="secondary" :loading="retrying" @click="retryPending">
           {{ t("documents.ai.retryAll") }}
         </BaseButton>
       </template>

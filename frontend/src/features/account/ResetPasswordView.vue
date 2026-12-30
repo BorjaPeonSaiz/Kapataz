@@ -62,7 +62,7 @@ async function submit() {
     />
     <p class="text-sm text-muted">{{ t("account.reset.closesSessions") }}</p>
     <FormError :message="message" />
-    <BaseButton type="submit" size="lg" block :loading="busy" :disabled="waiting">
+    <BaseButton write type="submit" size="lg" block :loading="busy" :disabled="waiting">
       {{ busy ? t("account.reset.submitting") : t("account.reset.submit") }}
     </BaseButton>
   </form>

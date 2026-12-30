@@ -23,6 +23,10 @@ vi.mock("@/features/documents/PdfViewer.vue", () => ({
   },
 }));
 
+const suggestInstall = vi.hoisted(() => vi.fn());
+vi.mock("@/features/pwa/install", () => ({ suggestInstall }));
+
+import { online } from "@/lib/online";
 import type { Quote, QuoteSendSummary } from "./api";
 import QuotePdfView from "./QuotePdfView.vue";
 import { LINE_ID, quote, QUOTE_ID, sentQuote, testRouter, version } from "./testing";
@@ -192,6 +196,23 @@ describe("QuotePdfView", () => {
     expect(w.get("[data-testid=live]").text()).toBe("Presupuesto marcado como enviado.");
     expect(w.text()).not.toContain("desaparece cuando lo envías");
     expect(w.find("[role=dialog]").exists()).toBe(false);
+  });
+
+  it("sin conexión no se envía; enviado, ofrece instalar la app req('RF-MO-03') req('RF-MO-01')", async () => {
+    stubPdfDevice({ share: true });
+    suggestInstall.mockClear();
+    const { w } = await open(draft());
+    await press(w, "Compartir PDF");
+    online.value = false;
+    await flushPromises();
+    await confirm(w);
+    online.value = true;
+    await flushPromises();
+    expect(api.quoteAction).not.toHaveBeenCalled();
+    expect(suggestInstall).not.toHaveBeenCalled();
+    await confirm(w);
+    expect(api.quoteAction).toHaveBeenCalledTimes(1);
+    expect(suggestInstall).toHaveBeenCalledTimes(1);
   });
 
   it("cerrar el menú de compartir no es un error, y se puede repetir req('RF-PR-08')", async () => {

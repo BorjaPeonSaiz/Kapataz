@@ -14,7 +14,7 @@ const { t } = useI18n();
   <BaseAlert tone="danger" :title="t('quotes.editor.save.error')">
     {{ t(errorKey) }}
     <template #actions>
-      <BaseButton variant="secondary" @click="emit('retry')">
+      <BaseButton write variant="secondary" @click="emit('retry')">
         {{ t("quotes.editor.save.retry") }}
       </BaseButton>
     </template>

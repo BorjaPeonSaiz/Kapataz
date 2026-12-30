@@ -4,10 +4,12 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { RouterView } from "vue-router";
 import { PROBLEM } from "@/api/problem";
+import { online } from "@/lib/online";
 import { useQuotesStore } from "@/stores/quotes";
 
 const api = vi.hoisted(() => ({
   registerMovement: vi.fn(),
+  getInvoice: vi.fn(),
   voidMovement: vi.fn(),
   getClaim: vi.fn(),
   getInvoiceHistory: vi.fn(),
@@ -214,6 +216,70 @@ describe("hoja del cobro", () => {
     await w.get("input[type=radio][value=card]").setValue(true);
     await confirm(w);
     expect(w.get("[data-testid=notice]").text()).toContain("Cobro apuntado. Factura cobrada.");
+  });
+});
+
+describe("cobro con la conexión cortada (S10-47)", () => {
+  const LOST = { ok: false, status: 0, offline: true };
+  async function send(w: VueWrapper) {
+    await button(w, "Apuntar cobro")!.trigger("click");
+    await w.get('[data-field="amount"] input').setValue("100");
+    await w.get("input[type=radio][value=transfer]").setValue(true);
+    const date = w.get<HTMLInputElement>('[data-field="date"] input').element.value;
+    api.registerMovement.mockResolvedValue(LOST);
+    return { date };
+  }
+  const paid = (date: string, id = "m9") =>
+    withSettlement(
+      { status: "partially_paid", pending: "63.35", paid: "100.00" },
+      { movements: [movement({ id, paid_at: date })] },
+    );
+
+  it("si se apuntó y solo se perdió la respuesta, no se repite req('RN-F-10') req('RF-MO-03')", async () => {
+    const w = await mountDetail(withSettlement({}));
+    const { date } = await send(w);
+    api.getInvoice.mockResolvedValue({ ok: true, data: paid(date) });
+    await confirm(w);
+    expect(api.registerMovement).toHaveBeenCalledTimes(1);
+    expect(sheet()).toBeNull();
+    expect(money(w.get("[data-testid=notice]").text())).toContain("Quedan 63,35 €.");
+  });
+
+  it("mientras no se sepa, el botón comprueba en vez de apuntar otra vez req('RN-F-10') req('RF-MO-03')", async () => {
+    const w = await mountDetail(withSettlement({}));
+    const { date } = await send(w);
+    api.getInvoice.mockResolvedValueOnce(LOST);
+    await confirm(w);
+    expect(sheet()!.textContent).toContain("no sabemos si se ha apuntado");
+    expect(w.get("[data-testid=sheet-confirm]").text()).toBe("Comprobar");
+    api.getInvoice.mockResolvedValueOnce({ ok: true, data: paid(date) });
+    await confirm(w);
+    expect(api.registerMovement).toHaveBeenCalledTimes(1);
+    expect(sheet()).toBeNull();
+  });
+
+  it("si no se apuntó, lo dice y deja repetir; uno igual de antes no cuenta req('RN-F-10') req('RF-MO-03')", async () => {
+    const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" }).format();
+    const before = paid(today, "m1");
+    const w = await mountDetail(before);
+    await send(w);
+    api.getInvoice.mockResolvedValue({ ok: true, data: before });
+    await confirm(w);
+    expect(sheet()!.textContent).toContain("no se ha apuntado. Inténtalo de nuevo");
+    expect(w.get("[data-testid=sheet-confirm]").text()).toBe("Apuntar cobro");
+    api.registerMovement.mockResolvedValue({ ok: true, data: before });
+    await confirm(w);
+    expect(api.registerMovement).toHaveBeenCalledTimes(2);
+  });
+
+  it("sin conexión no se puede apuntar req('RF-MO-03')", async () => {
+    const w = await mountDetail(withSettlement({}));
+    await send(w);
+    online.value = false;
+    await flushPromises();
+    await confirm(w);
+    online.value = true;
+    expect(api.registerMovement).not.toHaveBeenCalled();
   });
 });
 

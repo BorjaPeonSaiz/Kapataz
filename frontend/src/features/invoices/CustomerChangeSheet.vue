@@ -30,6 +30,7 @@ async function confirm() {
 
 <template>
   <ConfirmSheet
+    write
     :title="t('invoices.editor.customerChange')"
     :confirm-label="t('invoices.editor.customerChange')"
     :cancel-label="t('invoices.editor.customerChangeCancel')"

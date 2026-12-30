@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { online } from "@/lib/online";
 import type { VoicePhase } from "./useVoice";
 
 // Botón del micrófono, a la izquierda del campo (docs/09-diseno-voz.md §3, §4 y §8). Siempre es
@@ -15,6 +16,8 @@ const recording = computed(() => props.phase === "recording");
 const busy = computed(() => !recording.value && props.phase !== "idle");
 // Pidiendo permiso, el micrófono sigue igual, solo con `aria-busy` (docs/09 §3): la rueda y
 // «Transcribiendo», solo cuando ya hay audio.
+// Lo dictado se transcribe en el servidor: sin conexión no se empieza a grabar (RF-MO-03).
+const offline = computed(() => props.phase === "idle" && !online.value);
 const working = computed(() => busy.value && props.phase !== "permission");
 const label = computed(() => {
   if (recording.value) return t("chat.voice.stop");
@@ -23,8 +26,8 @@ const label = computed(() => {
 });
 
 function onClick() {
-  // aria-disabled no bloquea el clic: ocupado, no hace nada.
-  if (!busy.value) emit("press");
+  // aria-disabled no bloquea el clic: ocupado o sin conexión, no hace nada.
+  if (!busy.value && !offline.value) emit("press");
 }
 
 defineExpose({ focus: () => button.value?.focus() });
@@ -36,14 +39,16 @@ defineExpose({ focus: () => button.value?.focus() });
     type="button"
     :aria-label="label"
     :aria-busy="busy || undefined"
-    :aria-disabled="busy || undefined"
+    :aria-disabled="busy || offline || undefined"
+    :aria-describedby="offline ? 'offline-notice' : undefined"
     data-testid="voice-button"
     class="focus-ring relative inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2"
-    :class="
+    :class="[
       recording
         ? 'border-transparent bg-danger text-on-danger'
-        : 'border-border-strong bg-transparent text-text hover-hover:hover:bg-surface-alt'
-    "
+        : 'border-border-strong bg-transparent text-text hover-hover:hover:bg-surface-alt',
+      offline ? 'cursor-not-allowed opacity-60' : '',
+    ]"
     @click="onClick"
   >
     <!-- Anillo que late al grabar; con movimiento reducido, fijo. -->

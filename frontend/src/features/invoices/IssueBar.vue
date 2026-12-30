@@ -46,6 +46,7 @@ const demoOnly = () => !canIssue.value && !store.readOnly && !slots.action;
           <slot v-if="slots.action" name="action" />
           <BaseButton
             v-else-if="canIssue && !store.readOnly"
+            write
             size="lg"
             :loading="phase === 'loading'"
             :disabled="blocked || phase === 'checking' || phase === 'unknown'"

@@ -76,7 +76,7 @@ async function submit() {
       :error="passwordError"
     />
     <FormError :message="message" />
-    <BaseButton type="submit" size="lg" block :loading="busy" :disabled="waiting">
+    <BaseButton write type="submit" size="lg" block :loading="busy" :disabled="waiting">
       {{ busy ? t("account.register.submitting") : t("account.register.submit") }}
     </BaseButton>
   </form>

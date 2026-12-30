@@ -418,7 +418,7 @@ onMounted(async () => {
         <p class="text-sm" :class="dirty ? 'text-warning' : 'text-muted'" role="status">
           {{ dirty ? t("profile.unsaved") : done }}
         </p>
-        <BaseButton type="submit" size="lg" block :loading="saving">
+        <BaseButton write type="submit" size="lg" block :loading="saving">
           {{ saving ? t("profile.saving") : t("profile.save") }}
         </BaseButton>
       </div>

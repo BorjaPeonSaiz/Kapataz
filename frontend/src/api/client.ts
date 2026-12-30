@@ -1,4 +1,5 @@
 import createClient, { type Middleware } from "openapi-fetch";
+import { online } from "@/lib/online";
 import { aiNoticeStale } from "./aiNotice";
 import type { paths } from "./schema";
 import { PROBLEM, problemType } from "./problem";
@@ -63,6 +64,15 @@ const csrf: Middleware = {
   },
 };
 
+// Sin conexión ninguna escritura sale ni se encola (RF-MO-03, ADR-027). Apagar los botones no basta:
+// también escriben el guardado automático y lo que ya estaba en marcha. Falla como un corte de red.
+const connection: Middleware = {
+  onRequest({ request }) {
+    if (!SAFE_METHODS.has(request.method) && !online.value) throw new TypeError("offline");
+    return undefined;
+  },
+};
+
 // Cada escritura dice en qué espacio cree estar la pestaña. Si la sesión está en otro, el servidor
 // no escribe nada (409 `espacio-cambiado`) y la pestaña lo enseña para que se recargue.
 const space: Middleware = {
@@ -104,4 +114,4 @@ export const api = createClient<paths>({
   baseUrl: globalThis.location?.origin ?? "",
   credentials: "same-origin",
 });
-api.use(space, aiNotice, csrf);
+api.use(connection, space, aiNotice, csrf);

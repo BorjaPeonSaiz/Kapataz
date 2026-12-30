@@ -217,7 +217,7 @@ describe("Acceso: el código (docs/11 §5.4)", () => {
     await field("Código de recuperación").setValue("ABCDE-FGHJK");
     api.logInWithCode.mockResolvedValue({ ok: true, data: { recovery_codes_left: 1 } });
     await submit();
-    expect(w.get("[role='status']").text()).toContain("Te queda 1");
+    expect(w.get("main [role='status']").text()).toContain("Te queda 1");
     expect(router.currentRoute.value.name).toBe("login");
     await button("Continuar").trigger("click");
     await arrive("chat");
@@ -241,7 +241,7 @@ describe("Recuperar la contraseña (docs/11 §5.1)", () => {
     api.requestPasswordReset.mockResolvedValue(OK);
     await field("Correo electrónico").setValue(" ana@example.com");
     await submit();
-    expect(w.get("[role='status']").text()).toBe(
+    expect(w.get("main [role='status']").text()).toBe(
       "Si hay una cuenta con ese correo, te hemos enviado un enlace. Caduca en una hora.",
     );
     expect(inactive("Volver a enviarlo")).toBe(true);
@@ -272,7 +272,7 @@ describe("Vuelta al acceso con la sesión terminada", () => {
   it("dice por qué se está aquí, una sola vez req('RNF-08')", async () => {
     sessionEnded.value = true;
     await open("/acceso");
-    expect(w.get("[role='status']").text()).toBe(
+    expect(w.get("main [role='status']").text()).toBe(
       "Tu sesión ha terminado. Entra de nuevo para continuar.",
     );
     w.unmount();
@@ -294,7 +294,7 @@ describe("Elegir otra contraseña con el enlace (docs/11 §5.1)", () => {
     // Puede ser la de otra persona, que el servidor no ha cerrado: se cierra también allí.
     expect(post).toHaveBeenCalledWith("/api/auth/logout", expect.anything());
     expect(session.logoutPending).toBe(false);
-    expect(w.get("[role='status']").text()).toBe("Contraseña cambiada. Entra con la nueva.");
+    expect(w.get("main [role='status']").text()).toBe("Contraseña cambiada. Entra con la nueva.");
   });
 
   it("una contraseña débil no pierde el formulario req('RF-AC-03')", async () => {
@@ -334,7 +334,7 @@ describe("Registro (docs/11 §5.2)", () => {
     api.register.mockResolvedValue(OK);
     expect(w.find("[data-testid='registration-closed']").exists()).toBe(false);
     await fill();
-    expect(w.get("[role='status']").text()).toContain("Si ese correo no tenía ya una cuenta");
+    expect(w.get("main [role='status']").text()).toContain("Si ese correo no tenía ya una cuenta");
   });
 
   it("cerrado, lo dice arriba y deja enviar igual req('RN-13')", async () => {
@@ -371,9 +371,9 @@ describe("Confirmar el correo (docs/11 §5.2)", () => {
     await field("Contraseña").setValue("una-contrasena-larga");
     await submit();
     expect(api.verifyEmail).toHaveBeenLastCalledWith("t0k3n", "una-contrasena-larga");
-    expect(w.get("[role='status']").text()).toBe("Correo confirmado. Ya puedes entrar.");
+    expect(w.get("main [role='status']").text()).toBe("Correo confirmado. Ya puedes entrar.");
     // El botón ya no está: el foco va al resultado.
-    expect(document.activeElement).toBe(w.get("[role='status']").element);
+    expect(document.activeElement).toBe(w.get("main [role='status']").element);
     expect(link("Entrar").attributes("href")).toBe("/acceso");
   });
 

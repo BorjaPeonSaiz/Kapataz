@@ -164,7 +164,13 @@ async function finish(message: string) {
     </template>
     <template v-else-if="status">
       <p class="text-text">{{ t("settings.security.factor.off") }}</p>
-      <BaseButton class="self-start" variant="secondary" :loading="preparing" @click="prepare">
+      <BaseButton
+        write
+        class="self-start"
+        variant="secondary"
+        :loading="preparing"
+        @click="prepare"
+      >
         {{ t("settings.security.factor.start") }}
       </BaseButton>
     </template>

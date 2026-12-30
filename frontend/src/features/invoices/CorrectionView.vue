@@ -18,6 +18,7 @@ import { getCustomer } from "@/features/customers/api";
 import CustomerSheet from "@/features/customers/CustomerSheet.vue";
 import { isBlank, MONEY, parseDecimal, PERCENT, QUANTITY, toInput } from "@/lib/decimal";
 import { formatMoney } from "@/lib/format";
+import { useTypedWork } from "@/lib/unsavedWork";
 import { useQuotesStore } from "@/stores/quotes";
 import {
   createCorrection,
@@ -49,6 +50,7 @@ type VatLine = { position: number; isMaterial: boolean; outsideWorks: boolean };
 const RECIPIENTS = ["private", "community", "rented_dwelling", "business"] as const;
 
 const { t } = useI18n();
+useTypedWork();
 const route = useRoute();
 const router = useRouter();
 const store = useQuotesStore();
@@ -602,6 +604,7 @@ async function onCustomerSaved() {
         </div>
         <div>
           <BaseButton
+            write
             size="lg"
             :loading="busy"
             :disabled="store.readOnly"

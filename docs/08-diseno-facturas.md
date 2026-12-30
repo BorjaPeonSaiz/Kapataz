@@ -372,6 +372,7 @@ Hoja «Apuntar cobro»: importe (viene lo pendiente; con garantía sin vencer, l
   - Efectivo: «El 10 % de IVA exige pagar con tarjeta, transferencia, cheque nominativo o ingreso en cuenta. Con efectivo puedes perderlo. Pregunta a tu gestoría.»
   - Bizum: «La norma del 10 % no nombra Bizum, y no está claro si vale. Para ir sobre seguro, usa transferencia o tarjeta, o pregunta a tu gestoría.»
 - **De más:** «Quedan 120,00 € por cobrar. Pon esa cantidad o una menor.», con el foco en el importe.
+- **Se corta la conexión al apuntarlo** (S10-47): la hoja lee la factura. Si el movimiento está, sigue como si nada; si no, «Se ha cortado la conexión y no se ha apuntado. Inténtalo de nuevo.» Si tampoco puede leerla, no deja repetirlo: el botón pasa a «Comprobar».
 - **Devolución:** la misma hoja, con «Hay que devolver 121,00 €» y ese importe puesto.
 - **Anular:** hoja sencilla: «Se queda a la vista como anulado, pero deja de contar. Si te equivocaste, apunta después el bueno.» El anulado sigue en la lista, atenuado, con «Anulado el 16/12/2026» en texto y sin tachar el importe como única señal.
 

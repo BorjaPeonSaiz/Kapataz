@@ -5,6 +5,7 @@
 import { ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { PROBLEM, problemMessageKey } from "@/api/problem";
+import { suggestInstall } from "@/features/pwa/install";
 import { useQuotesStore } from "@/stores/quotes";
 import { getInvoice, getIssueSummary, issueInvoice, type Invoice, type IssueSummary } from "./api";
 
@@ -70,6 +71,7 @@ export function useIssue(invoiceId: () => string) {
     });
     if (r.ok) {
       phase.value = "idle";
+      suggestInstall();
       return { issued: r.data };
     }
     store.observe(r);

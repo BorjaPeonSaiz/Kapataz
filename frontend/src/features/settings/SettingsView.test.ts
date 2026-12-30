@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({ getUsage: vi.fn(), getVersion: vi.fn() }));
 vi.mock("./api", () => api);
 
 import { createAppRouter } from "@/app/router";
+import { listenForInstall } from "@/features/pwa/install";
 import { setTheme, THEME_KEY } from "@/lib/theme";
 import { useSessionStore } from "@/stores/session";
 import { PENDING_NOTICE, testUser } from "@/test/user";
@@ -49,6 +50,18 @@ beforeEach(() => {
 afterEach(() => {
   w?.unmount();
   setTheme("system");
+});
+
+it("ofrece instalar la app donde se puede, y ya no una vez instalada req('RF-MO-01')", async () => {
+  await open();
+  expect(w.text()).not.toContain("Instalar Kapataz");
+  listenForInstall();
+  window.dispatchEvent(new Event("beforeinstallprompt"));
+  await flushPromises();
+  expect(w.text()).toContain("Instalar Kapataz");
+  window.dispatchEvent(new Event("appinstalled"));
+  await flushPromises();
+  expect(w.text()).not.toContain("Instalar Kapataz");
 });
 
 describe("Ajustes: uso de la IA (D5)", () => {

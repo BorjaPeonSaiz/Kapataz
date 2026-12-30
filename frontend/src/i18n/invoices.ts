@@ -358,6 +358,10 @@ export default {
     tooMuch: "Quedan {amount} por cobrar. Pon esa cantidad o una menor.",
     tooMuchRefund: "Hay que devolver {amount}. Pon esa cantidad o una menor.",
     substituted: "Esta factura se ha sustituido mientras tanto. Recárgala para seguir.",
+    unsure:
+      "Se ha cortado la conexión y no sabemos si se ha apuntado. Compruébalo antes de apuntarlo otra vez.",
+    notSaved: "Se ha cortado la conexión y no se ha apuntado. Inténtalo de nuevo.",
+    check: "Comprobar",
     save: "Apuntar cobro",
     saveRefund: "Apuntar devolución",
     cancel: "Volver",

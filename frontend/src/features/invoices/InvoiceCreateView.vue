@@ -12,10 +12,12 @@ import BaseField from "@/components/base/BaseField.vue";
 import ComboBox from "@/components/base/ComboBox.vue";
 import LinkButton from "@/components/base/LinkButton.vue";
 import { useCustomerChoice } from "@/features/customers/useCustomerChoice";
+import { useTypedWork } from "@/lib/unsavedWork";
 import { useQuotesStore } from "@/stores/quotes";
 import { createInvoice } from "./api";
 
 const { t } = useI18n();
+useTypedWork();
 const router = useRouter();
 const quotes = useQuotesStore();
 const customer = useCustomerChoice();
@@ -91,7 +93,7 @@ async function submit() {
       />
 
       <div class="flex flex-col gap-2">
-        <BaseButton type="submit" size="lg" :loading="creating" block>
+        <BaseButton write type="submit" size="lg" :loading="creating" block>
           {{ t("invoices.create.submit") }}
         </BaseButton>
         <p class="text-sm text-muted">{{ t("invoices.create.hint") }}</p>

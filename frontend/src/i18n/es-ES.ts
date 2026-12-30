@@ -4,6 +4,7 @@ import catalog from "./catalog";
 import invoices from "./invoices";
 import profile from "./profile";
 import purchases from "./purchases";
+import pwa from "./pwa";
 import settings from "./settings";
 
 export default {
@@ -13,6 +14,7 @@ export default {
   purchases,
   ...settings,
   ...profile,
+  ...pwa,
   app: {
     name: "Kapataz",
     skipToContent: "Saltar al contenido",

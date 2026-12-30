@@ -86,6 +86,7 @@ function separate() {
 
 <template>
   <ConfirmSheet
+    write
     :title="t('quotes.saveCatalog.title')"
     :confirm-label="
       mode === 'exists' ? t('quotes.saveCatalog.update') : t('quotes.saveCatalog.save')

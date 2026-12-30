@@ -11,6 +11,7 @@ import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import StickyBar from "@/components/base/StickyBar.vue";
 import PdfViewer from "@/features/documents/PdfViewer.vue";
+import { suggestInstall } from "@/features/pwa/install";
 import { useQuotesStore } from "@/stores/quotes";
 import { getSendSummary, quoteAction, type QuoteSendSummary } from "./api";
 import DeliveryNotice from "./DeliveryNotice.vue";
@@ -118,6 +119,7 @@ async function send() {
   quote.value = r.data;
   version.value = r.data.current_version;
   justSent.value = true;
+  suggestInstall();
   live.value = t("quotes.send.done");
   const ready = await preview();
   sending.value = false;
@@ -208,7 +210,7 @@ function complete(item: MissingItem) {
         <p class="text-sm text-muted">{{ t("quotes.pdf.imageNote") }}</p>
       </div>
 
-      <StickyBar :label="t('quotes.pdf.actions')" class="lg:sticky lg:top-4">
+      <StickyBar :label="t('quotes.pdf.actions')" class="lg:sticky lg:top-below-notices">
         <div class="flex w-full flex-wrap gap-2 lg:flex-col" data-testid="pdf-actions">
           <BaseButton
             v-if="sharable"

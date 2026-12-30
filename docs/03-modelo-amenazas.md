@@ -189,9 +189,9 @@ S = suplantación, T = manipulación, R = repudio, I = divulgación, D = denegac
 |---|---|---|---|---|---|
 | T-01 | S, I | Un XSS roba la sesión o actúa en nombre del usuario. | Cookie `HttpOnly`, sin tokens en el navegador (ADR-025); CSP sin `unsafe-inline` ni `unsafe-eval`; prohibido `v-html` | 1, 10 | `test_login_correcto_fija_cookie_de_sesion_con_sus_flags`, `test_toda_respuesta_lleva_las_cabeceras`, regla ESLint `vue/no-v-html` |
 | T-02 | T | Una web ajena hace que el navegador emita una factura o confirme una `PendingAction` (CSRF). | `SameSite` y protección CSRF en mutaciones (ADR-025); la confirmación solo llega desde la UI (ADR-018) | 1, 6 | Fase 7 · STRIDE «Ataques desde el navegador»; ZAP con sesión |
-| T-03 | I | El service worker guarda respuestas de la API y quedan datos en un móvil compartido. | El service worker nunca guarda respuestas de la API; al cerrar sesión no quedan datos (ADR-027) | 10 | Fase 3 · «Service worker» |
+| T-03 | I | El service worker guarda respuestas de la API y quedan datos en un móvil compartido. | El service worker nunca guarda respuestas de la API; al cerrar sesión no quedan datos, tampoco en las demás ventanas (ADR-027) | 10 | `pwa.spec.ts`, «en el dispositivo solo queda la app»; Fase 3 · «Service worker» |
 | T-04 | E | Un PDF con una fuente manipulada ejecuta JavaScript en el visor (CVE-2024-4367). | `pdfjs-dist` ≥ 4.2.67, sin `eval` ni `new Function` en el bundle de pdf.js y CSP sin `unsafe-eval` | 4 | Fase 7 · «Visor en la pantalla de revisión» |
-| T-05 | T | Una escritura sin conexión se encola y se pierde o se duplica. | Sin escrituras offline (RF-MO-03, ADR-027) | 10 | Escenario «Sin conexión en el móvil» |
+| T-05 | T | Una escritura sin conexión se encola y se pierde o se duplica. | Sin escrituras offline (RF-MO-03, ADR-027); si se pierde la respuesta al emitir o al cobrar, se comprueba antes de repetir | 10 | Escenario «Sin conexión en el móvil» (`pwa.spec.ts`); `client.test.ts`, «ninguna escritura sale ni se guarda para después» |
 
 ### 4.2 Proxy del proveedor y borde
 

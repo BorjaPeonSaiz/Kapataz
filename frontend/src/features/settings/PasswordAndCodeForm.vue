@@ -77,6 +77,7 @@ async function submitForm() {
     <FormError :message="message" />
     <div class="flex flex-wrap gap-2">
       <BaseButton
+        write
         type="submit"
         size="lg"
         :variant="danger ? 'danger' : 'primary'"
