@@ -26,7 +26,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 8 reducida, borrado | #39 (`cf1bdb7`) | ADR-039, «Precisiones de la fase 8»; `docs/02` §5.4 |
 | 10, fase 9, demostración desde la app | #41 (`903df99`) | `docs/11` §7; ADR-020 y ADR-024, «Precisiones de la fase 9» |
 | 10, fase 14, PWA | #42 (`fa57332`) | ADR-027, «Precisiones de la fase 14»; `docs/11` §11 |
-| 10, fase 15, estados, conversaciones y «Parar» | #43 | `docs/11` §5.5 y §13.1; ADR-028, «Precisiones de la fase 15» |
+| 10, fase 15, estados, conversaciones y «Parar» | #43 (`e340232`) | `docs/11` §5.5 y §13.1; ADR-028, «Precisiones de la fase 15» |
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 | Aviso de IA, texto nuevo (`2026-12-30`) | #40 (`5787ad2`) | `docs/02`, «Microcopias clave» |
 
@@ -45,7 +45,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Fase 19 reducida** (plan maestro, §7; propuesta 05), en una rama nueva sacada de `origin/main`. Después, la 20. La 6 y la 16 van tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
+1. **Botón «Guardar» en los editores** («Pendiente»), en su propia rama sacada de `origin/main`. Después, la **fase 19 reducida** (plan maestro, §7; propuesta 05), y la 20. La 6 y la 16 van tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
 2. Si Borja encuentra algo al probar la fase 9, se arregla antes, en su propia rama.
 
 ## Espera a Borja
@@ -59,6 +59,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 Solo lo del bloque en curso. Lo demás está en `docs/pendientes.md`, y lo nuevo que no sea de este bloque se apunta allí.
 
+- **Botón «Guardar» abajo del todo en los editores de presupuesto y de factura** (lo pide Borja, 30/12/2026), en su propia rama y antes de la fase 19. Siempre visible, guarda al momento y confirma «Guardado»; el guardado automático se mantiene y el «Guardar ahora» de arriba se quita (confirmado por Borja). Cambia `docs/07` (principio 4 y CA-PR-14, que dicen que no hay botón) y `docs/08`.
 - La propuesta 04 (fila de la fase 2) cita RF-CF-03 como «navegación», pero RF-CF-03 es la exportación de datos. Las pruebas del menú llevan RNF-10 y las del cierre de sesión, RF-AC-02.
 - Los arreglos de las revisiones de las fases 1 (S10-18 a 21), 2, 3, 3b, 4, 5, 8, 9, 14 y 15 no han vuelto a pasar por ellas.
 - Las pruebas de navegador no cubren WebKit, axe ni los escenarios Gherkin (Bloque 11), y descargan el PDF en vez de compartirlo. `ScriptedLlm` repite el identificador de las llamadas entre iteraciones del turno: el orquestador solo los empareja dentro de cada una.
