@@ -189,7 +189,7 @@ export default {
     issueBar: "Emitir",
     review: "Revisar y emitir",
     preview: "Vista previa",
-    previewBar: "Total y vista previa",
+    previewBar: "Acciones de la factura",
     cannotIssue:
       "Todavía no se pueden emitir facturas reales con Kapataz. Puedes probarlo en la demostración.",
     goDemo: "Entrar en la demostración",

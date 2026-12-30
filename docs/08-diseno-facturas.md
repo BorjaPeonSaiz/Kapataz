@@ -240,7 +240,7 @@ El mismo de 07 §5: guardado automático, líneas plegables, «Deshacer» al qui
 | Ayuda de la tercera | «Vivienda alquilada como vivienda habitual, sea el dueño una persona o una empresa. En vigor desde el 1 de diciembre de 2026.» |
 | Origen de la línea | Si sale de un presupuesto, las añadidas llevan «Trabajo adicional». No sale en la factura |
 | Más opciones (plegado) | Retención de IRPF, inversión del sujeto pasivo (solo empresa), garantía (solo completa y final), vencimiento a mano y fecha en que se terminó el trabajo |
-| Barra inferior | «Revisar y emitir» (primario) y «Vista previa» |
+| Barra inferior | «Revisar y emitir» (primario), «Vista previa» y «Guardar» (07 §5.7), anclada también en portátil. El borrador de una rectificativa lleva la misma (§10.2) |
 | «Más» | Borrar borrador |
 
 - **El presupuesto gana también la opción del dueño de una vivienda alquilada** (07 §5.3), con el mismo texto.
@@ -572,7 +572,7 @@ Claves `invoices.*`, `payments.*`, `profile.*` y `demo.*`. Las que ya se han esc
 | `BaseBadge` | Iconos `lock`, `circle`, `return`, `minus` |
 | `ConfirmSheet` | Variante fiscal: cabecera en tinta y botón `fiscal` |
 | `AppHeader` (sale de `App.vue`) | «Más» por debajo de 640 px y banda de la demostración |
-| `components/editor` | Lo común de los borradores con líneas. En la fase 2.6 se copió de presupuestos, porque la línea de factura no tiene id, precio de referencia ni propuesta del catálogo, y el precio es obligatorio. **Se extrajo antes de la fase 5 del Bloque 9b (26/12/2026)**, sin cambiar el comportamiento: `useDocumentDraft` (guardado automático, reintentos, conflicto y «Deshacer»; cada documento pone qué manda y qué vuelca), `lineForm` (campos y validación), `LineCard` y `LinesSection` (lo propio entra por ranuras), `useLineCards` (tarjeta abierta y foco), `useLeaveGuard` y `LeaveSheet`, `DraftStatus`, `SaveErrorAlert`, `DocumentTotals` y `StickyTotal` |
+| `components/editor` | Lo común de los borradores con líneas. En la fase 2.6 se copió de presupuestos, porque la línea de factura no tiene id, precio de referencia ni propuesta del catálogo, y el precio es obligatorio. **Se extrajo antes de la fase 5 del Bloque 9b (26/12/2026)**, sin cambiar el comportamiento: `useDocumentDraft` (guardado automático, reintentos, conflicto y «Deshacer»; cada documento pone qué manda y qué vuelca), `lineForm` (campos y validación), `LineCard` y `LinesSection` (lo propio entra por ranuras), `useLineCards` (tarjeta abierta y foco), `useLeaveGuard` y `LeaveSheet`, `DraftStatus`, `SaveDraftButton` («Guardar» y su confirmación, 30/12/2026), `SaveErrorAlert`, `DocumentTotals` y `StickyTotal` |
 | `components/list` | Lo común de los listados (26/12/2026): `useCursorList` (páginas por cursor), `useListQuery` (filtro y búsqueda en la URL), `ListSearch`, `FilterChips` y `ListResults` (recuento, esqueleto, fallos, vacíos y «Ver más») |
 | Borrador de factura y de rectificativa | Comparten `useIssueFlow`, `IssueBar` e `IssueAlerts` (26/12/2026). Los datos del borrador están en `InvoiceDataFields`, y las fases de la obra, en `useInvoicePhase` e `InvoicePhaseAlerts` |
 | `MissingDataPanel` | Sale de `features/quotes` a `components`; recibe los textos por código |
@@ -607,6 +607,7 @@ Prefijo CA-FA. Entre paréntesis, la fase que los cumple en la interfaz.
 - CA-FA-17. La inversión solo se ofrece con una empresa; la garantía, solo en la completa y en la final.
 - CA-FA-18. La retención va vacía y ofrece el último porcentaje sin aplicarlo.
 - CA-FA-19. La SPA no calcula importes (probado con un servidor que devuelve otros distintos de cantidad × precio).
+- CA-FA-55. «Guardar» está siempre a la vista en el borrador de factura y en el de rectificativa, guarda al momento y lo confirma con «Guardado»; si no puede, dice por qué junto al botón (Borja, 30/12/2026). Se apaga mientras se emite y mientras no se sepa si se emitió. En la rectificativa, un envío sin respuesta se repite antes de confirmar, aunque el texto vuelva a ser el de antes: pudo llegar al servidor.
 
 **Emisión (2.6)**
 - CA-FA-20. Si falta un dato no se abre la hoja: se ve la lista, y cada «Completar» lleva al campo, a «Mis datos» o a la hoja del cliente.

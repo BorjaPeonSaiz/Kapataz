@@ -1,7 +1,8 @@
 // Borrador con líneas que se guarda solo (docs/07 §5.2 a §5.8, docs/08 §8.2). Lo usan el
 // presupuesto y la factura; cada uno pone qué manda, qué vuelca y qué conflictos tiene.
 //
-// - Se guarda al salir de cada campo y a los 800 ms de dejar de escribir; no hay botón «Guardar».
+// - Se guarda al salir de cada campo y a los 800 ms de dejar de escribir. «Guardar» no es
+//   necesario para no perder nada: solo adelanta el guardado.
 // - El servidor devuelve importes y totales; aquí nunca se calculan (RN-02). Mientras llegan, la
 //   pantalla los atenúa.
 // - Con un conflicto 409 el borrador pasa a solo lectura y deja de guardar.
@@ -94,6 +95,12 @@ export function useDocumentDraft<
     return t(`quotes.editor.save.${saveState.value}`);
   });
 
+  /** Por qué está parado el guardado; vacío si no lo está. */
+  const problem = computed(() => {
+    if (saveState.value === "error") return `${statusText.value} ${t(saveErrorKey.value)}`;
+    return ["offline", "invalid", "conflict"].includes(saveState.value) ? statusText.value : "";
+  });
+
   /** Si ya toca enseñar el error de un campo. */
   const shown = (key: string) => attempted.value || touched.has(key);
   /** Un campo abandonado: desde ahora se enseña su error. Las líneas pasan su clave y el campo. */
@@ -135,11 +142,13 @@ export function useDocumentDraft<
     if (dirty.value && !readonly.value) schedule(0);
   }
 
-  /** Guardado explícito («Guardar ahora»): enseña todos los errores. */
+  /** Guardado explícito («Guardar»): enseña todos los errores y no deja nada para después. */
   async function saveNow(): Promise<boolean> {
-    clearTimeout(timer);
     attempted.value = true;
-    return save();
+    const saved = await flush();
+    // En una línea que se añada después, los errores esperan otra vez a salir de cada campo.
+    if (saved) attempted.value = false;
+    return saved;
   }
 
   /** Guarda otra vez aunque no haya cambios, para que el servidor ponga al día lo que calcula. */
@@ -196,6 +205,7 @@ export function useDocumentDraft<
       failures = 0;
       if (complete) {
         dirty.value = false;
+        attempted.value = false;
         saveState.value = "saved";
         announceTotal();
       } else {
@@ -323,6 +333,7 @@ export function useDocumentDraft<
     saveState,
     saveErrorKey,
     statusText,
+    problem,
     announcement,
     calculating,
     stale,

@@ -3,7 +3,9 @@ import { defineComponent, h, nextTick } from "vue";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { RouterView } from "vue-router";
+import { PROBLEM } from "@/api/problem";
 import type { ApiResult } from "@/api/result";
+import { online } from "@/lib/online";
 import { useSessionStore } from "@/stores/session";
 import { testUser } from "@/test/user";
 
@@ -263,6 +265,74 @@ describe("editor del borrador de factura", () => {
     await buttonByText(w, "Entrar en la demostración")!.trigger("click");
     expect(w.find("[role=dialog]").exists()).toBe(true);
   });
+
+  it("CA-FA-55: «Guardar» guarda sin esperar y lo confirma, también en la cuenta normal req('RF-FA-01')", async () => {
+    const { w } = await mountEditor(invoice(), { canIssue: false });
+    const button = w.get("[data-testid=save-draft]");
+    expect(button.text()).toBe("Guardar");
+    await w.get("textarea").setValue("Otra cosa");
+    await button.trigger("click");
+    await settle();
+    expect(api.saveInvoiceDraft).toHaveBeenCalledTimes(1);
+    expect(button.text()).toBe("Guardado");
+  });
+
+  it("CA-FA-55: si no puede guardar, dice por qué junto al botón; con un conflicto se apaga req('RF-FA-01')", async () => {
+    api.saveInvoiceDraft.mockResolvedValueOnce({ ok: false, status: 500, type: PROBLEM.internal });
+    const { w } = await mountEditor();
+    const button = w.get("[data-testid=save-draft]");
+    await w.get("textarea").setValue("Otra cosa");
+    await button.trigger("click");
+    await settle();
+    expect(w.get("[data-testid=save-problem]").text()).toMatch(/^No se ha podido guardar\. \S/);
+    expect(button.text()).toBe("Guardar");
+
+    api.saveInvoiceDraft.mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      type: PROBLEM.invoiceModified,
+    });
+    await button.trigger("click");
+    await settle();
+    expect(button.attributes("aria-disabled")).toBe("true");
+  });
+
+  it("CA-FA-55: «Guardar» se apaga mientras no se sabe si se emitió req('RNF-08')", async () => {
+    api.issueInvoice.mockResolvedValue({ ok: false, status: 0, offline: true });
+    api.getInvoice.mockResolvedValue({ ok: false, status: 0, offline: true });
+    const { w } = await mountEditor();
+    await w.get("[data-testid=review-issue]").trigger("click");
+    await settle();
+    await w.get("[data-testid=sheet-confirm]").trigger("click");
+    await settle();
+    expect(w.get("[data-testid=save-draft]").attributes("aria-disabled")).toBe("true");
+  });
+
+  it("CA-FA-55: con el navegador sin red, «Guardar» se apaga y remite al aviso de arriba req('RF-MO-03')", async () => {
+    const { w } = await mountEditor();
+    online.value = false;
+    await nextTick();
+    const button = w.get("[data-testid=save-draft]");
+    expect(button.attributes("aria-disabled")).toBe("true");
+    expect(button.attributes("aria-describedby")).toBe("offline-notice");
+    online.value = true;
+  });
+
+  it.each([true, false])(
+    "tras «Guardar» (con cambios: %s), una línea nueva no pide el precio al escribir su concepto req('RF-FA-01')",
+    async (changes) => {
+      const { w } = await mountEditor();
+      if (changes) await w.get("textarea").setValue("Otra cosa");
+      await w.get("[data-testid=save-draft]").trigger("click");
+      await settle();
+      expect(w.get("[data-testid=save-draft]").text()).toBe("Guardado");
+
+      await w.get("[data-add-line]").trigger("click");
+      await settle();
+      await w.get("[data-field=description] input").setValue("Enchufe");
+      expect(w.findAll("[aria-invalid=true]")).toHaveLength(0);
+    },
+  );
 
   it("CA-FA-20: si falta un dato se ve la lista y no la hoja req('RF-FA-01')", async () => {
     api.getIssueSummary.mockResolvedValue({

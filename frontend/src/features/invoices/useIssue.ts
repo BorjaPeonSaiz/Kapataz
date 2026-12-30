@@ -2,7 +2,7 @@
 // (`issue-summary`) y se manda tal cual al emitir: si algo ha cambiado (número, fecha, exceso),
 // el servidor no emite y devuelve el resumen nuevo. Con la red caída a mitad no se dice que haya
 // fallado: se comprueba la factura antes de ofrecer emitir otra vez.
-import { ref, shallowRef } from "vue";
+import { computed, ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { PROBLEM, problemMessageKey } from "@/api/problem";
 import { suggestInstall } from "@/features/pwa/install";
@@ -25,6 +25,8 @@ export function useIssue(invoiceId: () => string) {
   const { t } = useI18n();
   const store = useQuotesStore();
   const phase = ref<IssuePhase>("idle");
+  /** Se está emitiendo o no se sabe si se emitió: puede que ya no sea un borrador. */
+  const maybeIssued = computed(() => ["issuing", "checking", "unknown"].includes(phase.value));
   const summary = shallowRef<IssueSummary | null>(null);
   const accepted = ref(false);
   /** El resumen ha cambiado con la hoja abierta: `number` si es otro número. */
@@ -119,5 +121,5 @@ export function useIssue(invoiceId: () => string) {
     return null;
   }
 
-  return { phase, summary, accepted, changed, error, review, cancel, confirm, check };
+  return { phase, maybeIssued, summary, accepted, changed, error, review, cancel, confirm, check };
 }

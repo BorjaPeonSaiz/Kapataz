@@ -20,6 +20,13 @@ test("hacer una factura, emitirla, cobrarla y descargarla req('RF-FA-01') req('R
   await page.getByRole("textbox", { name: "Precio sin IVA" }).fill("38");
   await expect(page.getByRole("complementary")).toContainText("137,94 €");
 
+  // «Guardar» está a la vista sin bajar hasta el final, y lo confirma.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const save = page.getByTestId("save-draft");
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await save.click();
+  await expect(save).toHaveText("Guardado");
+
   // El número sale al emitir, y es el que sigue a las cuatro facturas de ejemplo.
   await page.getByRole("button", { name: "Revisar y emitir" }).click();
   const issue = page.getByRole("dialog", { name: "Emitir factura" });

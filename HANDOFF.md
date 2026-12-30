@@ -30,7 +30,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 | Aviso de IA, texto nuevo (`2026-12-30`) | #40 (`5787ad2`) | `docs/02`, «Microcopias clave» |
 
-**Última verificación completa** (30/12/2026, fase 15, tras las correcciones): estáticas en verde; 6.696 pruebas del backend con PostgreSQL (22 saltadas porque piden Linux, Tesseract o modelos de voz que no están en local), `domain/` al 99 % con las pruebas sin base de datos; SPA con type-check, eslint, 1.207 pruebas, build y 24 de navegador; gitleaks, Trivy, Semgrep y audits sin hallazgos. `/code-review medium` (7 hallazgos) y las dos revisiones: `seguridad-ia` encontró uno alto, S15-01 (al parar una respuesta, su gasto de IA contaba cero), corregido. Corregidos también RC-15-01 a 08, S15-02, S15-04, S15-05 y dos anteriores a la fase; el resto, en `docs/pendientes.md`.
+**Última verificación completa** (30/12/2026, botón «Guardar», solo SPA): estáticas en verde; 6.696 pruebas del backend con PostgreSQL (22 saltadas porque piden Linux, Tesseract o modelos de voz que no están en local), `domain/` al 99 %; SPA con type-check, eslint, 1.221 pruebas, build y 26 de navegador; gitleaks, Trivy, Semgrep y audits sin hallazgos. `/code-review medium` (4 hallazgos), `seguridad-ia` (SG-01, media: la rectificativa podía decir «Guardado» con otro motivo en el servidor; y dos bajas) y `revisor-codigo` (RC-01 a 05), todos corregidos; las correcciones no han vuelto a pasar por las revisiones.
 
 - **Prueba manual de las fases 3 y 4** (Borja, 28/12/2026, Chrome en Windows, en local): bien el registro, la verificación del correo, la verificación en dos pasos con una app de códigos, el código de recuperación y el cierre de otra sesión. Sin probar a mano: el bloqueo por intentos, la recuperación de la contraseña y la app en un móvil real.
 - **Prueba manual de la fase 5** (Borja, 29/12/2026, PowerShell en Windows, en local): bien los ajustes, los valores rechazados y el alta del superadministrador con `kapataz-admin`. Encontró que `local-up.sh` no creaba los roles desde Git Bash; corregido. Sin probar a mano: la petición del código al subir un límite, que aún no tiene pantalla.
@@ -45,7 +45,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Botón «Guardar» en los editores** («Pendiente»), en su propia rama sacada de `origin/main`. Después, la **fase 19 reducida** (plan maestro, §7; propuesta 05), y la 20. La 6 y la 16 van tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
+1. **Botón «Guardar» en los editores:** terminado en la rama `boton-guardar-editores`, con commit local. Falta que Borja lo pruebe y dé permiso para el push y el PR. Después, tras un `/clear`, la **fase 19 reducida** (plan maestro, §7; propuesta 05), y la 20. La 6 y la 16 van tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
 2. Si Borja encuentra algo al probar la fase 9, se arregla antes, en su propia rama.
 
 ## Espera a Borja
@@ -59,7 +59,6 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 Solo lo del bloque en curso. Lo demás está en `docs/pendientes.md`, y lo nuevo que no sea de este bloque se apunta allí.
 
-- **Botón «Guardar» abajo del todo en los editores de presupuesto y de factura** (lo pide Borja, 30/12/2026), en su propia rama y antes de la fase 19. Siempre visible, guarda al momento y confirma «Guardado»; el guardado automático se mantiene y el «Guardar ahora» de arriba se quita (confirmado por Borja). Cambia `docs/07` (principio 4 y CA-PR-14, que dicen que no hay botón) y `docs/08`.
 - La propuesta 04 (fila de la fase 2) cita RF-CF-03 como «navegación», pero RF-CF-03 es la exportación de datos. Las pruebas del menú llevan RNF-10 y las del cierre de sesión, RF-AC-02.
 - Los arreglos de las revisiones de las fases 1 (S10-18 a 21), 2, 3, 3b, 4, 5, 8, 9, 14 y 15 no han vuelto a pasar por ellas.
 - Las pruebas de navegador no cubren WebKit, axe ni los escenarios Gherkin (Bloque 11), y descargan el PDF en vez de compartirlo. `ScriptedLlm` repite el identificador de las llamadas entre iteraciones del turno: el orquestador solo los empareja dentro de cada una.
@@ -80,6 +79,7 @@ Las de la verificación (vitest, Prettier, mypy, puertos, PostgreSQL de pruebas,
 - **HTTPS local:** `https://localhost:8443` deja HSTS fijado y rompe `http://localhost:8000`; entra por la IP o por `127.0.0.1`. No mezcles órdenes de Compose a mano con `local-up.sh`: recrea `kapataz-db`, sin perder datos.
 - **PDF en Windows:** el worker no puede leerlos (su bucle de eventos no lanza subprocesos) y el documento se queda «leyendo». Las subidas se prueban en Docker, no con `tests/browser/server.py` en local.
 - **Logs de procrastinate:** escribe los argumentos de cada tarea. Solo pueden ser identificadores.
+- **Suite en paralelo:** tres partes a la vez (`tests/integration`, `tests/e2e_api` y el resto), cada una con su PostgreSQL y su `COVERAGE_FILE`, no se estorban: 21 minutos, los que tarda la de integración.
 - **Suite por partes en segundo plano:** parar la tarea no mata sus pytest. Comprueba que no queda ninguno antes de relanzar, o dos tandas comparten base y registro y dan fallos falsos.
 - **Paso del CI con Compose:** necesita `KAPATAZ_IMAGE_TAG: ${{ env.IMAGE_TAG }}`; sin ella busca `kapataz:local`, que en GitHub no existe.
 - **Red `kronoqr-app`:** es la de desarrollo de KronoQR y Kapataz se une a ella. No se borra nunca.
