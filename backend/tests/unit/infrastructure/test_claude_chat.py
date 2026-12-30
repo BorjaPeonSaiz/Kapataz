@@ -367,8 +367,14 @@ def test_las_llamadas_llegan_al_final_y_la_respuesta_vuelve_tal_cual_al_modelo()
     events = collect(llm.stream_chat(chat_request("Busca a [CLIENTE_1]", tools=[SEARCH_TOOL])))
 
     kinds = [type(event).__name__ for event in events]
-    assert kinds == ["TextDelta", "ToolCallRequested", "UsageReported", "ChatFinished"]
-    call, finished = events[1], events[-1]
+    assert kinds == [
+        "UsageReported",
+        "TextDelta",
+        "ToolCallRequested",
+        "UsageReported",
+        "ChatFinished",
+    ]
+    call, finished = events[2], events[-1]
     assert isinstance(call, ToolCallRequested)
     assert (call.call_id, call.name, dict(call.arguments)) == (
         "toolu_1",
@@ -438,7 +444,11 @@ def test_un_rechazo_es_un_error_con_los_tokens_y_lo_emitido_se_descarta():
     assert error.stop_reason == "refusal"
     assert error.usage is not None
     assert error.usage.output_tokens == 85
-    assert [type(event).__name__ for event in events] == ["TextDelta", "UsageReported"]
+    assert [type(event).__name__ for event in events] == [
+        "UsageReported",
+        "TextDelta",
+        "UsageReported",
+    ]
 
 
 @pytest.mark.req("RNF-08")
@@ -514,7 +524,11 @@ def test_un_error_a_mitad_del_flujo_cuenta_la_entrada_y_no_se_reintenta():
     events, error = collect_until_error(api.llm(max_retries=2).stream_chat(chat_request("h")))
 
     assert type(error) is LlmUnavailableError
-    assert [type(event).__name__ for event in events] == ["TextDelta", "UsageReported"]
+    assert [type(event).__name__ for event in events] == [
+        "UsageReported",
+        "TextDelta",
+        "UsageReported",
+    ]
     usage = events[-1]
     assert isinstance(usage, UsageReported)
     assert usage.complete is False
@@ -531,7 +545,8 @@ def test_un_corte_de_la_conexion_o_un_flujo_incompleto_es_no_disponible():
         events, error = collect_until_error(Api(response).llm().stream_chat(chat_request("h")))
         assert type(error) is LlmUnavailableError
         assert error.__cause__ is None
-        assert isinstance(events[0], TextDelta)
+        # La entrada, ya; el texto; y lo gastado hasta el corte.
+        assert [type(event) for event in events[:2]] == [UsageReported, TextDelta]
         assert isinstance(events[-1], UsageReported)
         assert events[-1].complete is False
 
@@ -639,6 +654,10 @@ def test_si_quien_consume_abandona_la_respuesta_el_flujo_se_cierra():
         stream = cast(
             "AsyncGenerator[ChatEvent]", Api(response).llm().stream_chat(chat_request("h"))
         )
+        # La entrada se sabe antes que el texto: al parar ya no habría a quién decírsela.
+        first = await anext(stream)
+        assert isinstance(first, UsageReported)
+        assert (first.usage.input_tokens, first.complete) == (1200, False)
         assert isinstance(await anext(stream), TextDelta)
         await stream.aclose()
 

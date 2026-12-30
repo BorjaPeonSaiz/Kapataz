@@ -69,7 +69,7 @@ from kapataz.application.ports.email import AccountEmailKind, AccountEmailQueue
 from kapataz.application.ports.embeddings import EmbeddingModel, Vector
 from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.invoice_book import InvoiceBookEntry, InvoiceBookReader
-from kapataz.application.ports.pending_actions import PendingActionRepository
+from kapataz.application.ports.pending_actions import PendingActionRepository, ProposalRef
 from kapataz.application.ports.persistence import AccountRepository
 from kapataz.application.ports.platform import AllowedEmail, PlatformChange, PlatformRepository
 from kapataz.application.ports.purchase_queries import (
@@ -1385,6 +1385,14 @@ class MemoryPendingActions(_Scoped):
             and action.status is PendingActionStatus.PENDING
             and not action.is_expired_at(at)
         )
+
+    async def of_conversation(self, conversation_id: ConversationId) -> tuple[ProposalRef, ...]:
+        found = [
+            ProposalRef(action.id, action.agent_run_id, action.created_at)
+            for action in self._s.pending_actions.values()
+            if action.tenant_id == self._tenant and action.conversation_id == conversation_id
+        ]
+        return tuple(sorted(found, key=lambda ref: (ref.created_at, ref.id)))
 
     async def get_for_update(self, action_id: PendingActionId) -> PendingAction | None:
         self._uow.lock_log.append(f"pending_action:{action_id}")

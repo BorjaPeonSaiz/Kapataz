@@ -189,9 +189,9 @@ function complete(item: MissingItem) {
           <p class="sr-only" role="status">{{ t("quotes.pdf.loading") }}</p>
         </div>
         <BaseAlert
-          v-else-if="pdfState === 'error' || !blob"
-          tone="danger"
-          :title="t('quotes.pdf.error.title')"
+          v-else-if="pdfState !== 'ready' || !blob"
+          :tone="pdfState === 'offline' ? 'warning' : 'danger'"
+          :title="t(pdfState === 'offline' ? 'common.offline' : 'quotes.pdf.error.title')"
         >
           {{ t("quotes.pdf.error.body") }}
           <template #actions>

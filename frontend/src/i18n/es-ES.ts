@@ -1,6 +1,7 @@
 // Textos de usuario en español de España (RNF-11). Claves por funcionalidad.
 import quotes from "./quotes";
 import catalog from "./catalog";
+import conversations from "./conversations";
 import invoices from "./invoices";
 import profile from "./profile";
 import purchases from "./purchases";
@@ -10,6 +11,7 @@ import settings from "./settings";
 export default {
   quotes,
   catalog,
+  conversations,
   invoices,
   purchases,
   ...settings,
@@ -37,6 +39,8 @@ export default {
   },
   common: {
     loading: "Cargando…",
+    offline: "Sin conexión. Se cargará cuando vuelva.",
+    retry: "Volver a intentarlo",
     optional: "opcional",
     minus: "menos",
   },
@@ -65,7 +69,7 @@ export default {
         "La contraseña es demasiado débil. Usa una más larga y que no sea fácil de adivinar.",
       invalidEmail: "El correo electrónico no es válido. Revisa que lo has escrito bien.",
       invalidLink: "El enlace no es válido o ha caducado. Pide uno nuevo.",
-      notAuthenticated: "Tu sesión ha terminado. Entra de nuevo para continuar.",
+      notAuthenticated: "Tu sesión se ha cerrado. Entra de nuevo para continuar.",
       notFound: "No encontramos lo que buscas.",
       approvalBlocked:
         "El documento tiene puntos pendientes de revisar. Revísalos antes de aprobarlo.",
@@ -323,7 +327,10 @@ export default {
     placeholder: "Escribe tu mensaje…",
     aiLine: "Responde una IA. Revisa lo importante.",
     send: "Enviar",
-    sending: "Enviando…",
+    stop: "Parar",
+    stopLabel: "Parar la respuesta",
+    stopped: "Respuesta interrumpida",
+    truncated: "Se ven solo los últimos mensajes de esta conversación.",
     you: "Tú",
     assistant: "Asistente",
     typing: "El asistente está escribiendo",
@@ -563,6 +570,8 @@ export default {
       results: "Sin resultados | 1 resultado | {count} resultados",
       failed: "No se ha podido consultar.",
       gone: "Cómo lo calculé solo se ve mientras no recargues la página.",
+      reopened:
+        "Los enlaces a los documentos y cómo lo calculé no se guardan. Vuelve a preguntarlo para verlos.",
       step: {
         searchCustomers: "Búsqueda de clientes",
         totalInvoiced: "Total facturado",
@@ -702,6 +711,7 @@ export default {
       purchases: "Compras",
       problems: "Con problemas",
       excluded: "Excluidos",
+      clear: "Quitar el filtro",
     },
     list: {
       label: "Lista de documentos",
@@ -759,7 +769,7 @@ export default {
     loading: "Cargando documentos",
     error: {
       list: "No se han podido cargar tus documentos. No se ha perdido nada. Vuelve a intentarlo.",
-      retry: "Reintentar",
+      retry: "Volver a intentarlo",
       save: "No se han guardado los cambios. Revisa los datos marcados.",
       network: "No se ha podido completar la acción. No se ha guardado nada. Inténtalo de nuevo.",
     },
@@ -996,6 +1006,7 @@ export default {
     },
     pdf: {
       region: "Documento original",
+      loadError: "No se ha podido cargar el documento original. No se ha perdido nada.",
       page: "Página {page} de {total}",
       pageImage: "Página {page} de {total} del documento original",
       prev: "Página anterior",

@@ -94,6 +94,7 @@ NO_AI_ROUTES = {
     "POST /api/auth/second-factor/activate",
     "POST /api/auth/second-factor/recovery-codes",
     "POST /api/auth/second-factor/disable",
+    "DELETE /api/conversations/{conversation_id}",
     "DELETE /api/auth/sessions/{session_id}",
     "POST /api/auth/sessions/close-others",
     "POST /api/auth/logout",

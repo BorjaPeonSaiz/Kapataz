@@ -7,6 +7,7 @@ import { computed, reactive, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { PROBLEM, problemMessageKey } from "@/api/problem";
 import BaseAlert from "@/components/base/BaseAlert.vue";
+import BaseButton from "@/components/base/BaseButton.vue";
 import BaseField from "@/components/base/BaseField.vue";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
 import { download } from "@/features/quotes/usePdfDelivery";
@@ -52,6 +53,8 @@ const summary = ref<ExportSummary | null>(null);
 // `idle`: «Entre dos fechas» sin las dos fechas en orden.
 const state = ref<"idle" | "loading" | "ready" | "error">("loading");
 const failure = ref("");
+/** El resumen no ha llegado, y pedirlo otra vez puede servir. */
+const retriable = ref(false);
 const done = ref("");
 const busy = ref(false);
 let seq = 0;
@@ -73,6 +76,13 @@ const period = computed<ExportPeriod | null>(() => {
   }
 });
 
+function retrySummary() {
+  if (!period.value) return;
+  failure.value = "";
+  state.value = "loading";
+  void loadSummary(period.value);
+}
+
 async function loadSummary(wanted: ExportPeriod) {
   const mine = ++seq;
   const r = quotes.observe(await getExportSummary(wanted));
@@ -84,6 +94,7 @@ async function loadSummary(wanted: ExportPeriod) {
   }
   summary.value = null;
   state.value = "error";
+  retriable.value = r.type !== PROBLEM.tooManyDocuments && r.type !== PROBLEM.periodInvalid;
   failure.value =
     r.type === PROBLEM.tooManyDocuments
       ? t("invoices.export.tooMany")
@@ -247,7 +258,11 @@ async function save() {
         </template>
         <p v-if="done" class="text-sm text-text">{{ done }}</p>
       </div>
-      <BaseAlert v-if="failure" tone="danger" :title="failure" />
+      <BaseAlert v-if="failure" tone="danger" :title="failure">
+        <template v-if="state === 'error' && retriable" #actions>
+          <BaseButton variant="secondary" @click="retrySummary">{{ t("common.retry") }}</BaseButton>
+        </template>
+      </BaseAlert>
     </div>
   </ConfirmSheet>
 </template>

@@ -3,11 +3,11 @@
 import { nextTick, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { PROBLEM, problemMessageKey } from "@/api/problem";
-import type { ApiFailure } from "@/api/result";
+import { failedState, type ApiFailure } from "@/api/result";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
+import LoadState from "@/components/base/LoadState.vue";
 import FormError from "@/features/account/FormError.vue";
-import { useSessionLost } from "@/features/account/useSessionLost";
 import PasswordAndCodeForm from "./PasswordAndCodeForm.vue";
 import RecoveryCodes from "./RecoveryCodes.vue";
 import SecondFactorSetupSteps from "./SecondFactorSetup.vue";
@@ -21,10 +21,9 @@ import {
 } from "./securityApi";
 
 const { t } = useI18n();
-const sessionLost = useSessionLost();
 
 const status = ref<SecondFactor | null>(null);
-const failed = ref(false);
+const failed = ref<"offline" | "error" | null>(null);
 const setup = ref<SecondFactorSetup | null>(null);
 const codes = ref<string[] | null>(null);
 const asking = ref<"renew" | "disable" | null>(null);
@@ -40,13 +39,11 @@ async function focusOn(selector: "h2" | "form input:not([hidden])") {
 }
 
 async function load() {
-  failed.value = false;
+  failed.value = null;
   const r = await getSecondFactor();
   // Si no se sabe cómo está, no se enseña cómo estaba.
   status.value = r.ok ? r.data : null;
-  if (r.ok) return;
-  if (r.type === PROBLEM.notAuthenticated) sessionLost();
-  else failed.value = true;
+  if (!r.ok) failed.value = failedState(r);
 }
 onMounted(load);
 
@@ -63,7 +60,6 @@ async function prepare() {
 }
 
 async function explain(r: ApiFailure) {
-  if (r.type === PROBLEM.notAuthenticated) return sessionLost();
   if (r.type === PROBLEM.secondFactorChanged) return stale();
   error.value = t(r.offline ? "errors.network" : problemMessageKey(r));
 }
@@ -174,12 +170,12 @@ async function finish(message: string) {
         {{ t("settings.security.factor.start") }}
       </BaseButton>
     </template>
-    <template v-else-if="failed">
-      <p role="alert" class="text-text">{{ t("settings.security.factor.loadError") }}</p>
-      <BaseButton class="self-start" variant="secondary" @click="load">
-        {{ t("settings.usage.retry") }}
-      </BaseButton>
-    </template>
-    <p v-else role="status" class="text-muted">{{ t("settings.security.loading") }}</p>
+    <LoadState
+      v-else
+      :state="failed ?? 'loading'"
+      :loading="t('settings.security.loading')"
+      :error="t('settings.security.factor.loadError')"
+      @retry="load"
+    />
   </section>
 </template>

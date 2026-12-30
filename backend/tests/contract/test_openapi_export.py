@@ -67,6 +67,13 @@ _PENDING_ACTION_ROUTES = {
 }
 
 
+_CONVERSATION_ROUTES = {
+    ("get", "/api/conversations"),
+    ("get", "/api/conversations/{conversation_id}"),
+    ("delete", "/api/conversations/{conversation_id}"),
+}
+
+
 _QUOTE_ROUTES = {
     ("get", "/api/quotes"),
     ("post", "/api/quotes"),
@@ -187,6 +194,7 @@ def test_contrato_publica_las_rutas_de_la_ingesta():
     assert published == (
         {(m, p) for m, p in _DOCUMENT_ROUTES}
         | {(m, p) for p in _BLOCK_1_PATHS for m in paths[p]}
+        | _CONVERSATION_ROUTES
         | _PENDING_ACTION_ROUTES
         | _QUOTE_ROUTES
         | _BILLING_ROUTES

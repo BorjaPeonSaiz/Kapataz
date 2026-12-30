@@ -20,7 +20,6 @@ export default {
     "Tu suscripción ha terminado. Puedes ver y descargar tus presupuestos, pero no crear ni modificar.",
   offline: {
     title: "No hay conexión",
-    body: "No se ha guardado nada. Inténtalo cuando vuelva.",
   },
   list: {
     title: "Presupuestos",
@@ -104,7 +103,6 @@ export default {
     untitled: "Presupuesto",
     notFound: "Este presupuesto no existe o ya no está disponible.",
     goList: "Ir a Presupuestos",
-    retry: "Volver a intentarlo",
     leave: {
       title: "Hay cambios sin guardar",
       body: "Si sales ahora, lo último que has escrito se perderá.",

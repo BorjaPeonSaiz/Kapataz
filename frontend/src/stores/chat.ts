@@ -6,6 +6,7 @@ import type { Proposal } from "@/features/chat/proposal";
 import { toChatEvent, type ChatStep, type ChatUsage } from "@/features/chat/sse";
 import {
   clearChat,
+  deletedElsewhere,
   dismissUsage,
   isUsageDismissed,
   loadChat,
@@ -13,6 +14,7 @@ import {
   type StoredMessage,
 } from "@/features/chat/storage";
 import { isProposalTool } from "@/features/chat/tools";
+import { getConversation } from "@/features/conversations/api";
 import { readSse } from "@/lib/sse";
 import { trackUnsaved } from "@/lib/unsavedWork";
 import { useSessionStore } from "@/stores/session";
@@ -30,6 +32,11 @@ export interface ChatMessage extends StoredMessage {
 export type ChatProblem =
   "offline" | "unavailable" | "other" | "limit" | "subscription" | "gone" | "busy" | null;
 
+// Lo que espera «Parar» a que el servidor diga qué conversación ha empezado.
+const STOP_WAIT_MS = 2_000;
+/** Qué pasa al reabrir una conversación; `busy`: hay una respuesta en curso. */
+export type OpenResult = "opened" | "busy" | "gone" | "offline" | "failed";
+
 // Sin ningún evento nuevo durante tanto tiempo, el turno se considera lento.
 const SLOW_AFTER_MS = 10_000;
 
@@ -38,6 +45,8 @@ export const useChatStore = defineStore("chat", () => {
 
   const messages = ref<ChatMessage[]>([]);
   const conversationId = ref<string | null>(null);
+  /** La conversación reabierta tiene mensajes más antiguos, que no se enseñan. */
+  const truncated = ref(false);
   // Texto del asistente que está llegando. null = no hay respuesta en curso.
   const pending = ref<string | null>(null);
   // Herramienta que se está consultando ahora (se retira al llegar el primer texto) y la
@@ -83,7 +92,16 @@ export const useChatStore = defineStore("chat", () => {
   // Época de sesión (sube con cada reset) y controlador del turno en curso.
   let epoch = 0;
   let turnController: AbortController | null = null;
-  let snapshot: { messages: ChatMessage[]; conversationId: string | null } | null = null;
+  /** Se ha pulsado «Parar» y la respuesta todavía no se ha cortado. */
+  const stopping = ref(false);
+  let stopTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Las que se han borrado: una respuesta que venía de camino no las devuelve a la pantalla. */
+  const forgotten = new Set<string>();
+  let snapshot: {
+    messages: ChatMessage[];
+    conversationId: string | null;
+    truncated: boolean;
+  } | null = null;
 
   function armSlow() {
     if (slowTimer) clearTimeout(slowTimer);
@@ -97,26 +115,35 @@ export const useChatStore = defineStore("chat", () => {
     if (slowTimer) clearTimeout(slowTimer);
     slowTimer = null;
     slow.value = false;
+    if (stopTimer) clearTimeout(stopTimer);
+    stopTimer = null;
+    stopping.value = false;
     pending.value = null;
     activeTool.value = null;
     firstTool.value = null;
   }
 
   function persist() {
-    const accountId = session.user?.user_id;
-    if (!accountId) return;
+    const owner = session.user;
+    if (!owner) return;
     if (messages.value.length === 0) clearChat();
-    else saveChat(accountId, { conversationId: conversationId.value, messages: messages.value });
+    else
+      saveChat(owner, {
+        conversationId: conversationId.value,
+        messages: messages.value,
+        truncated: truncated.value,
+      });
   }
 
   /** Recupera la conversación guardada de esta cuenta, si la hay (al abrir la vista). */
   function restore() {
-    const accountId = session.user?.user_id;
-    if (!accountId || sending.value || messages.value.length > 0) return;
-    const stored = loadChat(accountId);
+    const owner = session.user;
+    if (!owner || sending.value || messages.value.length > 0) return;
+    const stored = loadChat(owner);
     if (!stored || stored.messages.length === 0) return;
     messages.value = stored.messages;
     conversationId.value = stored.conversationId;
+    truncated.value = stored.truncated === true;
     nextId = Math.max(...stored.messages.map((m) => m.id)) + 1;
   }
 
@@ -139,7 +166,7 @@ export const useChatStore = defineStore("chat", () => {
   function finishAnswer(
     steps: ChatStep[],
     sources: ChatMessage["sources"],
-    truncated: boolean,
+    sourcesTruncated: boolean,
     proposal: Proposal | null,
   ) {
     const text = pending.value ?? "";
@@ -151,12 +178,24 @@ export const useChatStore = defineStore("chat", () => {
         text,
         hadDetail: shown.length > 0 || undefined,
         sources: sources?.length ? sources : undefined,
-        sourcesTruncated: sources?.length && truncated ? true : undefined,
+        sourcesTruncated: sources?.length && sourcesTruncated ? true : undefined,
         steps: shown.length > 0 ? shown : undefined,
         proposalId: proposal?.id,
       });
       if (proposal) setProposal(proposal);
     }
+  }
+
+  /** «Parar»: lo recibido se queda, y dice que está a medias aunque no llegara a haber texto. */
+  function finishStopped(text: string, proposal: Proposal | null) {
+    messages.value.push({
+      id: nextId++,
+      role: "assistant",
+      text,
+      stopped: true,
+      proposalId: proposal?.id,
+    });
+    if (proposal) setProposal(proposal);
   }
 
   function finishCut(text: string, proposal: Proposal | null) {
@@ -176,7 +215,7 @@ export const useChatStore = defineStore("chat", () => {
   async function runTurn(message: string) {
     const steps: ChatStep[] = [];
     let sources: ChatMessage["sources"];
-    let truncated = false;
+    let sourcesTruncated = false;
     let turnUsage: ChatUsage | null = null;
     let proposal: Proposal | null = null;
     let gotEvent = false;
@@ -204,20 +243,14 @@ export const useChatStore = defineStore("chat", () => {
         signal: controller.signal,
       });
       if (stale()) return;
-      if (response.status === 401) {
-        endTurn();
-        reset();
-        session.clear();
-        return;
-      }
       if (!response.ok || !data) {
         endTurn();
         const type = problemType(error);
         if (type === PROBLEM.subscriptionInactive) fail("subscription");
         else if (type === PROBLEM.conversationNotFound) {
-          // Caducó (90 días): se empieza una nueva y el texto vuelve al campo.
-          removeLastUserMessage();
-          conversationId.value = null;
+          // Caducó (90 días) o se borró en otro sitio: se empieza una nueva, sin nada de la
+          // anterior, y el texto vuelve al campo.
+          empty();
           fail("gone");
           draftToRestore.value = message;
         } else if (response.status === 429 && type === PROBLEM.tooManyRequests) {
@@ -239,8 +272,10 @@ export const useChatStore = defineStore("chat", () => {
         if (e.kind === "unknown") continue;
         gotEvent = true;
         armSlow();
-        if (e.kind === "conversation") conversationId.value = e.conversationId;
-        else if (e.kind === "tool") {
+        if (e.kind === "conversation") {
+          conversationId.value = e.conversationId;
+          if (stopping.value) controller.abort();
+        } else if (e.kind === "tool") {
           if (pending.value === "") activeTool.value = e.tool;
           firstTool.value ??= e.tool;
         } else if (e.kind === "step") steps.push(e.step);
@@ -250,11 +285,11 @@ export const useChatStore = defineStore("chat", () => {
           pending.value = (pending.value ?? "") + e.text;
         } else if (e.kind === "sources") {
           sources = e.sources;
-          truncated = e.truncated;
+          sourcesTruncated = e.truncated;
         } else if (e.kind === "usage") turnUsage = e.usage;
         else if (e.kind === "done") {
           ended = true;
-          finishAnswer(steps, sources, truncated, proposal);
+          finishAnswer(steps, sources, sourcesTruncated, proposal);
           if (turnUsage) {
             usage.value = turnUsage;
             if (turnUsage.limit_reached || turnUsage.percent_used >= 100) {
@@ -286,20 +321,39 @@ export const useChatStore = defineStore("chat", () => {
       }
       if (stale()) return;
       if (!ended) {
-        // El flujo se cerró sin `done` ni `error`: respuesta cortada.
-        fail("unavailable");
-        finishCut(pending.value ?? "", proposal);
+        // El flujo se cerró sin `done` ni `error`: lo ha parado el usuario o se ha cortado.
+        if (stopping.value) finishStopped(pending.value ?? "", proposal);
+        else {
+          fail("unavailable");
+          finishCut(pending.value ?? "", proposal);
+        }
       }
     } catch {
       // Turno abortado por un reset(): sin error ni escritura alguna.
       if (stale()) return;
-      // Sin red (nada llegó: no se envió) o corte a mitad de la respuesta.
-      fail(gotEvent ? "unavailable" : "offline");
-      finishCut(pending.value ?? "", proposal);
+      if (stopping.value) finishStopped(pending.value ?? "", proposal);
+      else {
+        // Sin red (nada llegó: no se envió) o corte a mitad de la respuesta.
+        fail(gotEvent ? "unavailable" : "offline");
+        finishCut(pending.value ?? "", proposal);
+      }
     }
     if (turnController === controller) turnController = null;
     endTurn();
     persist();
+  }
+
+  /**
+   * Corta la respuesta en curso. El servidor cierra el turno al irse el navegador. En una
+   * conversación nueva espera antes a saber cuál es, que es lo primero que llega: sin ella, el
+   * siguiente mensaje empezaría otra.
+   */
+  function stop() {
+    if (!sending.value || stopping.value) return;
+    stopping.value = true;
+    const controller = turnController;
+    if (conversationId.value) controller?.abort();
+    else stopTimer = setTimeout(() => controller?.abort(), STOP_WAIT_MS);
   }
 
   async function send(text: string, options: { retry?: boolean } = {}) {
@@ -334,16 +388,102 @@ export const useChatStore = defineStore("chat", () => {
     await send(user.text, { retry: true });
   }
 
+  /**
+   * Vuelve a una conversación guardada en el servidor, y la deja como la actual. Con `signal`
+   * abortada, quien la pidió ya se ha ido y no se cambia nada.
+   */
+  async function open(id: string, signal?: AbortSignal): Promise<OpenResult> {
+    restore();
+    if (sending.value) return "busy";
+    // Ya está aquí, y con las fuentes y los pasos que el servidor no guarda.
+    const here = () => id === conversationId.value && messages.value.length > 0;
+    if (here() && !truncated.value) return "opened";
+    const myEpoch = epoch;
+    const r = await getConversation(id, signal);
+    if (epoch !== myEpoch || signal?.aborted) return "failed";
+    // Se ha borrado mientras llegaba.
+    if (forgotten.has(id)) return "gone";
+    if (sending.value) return "busy";
+    if (!r.ok && r.status === 404) {
+      forget(id);
+      return "gone";
+    }
+    // Lo que ya se tiene de ella vale, aunque no se haya podido completar.
+    if (!r.ok && here()) return "opened";
+    if (!r.ok) return r.offline ? "offline" : "failed";
+    messages.value = r.data.messages.map((m) => ({
+      id: nextId++,
+      role: m.role,
+      text: m.text,
+      hadDetail: m.had_detail || undefined,
+      reopened: m.had_detail || undefined,
+      proposalId: m.proposal_id ?? undefined,
+    }));
+    conversationId.value = r.data.id;
+    truncated.value = r.data.truncated;
+    proposals.value = {};
+    leaveNew();
+    persist();
+    return "opened";
+  }
+
+  /** Sin mensajes ni conversación: tampoco el contenido de sus propuestas. */
+  function empty() {
+    messages.value = [];
+    conversationId.value = null;
+    truncated.value = false;
+    proposals.value = {};
+  }
+
+  /** La conversación se ha borrado: no queda nada de ella en esta pestaña. */
+  function forget(id: string) {
+    forgotten.add(id);
+    restore();
+    if (snapshot?.conversationId === id) {
+      snapshot = null;
+      newState.value = null;
+      proposals.value = {};
+    }
+    if (conversationId.value !== id) return;
+    // Si está respondiendo, lo que llegue ya no es de ninguna conversación.
+    epoch++;
+    turnController?.abort();
+    turnController = null;
+    endTurn();
+    empty();
+    clearProblem();
+    clearChat();
+  }
+  window.addEventListener("storage", (event) => {
+    const id = deletedElsewhere(event);
+    if (id) forget(id);
+  });
+
+  function clearProblem() {
+    if (blocked.value) return;
+    problem.value = null;
+    problemDetail.value = "";
+  }
+
+  /** La conversación nueva deja de poder deshacerse. */
+  function leaveNew() {
+    snapshot = null;
+    newState.value = null;
+    clearProblem();
+  }
+
   /** Vacía la conversación (con copia para «Deshacer»); no borra nada del servidor. */
   function startNew() {
     if (sending.value || messages.value.length === 0) return;
-    snapshot = { messages: messages.value, conversationId: conversationId.value };
+    snapshot = {
+      messages: messages.value,
+      conversationId: conversationId.value,
+      truncated: truncated.value,
+    };
     messages.value = [];
     conversationId.value = null;
-    if (!blocked.value) {
-      problem.value = null;
-      problemDetail.value = "";
-    }
+    truncated.value = false;
+    clearProblem();
     newState.value = "fresh";
     clearChat();
   }
@@ -352,6 +492,7 @@ export const useChatStore = defineStore("chat", () => {
     if (!snapshot || sending.value) return;
     messages.value = snapshot.messages;
     conversationId.value = snapshot.conversationId;
+    truncated.value = snapshot.truncated;
     snapshot = null;
     newState.value = "restored";
     persist();
@@ -381,6 +522,7 @@ export const useChatStore = defineStore("chat", () => {
     endTurn();
     messages.value = [];
     conversationId.value = null;
+    truncated.value = false;
     problem.value = null;
     problemDetail.value = "";
     limitEnd.value = null;
@@ -399,6 +541,7 @@ export const useChatStore = defineStore("chat", () => {
   return {
     messages,
     conversationId,
+    truncated,
     pending,
     activeTool,
     firstTool,
@@ -419,6 +562,10 @@ export const useChatStore = defineStore("chat", () => {
     setProposal,
     send,
     retry,
+    stop,
+    stopping,
+    open,
+    forget,
     startNew,
     undoNew,
     blockAssistant,

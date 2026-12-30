@@ -33,6 +33,7 @@ async function open(wide: boolean, props: Record<string, unknown> = {}) {
       showAttach: true,
       placeholder: "",
       sending: false,
+      stopping: false,
       blocked: false,
       ...props,
     },

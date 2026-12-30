@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
+import { online } from "@/lib/online";
 import { useQuotesStore } from "@/stores/quotes";
 
 const api = vi.hoisted(() => ({ listQuotes: vi.fn() }));
@@ -147,6 +148,22 @@ describe("QuoteListView", () => {
     await retry.trigger("click");
     await flushPromises();
     expect(w.findAll("[data-testid=quote-card]")).toHaveLength(1);
+  });
+
+  it("al volver la red carga la lista sola, y con elementos a la vista no req('RF-MO-03')", async () => {
+    api.listQuotes.mockResolvedValueOnce({ ok: false, status: 0, offline: true });
+    const { w } = await mountList();
+    const reconnect = async () => {
+      online.value = false;
+      await nextTick();
+      online.value = true;
+      await flushPromises();
+    };
+    await reconnect();
+    expect(w.findAll("[data-testid=quote-card]")).toHaveLength(1);
+    const calls = api.listQuotes.mock.calls.length;
+    await reconnect();
+    expect(api.listQuotes).toHaveBeenCalledTimes(calls);
   });
 
   it("un error del servidor se explica y se puede reintentar req('RNF-10')", async () => {

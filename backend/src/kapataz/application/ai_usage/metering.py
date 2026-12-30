@@ -65,7 +65,7 @@ import json
 import logging
 import math
 from collections.abc import AsyncIterator, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, tzinfo
 from typing import Final
 from uuid import UUID, uuid4
@@ -79,6 +79,7 @@ from kapataz.application.ports.llm import (
     ChatEvent,
     ChatRequest,
     LlmPort,
+    TextDelta,
     UsageReported,
 )
 from kapataz.application.ports.pdf import DocumentText
@@ -501,10 +502,13 @@ class MeteredLlm:
             agent_run_id=self._agent_run_id,
         )
         reported: UsageReported | None = None
+        text_length = 0
         try:
             async for event in self._llm.stream_chat(request):
                 if isinstance(event, UsageReported):
                     reported = event
+                elif isinstance(event, TextDelta):
+                    text_length += len(event.text)
                 yield event
         except LlmAnsweredError as error:
             usage = error.usage or (reported.usage if reported else None)
@@ -512,13 +516,13 @@ class MeteredLlm:
             await self._settle(entry_id, AiUsageStatus.FAILED, model, usage)
             raise
         except BaseException:
-            # Corte a mitad, error de la API o el cliente que se va: lo que la
-            # API llegó a informar se cuenta (la entrada ya se ha gastado).
+            # Corte a mitad, error de la API o el cliente que se va («Parar»): la
+            # entrada ya se ha gastado, y la salida, al menos la emitida.
             await self._settle(
                 entry_id,
                 AiUsageStatus.FAILED,
                 reported.model if reported else None,
-                reported.usage if reported else None,
+                _cut_usage(reported, text_length) if reported else None,
             )
             raise
         await self._settle(
@@ -566,6 +570,18 @@ class MeteredInterpreter:
     ) -> Interpretation | None:
         llm = self._meter.bind(self._llm, document.tenant_id, document_id=document.id)
         return await self._build(llm).interpret(document, text)
+
+
+def _cut_usage(reported: UsageReported, text_length: int) -> LlmUsage:
+    """Lo gastado en una respuesta cortada, cuya salida la API solo informa al final (S15-01).
+
+    Se estima por el texto emitido, con el factor prudente de la reserva: el
+    pensamiento del modelo también se paga y no se ve.
+    """
+    if reported.complete:
+        return reported.usage
+    emitted = math.ceil(text_length / RESERVATION_CHARS_PER_TOKEN)
+    return replace(reported.usage, output_tokens=max(reported.usage.output_tokens, emitted))
 
 
 def _tokens(usage: LlmUsage) -> TokenCount:

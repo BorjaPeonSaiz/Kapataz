@@ -45,19 +45,20 @@ reposo --enviar--> enviando --conversation/tool--> consultando --token--> escrib
 | Estado | Qué se ve | Anuncio (región `status`, única) | Controles |
 |---|---|---|---|
 | **Reposo** | Conversación o estado vacío | — | Campo y «Enviar» activos |
-| **Enviando** (desde el envío hasta el primer evento) | Mensaje del usuario ya en la lista. Burbuja del asistente con los tres puntos (`typing`) | «El asistente está respondiendo» (una vez) | «Enviar» en `loading` («Enviando…»); campo activo pero el envío está bloqueado; «Nueva conversación» desactivado |
+| **Enviando** (desde el envío hasta el primer evento) | Mensaje del usuario ya en la lista. Burbuja del asistente con los tres puntos (`typing`) | «El asistente está respondiendo» (una vez) | «Parar» en el sitio de «Enviar» (`docs/11` §13.1); campo activo pero el envío está bloqueado; «Nueva conversación» desactivado |
 | **Consultando** (uno o más `tool` y aún sin texto) | Misma burbuja, sin puntos: icono de actividad y la frase de la herramienta actual, p. ej. «Consultando tus facturas…». Si llega otra herramienta, la frase se sustituye (sin lista de pasos en vivo) | La frase de la **primera** herramienta del turno, una vez. Las siguientes no se anuncian | Igual |
 | **Escribiendo** (tokens) | La frase desaparece y el texto va apareciendo en la burbuja (`aria-hidden`, patrón actual). Sin cursor parpadeante | Nada | Igual |
 | **Terminado** (`done`) | El texto pasa al `role="log"` como mensaje completo, con sus fuentes y el botón «Cómo lo he calculado» si hubo herramientas. Foco en el campo | El log lee el mensaje una vez | Todo activo |
 | **Lento** (10 s sin ningún evento nuevo) | Bajo la burbuja, en texto atenuado: «Está tardando más de lo normal. Sigue trabajando en ello.» Desaparece al llegar el siguiente evento | Esa frase, una vez | Igual |
 | **Sin respuesta** (error o corte antes de cualquier texto) | El mensaje del usuario queda, con una línea bajo él: motivo y «Volver a intentarlo». Aviso encima del campo (apartado 5) | El aviso, por su `role` | Campo activo; «Volver a intentarlo» reenvía el mismo texto sin duplicar la burbuja |
 | **Respuesta cortada** (error o corte con texto ya recibido) | Burbuja con borde `danger` (ya existe: `failed`) con el texto recibido y «No se ha podido terminar la respuesta. Puedes volver a enviar el mensaje.» más «Volver a intentarlo». Sin fuentes ni panel | Aviso | Igual |
+| **Parada** (el usuario pulsa «Parar») | Burbuja con el texto recibido, si lo hay, y «Respuesta interrumpida». Sin fuentes ni panel | El mensaje entra en el log | Todo activo |
 | **Límite alcanzado** | Aviso `warning` fijo sobre el campo; campo y «Enviar» deshabilitados, con el motivo asociado. El texto escrito se conserva en el campo | El aviso (`role="status"`) | «Ir a Documentos»; «Nueva conversación» sigue activo |
 
 Reglas:
 
 - Una **herramienta que falla** (p. ej. el cliente ya no existe) no es un error de pantalla: el asistente lo explica en su respuesta. En el panel, ese paso dice «No se ha podido consultar».
-- **Dos envíos a la vez no existen**: mientras hay turno en curso, «Enviar» está bloqueado y Intro no envía. El texto que el usuario siga escribiendo se conserva.
+- **Dos envíos a la vez no existen**: mientras hay turno en curso, «Parar» ocupa el sitio de «Enviar» e Intro no envía. El texto que el usuario siga escribiendo se conserva.
 - **Foco**: tras enviar, el foco se queda (o vuelve) al campo; el botón «Enviar» pasa a `loading` y no debe retener el foco. Al terminar el turno, el foco sigue en el campo. Los avisos y los botones nuevos no roban el foco; «Volver a intentarlo» lo devuelve al campo al pulsarse.
 - **Desplazamiento** (apartado 9): se sigue el final solo si el usuario estaba abajo.
 - **Cierre de sesión (401)** vacía la conversación guardada (apartado 8).
@@ -105,8 +106,8 @@ Un solo hueco sobre el campo («zona de avisos»), con un aviso a la vez. Priori
 
 ## 6. Conversación continua y «Nueva conversación»
 
-- La conversación en curso se mantiene entre mensajes (se envía `conversation_id` con cada turno) y al recargar la pestaña. No hay lista de conversaciones ni historial navegable.
-- **Cabecera:** `h1` «Asistente» a la izquierda; a la derecha, «Nueva conversación», `ghost` de 44 px («Cerrar sesión» pasó al menú en el Bloque 10, `docs/11` §3). Debajo de 640 px, «Nueva conversación» se acorta a icono + «Nueva» (el nombre accesible sigue siendo «Nueva conversación», que contiene el texto visible, WCAG 2.5.3). No se muestra si la conversación está vacía.
+- La conversación en curso se mantiene entre mensajes (se envía `conversation_id` con cada turno) y al recargar la pestaña. La lista de conversaciones es una pantalla aparte (`/conversaciones`, Bloque 10; `docs/11` §13.1).
+- **Cabecera:** `h1` «Asistente» a la izquierda; a la derecha, «Conversaciones» y «Nueva conversación», `ghost` de 44 px («Cerrar sesión» pasó al menú en el Bloque 10, `docs/11` §3). Debajo de 640 px, «Nueva conversación» se acorta a icono + «Nueva» (el nombre accesible sigue siendo «Nueva conversación», que contiene el texto visible, WCAG 2.5.3). No se muestra si la conversación está vacía.
 - **Qué hace al pulsarlo.** Guarda en memoria la conversación actual, la vacía de la pantalla y de `sessionStorage`, olvida el `conversation_id` y devuelve el foco al campo. Aparece una banda `info` (`role="status"`) arriba de la lista: «Conversación nueva. La anterior ya no se muestra.» con «Deshacer». «Deshacer» restaura mensajes e id y retira la banda. La banda se queda hasta que el usuario envía un mensaje o recarga; el foco no se mueve a ella.
 - **Durante un turno** el botón está deshabilitado con motivo accesible («Espera a que el asistente termine»), como pide §Diseño para los deshabilitados (`aria-disabled` y texto asociado, no solo `disabled`).
 - **Con el límite alcanzado o un fallo** sigue activo.
@@ -154,7 +155,7 @@ Solo bajo respuestas con al menos una herramienta de consulta usada en este turn
   3. Ejemplo: **Total facturado** · cliente: Reformas López · periodo: 1 ene – 31 mar 2026 · «12 resultados».
 - Si el mismo paso se repite con los mismos parámetros, se muestra una vez.
 - En móvil, el `<dl>` se apila (etiqueta encima, valor debajo); desde 640 px, etiqueta y valor en dos columnas.
-- **Recarga:** el panel no se reconstruye (la tabla de equivalencias no se guarda, ADR-030). En las respuestas restauradas que tuvieron panel no hay botón; en su lugar, una nota `text-muted` de `text-sm`: «Cómo lo calculé solo se ve mientras no recargues la página.» (una vez por respuesta; no se pone en las que no usaron herramientas). Necesita un indicador `hadDetail` guardado con el mensaje.
+- **Recarga:** el panel no se reconstruye (la tabla de equivalencias no se guarda, ADR-030). En las respuestas restauradas que tuvieron panel no hay botón; en su lugar, una nota `text-muted` de `text-sm`: «Cómo lo calculé solo se ve mientras no recargues la página.» (una vez por respuesta; no se pone en las que no usaron herramientas). Necesita un indicador `hadDetail` guardado con el mensaje. En una conversación reabierta desde «Conversaciones» tampoco están las fuentes, y la nota es otra (`chat.calc.reopened`).
 - **Respuestas con importes:** las cifras del texto ya vienen del servidor (marcadores sustituidos). El panel no repite resultados, solo cómo se obtuvieron.
 
 ### 8.1 Cómo se muestra cada tipo de parámetro
@@ -323,6 +324,7 @@ Convención: `chat.*`, que amplía el bloque actual. Tuteo, frases cortas, sin e
 | `chat.calc.results` | Sin resultados \| 1 resultado \| {count} resultados |
 | `chat.calc.failed` | No se ha podido consultar. |
 | `chat.calc.gone` | Cómo lo calculé solo se ve mientras no recargues la página. |
+| `chat.calc.reopened` | Los enlaces a los documentos y cómo lo calculé no se guardan. Vuelve a preguntarlo para verlos. |
 | `chat.calc.step.searchCustomers` | Búsqueda de clientes |
 | `chat.calc.step.totalInvoiced` | Total facturado |
 | `chat.calc.step.customerRanking` | Clientes que más han facturado |
@@ -391,7 +393,7 @@ Comprobables con pruebas de componente y de la vista (`qa-testing`). Se citan co
 - CA-CH-03. Un segundo evento `tool` sustituye la frase; el primer `token` la retira. La región `status` recibe como mucho una frase de herramienta por turno.
 - CA-CH-04. Los `token` se acumulan en un nodo `aria-hidden`; ningún `token` modifica una región viva. Al `done`, el mensaje completo se añade al `role="log"` una sola vez.
 - CA-CH-05. Con 10 s sin eventos (reloj simulado) aparece «Está tardando más de lo normal…»; desaparece con el siguiente evento.
-- CA-CH-06. Mientras hay un turno en curso, Intro y «Enviar» no envían, «Enviar» está en `loading` y «Nueva conversación» está `aria-disabled` con su motivo asociado.
+- CA-CH-06. Mientras hay un turno en curso, Intro no envía, «Parar» sustituye a «Enviar» y «Nueva conversación» está `aria-disabled` con su motivo asociado.
 - CA-CH-07. Tras enviar y tras terminar, el foco está en el campo (`document.activeElement`).
 
 **Errores y límite**
@@ -448,5 +450,5 @@ Las cinco dudas del diseño se resolvieron con la propuesta de este documento. D
 - **D1. Unidad del uso (RF-UC-01).** El aviso da un porcentaje («el 83 % de tu IA»), sin «412 de 500 consultas», porque el límite es por coste ponderado (ADR-028). La cifra detallada llega con la pantalla de consumo del Bloque 10.
 - **D2. Campo activo ante un fallo temporal.** No se deshabilita: el mensaje sin respuesta lleva «Volver a intentarlo». Solo se deshabilita por límite alcanzado o suscripción terminada.
 - **D3. Fuentes tras recargar.** Se guardan con el mensaje en `sessionStorage`; solo se pierde el panel.
-- **D4. Detener una respuesta.** Sin botón «Parar» en este bloque; queda en `docs/pendientes.md`, Bloque 10.
+- **D4. Detener una respuesta.** Sin botón «Parar» en este bloque. Hecho en la fase 15 del Bloque 10 (`docs/11` §13.1).
 - **D5. Panel inline.** Desplegable bajo cada respuesta en lugar del panel lateral del boceto (decisión 1).

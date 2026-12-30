@@ -90,9 +90,9 @@ async function deliver(mode: DeliveryMode) {
           <p class="sr-only" role="status">{{ t("invoices.pdf.loading") }}</p>
         </div>
         <BaseAlert
-          v-else-if="pdfState === 'error' || !blob"
-          tone="danger"
-          :title="t('invoices.pdf.error.title')"
+          v-else-if="pdfState !== 'ready' || !blob"
+          :tone="pdfState === 'offline' ? 'warning' : 'danger'"
+          :title="t(pdfState === 'offline' ? 'common.offline' : 'invoices.pdf.error.title')"
         >
           {{ t("invoices.pdf.error.body") }}
           <template #actions>

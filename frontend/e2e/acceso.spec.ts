@@ -93,3 +93,31 @@ test("activar la verificación, entrar con un código y cerrar otra sesión req(
   await expect(other.getByRole("heading", { name: "Entra en Kapataz" })).toBeVisible();
   await other.context().close();
 });
+
+test("con la sesión cerrada desde otro dispositivo, va al acceso y vuelve a la misma página req('RF-AC-02') req('RNF-08') req('RF-MO-02')", async ({
+  account,
+  browser,
+  page,
+}) => {
+  await page.goto("/acceso");
+  await logIn(page, account);
+  await expect(page.getByRole("heading", { name: "Asistente" })).toBeVisible();
+  await page.goto("/catalogo");
+  await expect(page.getByRole("button", { name: "Archivados" })).toBeVisible();
+
+  const other = await (await browser.newContext()).newPage();
+  await other.goto(new URL("/acceso", page.url()).href);
+  await logIn(other, account);
+  await expect(other.getByRole("heading", { name: "Asistente" })).toBeVisible();
+  await other.goto(new URL("/ajustes/seguridad", page.url()).href);
+  await other.getByRole("button", { name: /^Cerrar la sesión de/ }).click();
+  await expect(other.getByText("Sesión cerrada.")).toBeVisible();
+  await other.context().close();
+
+  await page.getByRole("button", { name: "Archivados" }).click();
+  await expect(page.getByText("Tu sesión se ha cerrado.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Archivados" })).toBeHidden();
+  await logIn(page, account);
+  await expect(page).toHaveURL("/catalogo");
+  await expect(page.getByRole("button", { name: "Archivados" })).toBeVisible();
+});

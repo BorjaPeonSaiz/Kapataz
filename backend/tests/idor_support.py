@@ -5,13 +5,17 @@ par con PostgreSQL. La lista de rutas sale del contrato: una ruta nueva con un
 identificador que aquí no se sabe crear hace fallar la prueba, no se la salta.
 """
 
+import asyncio
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
+from kapataz.application.ports.agent import MessageRole
+from kapataz.domain.accounts.model import TenantId, UserId
+from kapataz.domain.assistant.ids import ConversationId
 from kapataz.domain.speech.wav import wav_bytes
 from tests.demo_support import enter_demo
 from tests.documents_api_support import log_in, process, upload_one
@@ -158,6 +162,7 @@ def create_resources(h: Harness, email: str, add_proposal: AddProposal) -> Resou
         headers={**h.write_headers(), "content-type": "audio/wav"},
     )
     own = {
+        "conversation_id": str(add_conversation(h)),
         "document_id": document_id,
         "customer_id": new_customer(h),
         "quote_id": accepted_quote(h, customer=new_customer(h, tax_id=None))["id"],
@@ -176,6 +181,28 @@ def create_resources(h: Harness, email: str, add_proposal: AddProposal) -> Resou
     demo = {"invoice_id": invoice["id"], "payment_id": paid["settlement"]["movements"][0]["id"]}
     switch_space(h, "own")
     return Resources(own=own, demo=demo)
+
+
+def add_conversation(h: Harness, text: str = "¿Cuánto me debe Ana Gil?") -> ConversationId:
+    """Una conversación de la sesión, con un mensaje y sin propuestas."""
+    me = ok(h.client.get("/api/auth/me"))
+    tenant_id, user_id = TenantId(UUID(me["tenant_id"])), UserId(UUID(me["user_id"]))
+    conversation_id = ConversationId(uuid4())
+    at = h.clock.now()
+
+    async def write() -> None:
+        await h.agent_store.create(tenant_id, user_id, conversation_id, at=at)
+        await h.agent_store.append(
+            tenant_id,
+            conversation_id,
+            role=MessageRole.USER,
+            content=text,
+            agent_run_id=None,
+            at=at,
+        )
+
+    asyncio.run(write())
+    return conversation_id
 
 
 def switch_space(h: Harness, space: str) -> None:

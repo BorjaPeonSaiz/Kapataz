@@ -6,7 +6,7 @@ import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import BaseField from "@/components/base/BaseField.vue";
 import { useSessionStore } from "@/stores/session";
-import { passwordWasReset, sessionEnded, typedEmail as email } from "./accessState";
+import { passwordWasReset, sessionEnded, takePlace, typedEmail as email } from "./accessState";
 import { logIn, type LoginStep } from "./api";
 import CodeStep from "./CodeStep.vue";
 import FormDone from "./FormDone.vue";
@@ -59,7 +59,7 @@ async function submit() {
     return r;
   });
   if (!ok) return;
-  if (step === "entered") return goToChat();
+  if (step === "entered") return goOn();
   password.value = "";
   askingCode.value = true;
 }
@@ -70,14 +70,15 @@ async function enter() {
   await session.fetchMe();
 }
 
-async function goToChat() {
+/** Al chat, o a la página en la que se perdió la sesión (docs/11 §5.5). */
+async function goOn() {
   email.value = "";
-  await router.replace({ name: "chat" });
+  await router.replace(takePlace(session.user?.user_id) ?? { name: "chat" });
 }
 
 async function enteredWithCode(left: number | null) {
   await enter();
-  if (left === null) return goToChat();
+  if (left === null) return goOn();
   codesLeft.value = left;
 }
 
@@ -93,7 +94,7 @@ async function restart(expired: boolean) {
 <template>
   <div v-if="codesLeft !== null" class="flex flex-col gap-4">
     <FormDone :message="t('account.code.left', { count: codesLeft }, codesLeft)" />
-    <BaseButton size="lg" block @click="goToChat">{{ t("account.code.continue") }}</BaseButton>
+    <BaseButton size="lg" block @click="goOn">{{ t("account.code.continue") }}</BaseButton>
   </div>
   <CodeStep v-else-if="askingCode" @entered="enteredWithCode" @restart="restart" />
   <template v-else>

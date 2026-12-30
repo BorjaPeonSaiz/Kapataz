@@ -173,6 +173,27 @@ describe("CatalogView", () => {
   });
 });
 
+describe("CatalogView: vacío por la búsqueda o la vista (docs/11 §13.1)", () => {
+  it("deja borrar la búsqueda y salir de los archivados req('RNF-10')", async () => {
+    vi.useFakeTimers();
+    const w = await mountCatalog();
+    api.listCatalogItems.mockResolvedValue(ok({ items: [] }));
+    await w.get("input[type=search]").setValue("zócalo");
+    await vi.advanceTimersByTimeAsync(400);
+    expect(w.text()).toContain("No hay resultados para «zócalo».");
+    api.listCatalogItems.mockResolvedValue(ok({ items: [LIGHT] }));
+    await button(w, "Borrar la búsqueda")!.trigger("click");
+    await vi.advanceTimersByTimeAsync(400);
+    expect(items(w)).toHaveLength(1);
+
+    api.listCatalogItems.mockResolvedValue(ok({ items: [] }));
+    await click(w, "Archivados");
+    api.listCatalogItems.mockResolvedValue(ok({ items: [LIGHT] }));
+    await click(w, "Ver el catálogo");
+    expect(items(w)).toHaveLength(1);
+  });
+});
+
 describe("CatalogView: sugerencias del histórico", () => {
   it("sin sugerencias la sección no existe; con ellas sale plegada y con su recuento req('RF-CF-02')", async () => {
     let w = await mountCatalog();

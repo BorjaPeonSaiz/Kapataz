@@ -8,7 +8,6 @@ import BaseButton from "@/components/base/BaseButton.vue";
 import BaseField from "@/components/base/BaseField.vue";
 import FormError from "@/features/account/FormError.vue";
 import { useAccessForm } from "@/features/account/useAccessForm";
-import { useSessionLost } from "@/features/account/useSessionLost";
 import { useSessionStore } from "@/stores/session";
 
 const props = defineProps<{
@@ -22,7 +21,6 @@ const emit = defineEmits<{ done: [data: T]; cancel: []; stale: [] }>();
 
 const { t } = useI18n();
 const session = useSessionStore();
-const sessionLost = useSessionLost();
 const { busy, waiting, message, send } = useAccessForm();
 
 const password = ref("");
@@ -40,7 +38,6 @@ async function submitForm() {
       (passwordError.value = t("errors.problem.wrongCurrentPassword")),
     [PROBLEM.wrongSecondFactorCode]: () => (codeError.value = t("account.code.wrong")),
     [PROBLEM.secondFactorChanged]: () => emit("stale"),
-    [PROBLEM.notAuthenticated]: sessionLost,
   });
   if (result?.ok) emit("done", result.data);
 }

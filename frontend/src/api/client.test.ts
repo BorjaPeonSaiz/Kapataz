@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { online } from "@/lib/online";
 import { api, readCsrfCookie } from "./client";
+import { sessionRejections } from "./session";
 import { currentSpace, SPACE_HEADER, spaceChanged } from "./space";
 
 const problem = (type: string, status: number) =>
@@ -104,5 +105,19 @@ describe("cliente de API: sin conexión", () => {
     expect(sent).toEqual(["GET"]);
     await logout();
     expect(sent).toEqual(["GET", "POST"]);
+  });
+});
+
+describe("cliente de API: sesión perdida (S7-06)", () => {
+  it("solo cuenta el 401 de una sesión que ya no vale req('RNF-08')", async () => {
+    const get = (type: string) =>
+      api.GET("/api/auth/me", { fetch: () => Promise.resolve(problem(type, 401)) });
+    const before = sessionRejections.value;
+    await get("/problemas/credenciales-no-validas");
+    expect(sessionRejections.value).toBe(before);
+    const { error } = await get("/problemas/no-autenticado");
+    expect(sessionRejections.value).toBe(before + 1);
+    // El cuerpo sigue disponible para quien ha preguntado.
+    expect(error).toMatchObject({ type: "/problemas/no-autenticado" });
   });
 });

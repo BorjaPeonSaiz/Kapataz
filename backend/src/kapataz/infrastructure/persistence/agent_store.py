@@ -1,7 +1,7 @@
 """Conversaciones del chat y trazas del agente en PostgreSQL (migración 0017).
 
-Implementa ``ConversationStore`` y ``AgentTraceStore``. Cada operación es su
-propia transacción corta con la cuenta fijada (``set_config('app.tenant_id')``,
+Implementa ``ConversationStore``, ``ConversationHistory`` y ``AgentTraceStore``.
+Cada operación es su propia transacción corta con la cuenta fijada (``set_config('app.tenant_id')``,
 ADR-024): RLS filtra cada fila aunque una consulta olvidara el ``tenant_id``.
 No usa la unidad de trabajo porque un turno del chat dura lo que tarda el
 modelo y no puede tener una transacción abierta todo ese tiempo.
@@ -14,18 +14,21 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import exists, func, insert, select, update
+from sqlalchemy import delete, exists, func, insert, select, true, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from kapataz.application.ports.agent import (
     AgentRunRecord,
     AgentStepRecord,
+    ConversationCursor,
+    ConversationListItem,
     MessageRole,
+    PastMessage,
     StoredMessage,
 )
 from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.assistant.ids import AgentRunId, ConversationId
-from kapataz.domain.assistant.tools import UNKNOWN_TOOL, ToolName
+from kapataz.domain.assistant.tools import TOOL_CATALOG, UNKNOWN_TOOL, ToolKind, ToolName
 from kapataz.domain.assistant.trace import AgentRunOutcome
 from kapataz.infrastructure.persistence.session_config import set_tenant
 from kapataz.infrastructure.persistence.tables import (
@@ -34,6 +37,10 @@ from kapataz.infrastructure.persistence.tables import (
     ConversationMessageRow,
     ConversationRow,
 )
+
+_READ_TOOLS = tuple(name.value for name, spec in TOOL_CATALOG.items() if spec.kind is ToolKind.READ)
+# Lo que se lee del primer mensaje para el listado: de sobra para una frase.
+_OPENING_LENGTH = 300
 
 
 class PostgresAgentStore:
@@ -66,14 +73,7 @@ class PostgresAgentStore:
         self, tenant_id: TenantId, user_id: UserId, conversation_id: ConversationId, *, limit: int
     ) -> tuple[StoredMessage, ...] | None:
         async with self._tenant(tenant_id) as conn:
-            owner = await conn.scalar(
-                select(ConversationRow.id).where(
-                    ConversationRow.tenant_id == tenant_id,
-                    ConversationRow.id == conversation_id,
-                    ConversationRow.user_id == user_id,
-                )
-            )
-            if owner is None:
+            if not await self._owns(conn, tenant_id, user_id, conversation_id):
                 return None
             rows = (
                 await conn.execute(
@@ -131,6 +131,129 @@ class PostgresAgentStore:
                     created_at=at,
                 )
             )
+
+    # --- ConversationHistory -----------------------------------------------
+
+    async def page(
+        self,
+        tenant_id: TenantId,
+        user_id: UserId,
+        *,
+        since: datetime,
+        after: ConversationCursor | None,
+        limit: int,
+    ) -> tuple[ConversationListItem, ...]:
+        first = (
+            select(func.left(ConversationMessageRow.content, _OPENING_LENGTH).label("opening"))
+            .where(
+                ConversationMessageRow.tenant_id == ConversationRow.tenant_id,
+                ConversationMessageRow.conversation_id == ConversationRow.id,
+                ConversationMessageRow.created_at >= since,
+            )
+            .order_by(ConversationMessageRow.position)
+            .limit(1)
+            .lateral("first_message")
+        )
+        query = (
+            select(ConversationRow.id, ConversationRow.last_message_at, first.c.opening)
+            .join(first, true())
+            .where(
+                ConversationRow.tenant_id == tenant_id,
+                ConversationRow.user_id == user_id,
+                ConversationRow.last_message_at >= since,
+            )
+            .order_by(ConversationRow.last_message_at.desc(), ConversationRow.id.desc())
+            .limit(limit)
+        )
+        if after is not None:
+            query = query.where(
+                tuple_(ConversationRow.last_message_at, ConversationRow.id)
+                < tuple_(after.last_message_at, after.id)
+            )
+        async with self._tenant(tenant_id) as conn:
+            rows = (await conn.execute(query)).all()
+        return tuple(
+            ConversationListItem(ConversationId(row.id), row.last_message_at, row.opening)
+            for row in rows
+        )
+
+    async def past_messages(
+        self,
+        tenant_id: TenantId,
+        user_id: UserId,
+        conversation_id: ConversationId,
+        *,
+        since: datetime,
+        limit: int,
+    ) -> tuple[PastMessage, ...] | None:
+        consulted = exists().where(
+            AgentStepRow.tenant_id == ConversationMessageRow.tenant_id,
+            AgentStepRow.agent_run_id == ConversationMessageRow.agent_run_id,
+            AgentStepRow.valid.is_(True),
+            AgentStepRow.tool.in_(_READ_TOOLS),
+        )
+        async with self._tenant(tenant_id) as conn:
+            if not await self._owns(conn, tenant_id, user_id, conversation_id):
+                return None
+            rows = (
+                await conn.execute(
+                    select(
+                        ConversationMessageRow.role,
+                        ConversationMessageRow.content,
+                        ConversationMessageRow.created_at,
+                        ConversationMessageRow.agent_run_id,
+                        consulted.label("consulted"),
+                    )
+                    .where(
+                        ConversationMessageRow.tenant_id == tenant_id,
+                        ConversationMessageRow.conversation_id == conversation_id,
+                        ConversationMessageRow.created_at >= since,
+                    )
+                    .order_by(ConversationMessageRow.position.desc())
+                    .limit(limit)
+                )
+            ).all()
+        return tuple(
+            PastMessage(
+                role=MessageRole(row.role),
+                content=row.content,
+                created_at=row.created_at,
+                agent_run_id=None if row.agent_run_id is None else AgentRunId(row.agent_run_id),
+                consulted=row.consulted,
+            )
+            for row in reversed(rows)
+        )
+
+    async def delete(
+        self, tenant_id: TenantId, user_id: UserId, conversation_id: ConversationId
+    ) -> bool:
+        async with self._tenant(tenant_id) as conn:
+            deleted = await conn.scalar(
+                delete(ConversationRow)
+                .where(
+                    ConversationRow.tenant_id == tenant_id,
+                    ConversationRow.id == conversation_id,
+                    ConversationRow.user_id == user_id,
+                )
+                .returning(ConversationRow.id)
+            )
+        return deleted is not None
+
+    async def _owns(
+        self,
+        conn: AsyncConnection,
+        tenant_id: TenantId,
+        user_id: UserId,
+        conversation_id: ConversationId,
+    ) -> bool:
+        owned = await conn.scalar(
+            select(ConversationRow.id).where(
+                ConversationRow.tenant_id == tenant_id,
+                ConversationRow.id == conversation_id,
+                ConversationRow.user_id == user_id,
+            )
+        )
+        return owned is not None
 
     # --- AgentTraceStore ---------------------------------------------------
 

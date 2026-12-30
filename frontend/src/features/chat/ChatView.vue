@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import ChatBubble from "@/components/base/ChatBubble.vue";
+import LinkButton from "@/components/base/LinkButton.vue";
 import DemoTryButton from "@/features/demo/DemoTryButton.vue";
 import OverdueNotice from "@/features/invoices/OverdueNotice.vue";
 import { formatDateLong, writtenDay } from "@/lib/format";
@@ -151,6 +152,14 @@ async function retry() {
   await chat.retry();
 }
 
+// «Parar» sale donde estaba «Enviar»: el segundo toque de un doble clic no puede cortar lo que se
+// acaba de enviar.
+const DOUBLE_CLICK_MS = 500;
+let sentAt = -Infinity;
+function stop() {
+  if (performance.now() - sentAt >= DOUBLE_CLICK_MS) chat.stop();
+}
+
 function startNew() {
   chat.startNew();
   focusInput();
@@ -170,6 +179,7 @@ watch(
   (sending) => {
     const proposalId = chat.messages[chat.messages.length - 1]?.proposalId;
     const proposed = !!proposalId && chat.proposals[proposalId]?.status === "pending";
+    if (sending) sentAt = performance.now();
     if (sending) statusText.value = t("chat.responding");
     else statusText.value = proposed ? t("chat.proposal.pending") : "";
     if (!sending) {
@@ -248,12 +258,16 @@ onMounted(() => {
   <div
     class="mx-auto flex h-[calc(100dvh-var(--app-header-h)-var(--demo-band-h,0px)-var(--app-notices-h,0px))] w-full max-w-chat flex-col"
   >
-    <header class="flex items-center justify-between gap-2 px-4 py-2 sm:px-6">
+    <header class="flex flex-wrap items-center justify-between gap-x-2 px-4 py-2 sm:px-6">
       <h1 class="text-xl">{{ t("chat.title") }}</h1>
-      <div class="flex items-center gap-2">
+      <div class="flex items-center max-sm:-mr-3">
+        <LinkButton :to="{ name: 'conversations' }" variant="ghost" class="max-sm:px-3">
+          {{ t("conversations.title") }}
+        </LinkButton>
         <template v-if="chat.messages.length > 0">
           <BaseButton
             variant="ghost"
+            class="max-sm:px-3"
             :disabled="chat.sending"
             :aria-describedby="chat.sending ? 'chat-new-busy' : undefined"
             @click="startNew"
@@ -288,6 +302,9 @@ onMounted(() => {
             <DemoTryButton />
           </div>
         </template>
+        <p v-if="chat.truncated" class="pb-3 text-center text-sm text-muted">
+          {{ t("chat.truncated") }}
+        </p>
         <!-- Región viva: solo se añaden mensajes completos, así que el lector de pantalla
              los lee una vez y no token a token (el texto en curso va fuera, aria-hidden). -->
         <!-- role="log" va fuera de la lista: en el <ol> le quitaría su papel de lista a los <li>. -->
@@ -301,7 +318,11 @@ onMounted(() => {
           <ol class="flex list-none flex-col gap-3 p-0">
             <li v-for="m in chat.messages" :key="m.id" class="flex flex-col gap-1">
               <!-- Una propuesta sin texto del asistente no deja una burbuja vacía. -->
-              <ChatBubble v-if="m.text || !m.proposalId" :role="m.role" :failed="m.failed">
+              <ChatBubble
+                v-if="m.text || m.stopped || !m.proposalId"
+                :role="m.role"
+                :failed="m.failed"
+              >
                 <span class="sr-only"
                   >{{ m.role === "user" ? t("chat.you") : t("chat.assistant") }}:
                 </span>
@@ -309,6 +330,12 @@ onMounted(() => {
                 <span v-if="m.failed" class="mt-2 block text-sm text-danger">{{
                   t("chat.errorBubble")
                 }}</span>
+                <span
+                  v-if="m.stopped"
+                  class="text-sm text-muted"
+                  :class="{ 'mt-2 block': m.text }"
+                  >{{ t("chat.stopped") }}</span
+                >
                 <BaseButton
                   v-if="m.failed && canRetry && !retryInNotice"
                   write
@@ -329,7 +356,7 @@ onMounted(() => {
                   />
                   <ChatCalculation v-if="m.steps?.length" :steps="m.steps" />
                   <p v-else-if="m.hadDetail" class="text-sm text-muted">
-                    {{ t("chat.calc.gone") }}
+                    {{ t(m.reopened ? "chat.calc.reopened" : "chat.calc.gone") }}
                   </p>
                 </template>
               </ChatBubble>
@@ -402,8 +429,10 @@ onMounted(() => {
       :show-attach="showAttach"
       :placeholder="placeholder"
       :sending="chat.sending"
+      :stopping="chat.stopping"
       :blocked="chat.blocked"
       @submit="submit"
+      @stop="stop"
       @press-mic="pressMic"
       @cancel-voice="voice.cancel()"
     />

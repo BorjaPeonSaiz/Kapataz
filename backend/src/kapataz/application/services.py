@@ -19,6 +19,11 @@ from kapataz.application.use_cases.catalog.update_catalog_item import UpdateCata
 from kapataz.application.use_cases.change_password import ChangePassword
 from kapataz.application.use_cases.check_health import CheckHealth
 from kapataz.application.use_cases.complete_login import CompleteLogin
+from kapataz.application.use_cases.conversations import (
+    DeleteConversation,
+    GetConversation,
+    ListConversations,
+)
 from kapataz.application.use_cases.customers.create_customer import CreateCustomer
 from kapataz.application.use_cases.customers.get_customer import GetCustomer
 from kapataz.application.use_cases.customers.search_customers import SearchCustomers
@@ -159,6 +164,9 @@ class AppServices:
     accept_ai_notice: AcceptAiNotice
     monthly_usage: MonthlyUsageReader
     stream_chat_reply: StreamChatReply
+    list_conversations: ListConversations
+    get_conversation: GetConversation
+    delete_conversation: DeleteConversation
     check_health: CheckHealth
     import_documents: ImportDocuments
     import_photos: ImportPhotos

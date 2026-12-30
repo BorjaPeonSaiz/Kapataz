@@ -1429,7 +1429,7 @@ Excepción aprobada por Borja el 27/12/2026: el bloque se cierra sin la medida c
 
 - [ ] **Fase 13. Catálogos cortos de proveedor** (RF-IN-02, RF-CM-04). Empieza por llevar el cambio a los requisitos y a ADR-036.
 - [x] **Fase 14. PWA completa:** instalación en Android e iOS, sin conexión y versión nueva (RF-MO, ADR-027). La instalación en móviles reales se prueba en la fase 20.
-- [ ] **Fase 15. Estados de vacío, carga y error** en todas las vistas; en el chat, «Parar» y reabrir conversaciones (RNF-09, RNF-10).
+- [x] **Fase 15. Estados de vacío, carga y error** en todas las vistas; en el chat, «Parar» y reabrir conversaciones (RNF-09, RNF-10).
 - [ ] **Fase 16. Deuda aplazada del servidor** (`docs/pendientes.md`).
 
 **E · Operación**

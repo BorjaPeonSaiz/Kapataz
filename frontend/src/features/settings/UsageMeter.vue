@@ -3,8 +3,9 @@
 // detalle en tokens. La cifra es la misma que usa el límite (ADR-028).
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { failedState } from "@/api/result";
 import BaseAlert from "@/components/base/BaseAlert.vue";
-import BaseButton from "@/components/base/BaseButton.vue";
+import LoadState from "@/components/base/LoadState.vue";
 import { formatDayMonthLong, formatQuantity, writtenDay } from "@/lib/format";
 import { useSessionStore } from "@/stores/session";
 import { getUsage, type Usage } from "./api";
@@ -13,7 +14,7 @@ const { t } = useI18n();
 const session = useSessionStore();
 
 const usage = ref<Usage | null>(null);
-const failed = ref(false);
+const failed = ref<"offline" | "error" | null>(null);
 
 // El último turno puede pasarse un poco del límite: la barra no pasa de 100.
 const percent = computed(() => Math.min(100, usage.value?.percent_used ?? 0));
@@ -21,25 +22,22 @@ const renewal = computed(() => formatDayMonthLong(writtenDay(usage.value?.period
 const spent = computed(() => usage.value?.limit_reached === true);
 
 async function load() {
-  failed.value = false;
+  failed.value = null;
   const r = await getUsage();
   if (r.ok) usage.value = r.data;
-  else if (r.status === 401) session.clear();
-  else failed.value = true;
+  else failed.value = failedState(r);
 }
 onMounted(load);
 </script>
 
 <template>
-  <BaseAlert v-if="failed" tone="danger" :title="t('settings.usage.error')">
-    <template #actions>
-      <BaseButton variant="secondary" @click="load">{{ t("settings.usage.retry") }}</BaseButton>
-    </template>
-  </BaseAlert>
-  <div v-else-if="!usage" aria-busy="true">
-    <div class="h-16 animate-pulse rounded-md bg-surface-alt motion-reduce:animate-none" />
-    <p class="sr-only" role="status">{{ t("settings.usage.loading") }}</p>
-  </div>
+  <LoadState
+    v-if="failed || !usage"
+    :state="failed ?? 'loading'"
+    :loading="t('settings.usage.loading')"
+    :error="t('settings.usage.error')"
+    @retry="load"
+  />
   <div v-else class="flex flex-col gap-2">
     <div class="flex items-center gap-3">
       <div

@@ -29,7 +29,7 @@ describe("cierre de sesión y conversación del chat (S6-11)", () => {
   it("clear() borra la conversación de sessionStorage aunque el store del chat no exista req('RNF-08')", () => {
     const session = useSessionStore();
     session.user = USER;
-    saveChat("u1", stored);
+    saveChat(USER, stored);
     expect(sessionStorage.getItem(KEY)).not.toBeNull();
     session.clear();
     expect(sessionStorage.getItem(KEY)).toBeNull();
@@ -50,7 +50,7 @@ describe("cierre de sesión y conversación del chat (S6-11)", () => {
   it("S10-22: logout() borra la conversación aunque falle la petición, y lo dice req('RNF-08') req('RF-AC-02')", async () => {
     const session = useSessionStore();
     session.user = USER;
-    saveChat("u1", stored);
+    saveChat(USER, stored);
     fetchMock.mockRejectedValue(new TypeError("offline"));
     expect(await session.logout()).toBe(false);
     expect(session.logoutPending).toBe(true);
@@ -61,7 +61,7 @@ describe("cierre de sesión y conversación del chat (S6-11)", () => {
   it("un usuario distinto que entra después no ve la conversación anterior req('RNF-08')", () => {
     const session = useSessionStore();
     session.user = USER;
-    saveChat("u1", stored);
+    saveChat(USER, stored);
     session.clear();
     session.user = { ...USER, user_id: "u1" };
     const chat = useChatStore();
@@ -73,7 +73,7 @@ describe("cierre de sesión y conversación del chat (S6-11)", () => {
 describe("lo que queda en el dispositivo", () => {
   it("S10-49: con la sesión caducada se borra la conversación; sin poder preguntar, no req('RNF-08') req('RF-AC-02')", async () => {
     const session = useSessionStore();
-    saveChat("u1", stored);
+    saveChat(USER, stored);
     fetchMock.mockRejectedValueOnce(new TypeError("offline"));
     await session.fetchMe();
     expect(sessionStorage.getItem(KEY)).not.toBeNull();

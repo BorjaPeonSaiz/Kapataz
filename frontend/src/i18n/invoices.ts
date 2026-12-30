@@ -109,7 +109,6 @@ export default {
     loadError: "No se ha podido cargar la factura. No se ha perdido nada.",
     notFound: "Esta factura no existe o ya no está disponible.",
     goList: "Ir a Facturas",
-    retry: "Volver a intentarlo",
     menuLabel: "Más acciones del borrador",
     data: "Datos",
     customer: "Cliente",
@@ -402,7 +401,6 @@ export default {
     title: "Historial",
     loading: "Cargando el historial",
     error: "No se ha podido cargar el historial.",
-    retry: "Volver a intentarlo",
     empty: "Todavía no hay nada.",
     by: {
       agent_confirmed: "con el asistente",

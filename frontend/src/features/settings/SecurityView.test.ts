@@ -18,7 +18,6 @@ const security = vi.hoisted(() => ({
 vi.mock("./securityApi", () => security);
 
 import { createAppRouter } from "@/app/router";
-import { sessionEnded } from "@/features/account/accessState";
 import { hasUnsavedWork } from "@/lib/unsavedWork";
 import { useSessionStore } from "@/stores/session";
 import { testUser } from "@/test/user";
@@ -147,16 +146,6 @@ describe("Ajustes: cambiar la contraseña (docs/11 §5.1)", () => {
     );
     await w.get("form").trigger("submit");
     expect(changePassword).toHaveBeenCalledTimes(1);
-  });
-
-  it("si la sesión ya no vale, va al acceso y lo dice req('RNF-08')", async () => {
-    changePassword.mockResolvedValue(problem("no-autenticado", 401));
-    await change("la-de-ahora", "una-nueva-bien-larga");
-    expect(useSessionStore().user).toBeNull();
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe("login"), {
-      timeout: 5_000,
-    });
-    expect(sessionEnded.value).toBe(true);
   });
 
   it("los campos admiten el gestor de contraseñas y pegar req('RNF-10')", () => {
@@ -305,7 +294,7 @@ describe("Ajustes: verificación en dos pasos (docs/11 §5.4)", () => {
     await press("Cancelar");
     expect(field("Contraseña").element.value).toBe("mi-contrasena");
 
-    security.getSecondFactor.mockResolvedValue({ ok: false, status: 0, offline: true });
+    security.getSecondFactor.mockResolvedValue({ ok: false, status: 500 });
     answer({ ok: true, data: null });
     await flushPromises();
     expect(w.text()).toContain("Verificación en dos pasos desactivada");
@@ -316,7 +305,7 @@ describe("Ajustes: verificación en dos pasos (docs/11 §5.4)", () => {
   it("si no carga, lo dice y deja volver a intentarlo req('RF-AC-04') req('RNF-08')", async () => {
     security.getSecondFactor.mockResolvedValueOnce({ ok: false, status: 0, offline: true });
     await show();
-    expect(w.text()).toContain("No se ha podido comprobar la verificación en dos pasos.");
+    expect(w.text()).toContain("Sin conexión. Se cargará cuando vuelva.");
     await press("Volver a intentarlo");
     expect(button("Activar")).toBeDefined();
   });
@@ -366,13 +355,5 @@ describe("Ajustes: sesiones abiertas (docs/11 §5.5)", () => {
     await flushPromises();
     expect(w.find("[role='alert']").exists()).toBe(false);
     expect(w.text()).toContain("Sesión cerrada.");
-  });
-
-  it("si es esta la que se ha cerrado, va al acceso y lo dice req('RF-AC-02')", async () => {
-    security.closeSession.mockResolvedValue(problem("no-autenticado", 401));
-    await close("Firefox en Windows").trigger("click");
-    await flushPromises();
-    expect(useSessionStore().user).toBeNull();
-    expect(sessionEnded.value).toBe(true);
   });
 });

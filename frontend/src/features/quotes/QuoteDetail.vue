@@ -344,9 +344,9 @@ async function onDuplicated(copy: Quote) {
       </BaseButton>
       <DeliveryNotice :notice="pdf.notice.value" @share="deliver('share')" />
       <BaseAlert
-        v-if="pdf.state.value === 'error'"
+        v-if="pdf.state.value === 'error' || pdf.state.value === 'offline'"
         tone="danger"
-        :title="t('quotes.pdf.error.title')"
+        :title="pdf.state.value === 'offline' ? t('common.offline') : t('quotes.pdf.error.title')"
       >
         {{ t("quotes.pdf.error.body") }}
       </BaseAlert>

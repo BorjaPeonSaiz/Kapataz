@@ -59,8 +59,7 @@ export const useAiNoticeStore = defineStore("aiNotice", () => {
     } else if (r.ok) {
       session.user = r.data;
       await answer(true);
-    } else if (r.status === 401) session.clear();
-    else if (aiNoticeStale.value) await answer(false);
+    } else if (aiNoticeStale.value) await answer(false);
     else failed.value = true;
   }
 

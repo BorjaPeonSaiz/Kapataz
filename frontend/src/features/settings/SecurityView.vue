@@ -10,7 +10,6 @@ import { PROBLEM } from "@/api/problem";
 import { changePassword } from "@/features/account/api";
 import FormError from "@/features/account/FormError.vue";
 import { useAccessForm } from "@/features/account/useAccessForm";
-import { useSessionLost } from "@/features/account/useSessionLost";
 import { useTypedWork } from "@/lib/unsavedWork";
 import { useSessionStore } from "@/stores/session";
 import SecondFactorSection from "./SecondFactorSection.vue";
@@ -19,7 +18,6 @@ import SessionsSection from "./SessionsSection.vue";
 const { t } = useI18n();
 const forgetTyped = useTypedWork();
 const session = useSessionStore();
-const sessionLost = useSessionLost();
 const { busy, waiting, message, send } = useAccessForm();
 
 const current = ref("");
@@ -39,7 +37,6 @@ async function submit() {
     [PROBLEM.wrongCurrentPassword]: () =>
       (currentError.value = t("errors.problem.wrongCurrentPassword")),
     [PROBLEM.weakPassword]: () => (nextError.value = t("errors.problem.weakPassword")),
-    [PROBLEM.notAuthenticated]: sessionLost,
   });
   if (!changed.value) return;
   current.value = next.value = "";

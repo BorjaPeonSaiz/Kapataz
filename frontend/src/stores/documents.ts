@@ -13,7 +13,6 @@ import {
   reclassifyDocument,
   reopenDocument,
   retryDocument,
-  type ApiFailure,
   type ApiResult,
   type ApproveBody,
   type DocumentDetail,
@@ -95,14 +94,6 @@ export const useDocumentsStore = defineStore("documents", () => {
   // Vistas que usan el flujo (lista y revisión): el último en irse lo cierra.
   let users = 0;
 
-  function fail(f: ApiFailure) {
-    if (f.status === 401) {
-      useSessionStore().clear();
-      return;
-    }
-    problem.value = "server";
-  }
-
   /** Relee la primera página con el filtro actual. Una respuesta vieja no pisa a una nueva. */
   async function load() {
     const seq = ++listSeq;
@@ -115,7 +106,7 @@ export const useDocumentsStore = defineStore("documents", () => {
         items.value = r.data.items;
         nextCursor.value = r.data.next_cursor;
         loaded.value = true;
-      } else fail(r);
+      } else problem.value = "server";
     } catch {
       if (seq === listSeq) problem.value = "offline";
     } finally {
@@ -134,7 +125,7 @@ export const useDocumentsStore = defineStore("documents", () => {
         const known = new Set(items.value.map((d) => d.id));
         items.value.push(...r.data.items.filter((d) => !known.has(d.id)));
         nextCursor.value = r.data.next_cursor;
-      } else fail(r);
+      } else problem.value = "server";
     } catch {
       if (seq === listSeq) problem.value = "offline";
     } finally {
@@ -145,6 +136,11 @@ export const useDocumentsStore = defineStore("documents", () => {
   async function setFilter(next: DocumentFilter) {
     filter.value = { ...next };
     await load();
+    // Los del filtro anterior no pueden quedarse bajo el nuevo.
+    if (problem.value) {
+      items.value = [];
+      nextCursor.value = null;
+    }
   }
   const matchesFilter = (d: Pick<DocumentSummary, "status" | "kind">) => {
     const { status, kind } = filter.value;
@@ -220,7 +216,7 @@ export const useDocumentsStore = defineStore("documents", () => {
       const r = await getDocument(id);
       if (seq !== listSeq || items.value.find((d) => d.id === id)?.status !== status) return;
       if (r.ok) applyDetail(r.data);
-      else fail(r);
+      else problem.value = "server";
     } catch {
       // Sin red: al reconectar, el SSE relee el listado.
     }
@@ -291,7 +287,6 @@ export const useDocumentsStore = defineStore("documents", () => {
   ): Promise<ApiResult<T>> {
     const r = await run();
     if (r.ok) apply(r.data);
-    else if (r.status === 401) useSessionStore().clear();
     else if (r.type === PROBLEM.subscriptionInactive) readOnly.value = true;
     return r;
   }
@@ -376,10 +371,7 @@ export const useDocumentsStore = defineStore("documents", () => {
               delay = RECONNECT_BASE_MS;
             }
           }
-        } else if (r.status === 401) {
-          useSessionStore().clear();
-          break;
-        }
+        } else if (r.status === 401) break;
       } catch {
         // Corte de red o abort: se decide abajo.
       }

@@ -153,3 +153,8 @@ Pruebas: `test_llm10_limite_por_cuenta_compartido_con_su_espacio_de_demostracion
   - Hecho en la fase 5 (28/12/2026, migración 0036), con los mismos valores provisionales: `AI_MONTHLY_TOKEN_LIMIT` y `AI_GLOBAL_MONTHLY_TOKEN_LIMIT` ya no existen. El límite propio es `tenants.ai_token_limit`, y su espacio de demostración lo comparte.
   - Los pesos ya no están en el código: `ModelPrices.weights` los saca de los precios del modelo en uso. Con los de `claude-opus-5-6` son los mismos.
 - **Alerta de gasto** (fase 19): al 80 % y al 100 % del tope global.
+
+## Precisiones de la fase 15 del Bloque 10 (30/12/2026)
+
+- **Una respuesta parada también cuenta** (S15-01, `seguridad-ia`). La API solo informa la salida al final. Hasta ahora, si el usuario se iba a mitad, la petición se cerraba a cero: con el botón «Parar» se podía gastar sin acercarse al límite. El adaptador informa ahora la entrada en cuanto la API responde, y `MeteredLlm` estima la salida por el texto emitido, a 1,5 caracteres por token, el factor de la reserva. El pensamiento del modelo se paga y no se ve, y ese factor prudente lo compensa en parte.
+- **Queda sin contar** una petición cortada antes de que la API responda: no hay cifra, y cobrar la reserva entera saldría caro a quien para nada más enviar. La acotan el máximo de 10 mensajes por minuto y la consola de Anthropic. Se revisa con el uso real, en la campaña de evaluación de pago.

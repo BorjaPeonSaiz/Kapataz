@@ -273,10 +273,35 @@ describe("Vuelta al acceso con la sesión terminada", () => {
     sessionEnded.value = true;
     await open("/acceso");
     expect(w.get("main [role='status']").text()).toBe(
-      "Tu sesión ha terminado. Entra de nuevo para continuar.",
+      "Tu sesión se ha cerrado. Entra de nuevo para continuar.",
     );
     w.unmount();
     expect(sessionEnded.value).toBe(false);
+  });
+
+  /** Pierde la sesión en una página, y vuelve a entrar quien se diga. */
+  async function loseAndEnter(userId: string) {
+    const session = await open("/ajustes?origen=menu", testUser());
+    session.clear();
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe("login"));
+    api.logIn.mockResolvedValue({ ok: true, data: "entered" });
+    session.fetchMe = vi.fn(async () => {
+      session.user = testUser({ user_id: userId });
+      return true;
+    });
+    await field("Correo electrónico").setValue("ana@example.com");
+    await field("Contraseña").setValue("una-contrasena-larga");
+    await submit();
+    await vi.waitFor(() => expect(router.currentRoute.value.name).not.toBe("login"));
+    return router.currentRoute.value.fullPath;
+  }
+
+  it("S7-06: al entrar de nuevo vuelve a la página en la que estaba req('RNF-08')", async () => {
+    expect(await loseAndEnter(testUser().user_id)).toBe("/ajustes?origen=menu");
+  });
+
+  it("S7-06: si entra otra persona, va al chat req('RNF-08') req('RN-10')", async () => {
+    expect(await loseAndEnter("otra")).toBe("/");
   });
 });
 

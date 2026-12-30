@@ -3,7 +3,6 @@
 // «Dictar» la primera vez (engine.ts, CA-VO-13); aquí solo se importan sus tipos.
 import { computed, onBeforeUnmount, ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
-import { useSessionStore } from "@/stores/session";
 import { MAX_SECONDS, MIN_SECONDS, WARN_AT_SECONDS } from "./limits";
 import type { Recording } from "./recorder";
 import type { TranscriptionOut, VoiceFailure } from "./transcription";
@@ -69,7 +68,6 @@ function micNotice(engine: Engine | null, error: unknown): VoiceAlert {
 
 export function useVoice(hooks: VoiceHooks) {
   const { t } = useI18n();
-  const session = useSessionStore();
 
   const phase = ref<VoicePhase>("idle");
   const elapsed = ref(0);
@@ -141,8 +139,8 @@ export function useVoice(hooks: VoiceHooks) {
     if (failure.kind !== "offline") audio.value = null;
     switch (failure.kind) {
       case "signedOut":
+        // La sesión la cierra el cliente de la API.
         void abort();
-        session.clear();
         return;
       case "assistant":
         // Sin chat no hay micrófono: el chat enseña su aviso y el botón desaparece.

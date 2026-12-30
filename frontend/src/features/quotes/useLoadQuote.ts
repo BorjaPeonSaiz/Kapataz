@@ -2,16 +2,15 @@
 // respuesta vieja no pisa a una nueva (cambio rápido de presupuesto).
 import { ref } from "vue";
 import { PROBLEM } from "@/api/problem";
+import type { ViewState } from "@/api/result";
 import { useQuotesStore } from "@/stores/quotes";
 import { getQuote, getQuoteVersion, type Quote, type QuoteVersion } from "./api";
-
-export type LoadState = "loading" | "ready" | "notFound" | "error" | "offline";
 
 export function useLoadQuote() {
   const quotes = useQuotesStore();
   const quote = ref<Quote | null>(null);
   const version = ref<QuoteVersion | null>(null);
-  const state = ref<LoadState>("loading");
+  const state = ref<ViewState>("loading");
   let seq = 0;
 
   /**
