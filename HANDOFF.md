@@ -38,6 +38,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 - **Prueba manual del aviso de IA nuevo** (Borja, 30/12/2026, en local, ya integrado): todos los pasos bien. El abogado lo ve igualmente antes de usar datos reales.
 - **Prueba manual de la fase 14** (Borja, 30/12/2026, Chrome en Windows, en local): bien instalar la app, quedarse sin conexión y volver, y cerrar sesión con dos ventanas. Sin probar a mano: el aviso de versión nueva y los móviles reales (fase 20).
 - **Prueba manual de la fase 15** (Borja, 30/12/2026, Chrome en Windows, en local): bien parar una respuesta, reabrir y borrar una conversación, la sesión cerrada desde otra ventana, y sin conexión y volver. Acepta cómo cuenta una respuesta parada (ADR-028).
+- **Prueba manual del botón «Guardar»** (Borja, 30/12/2026, en local): bien guardar un presupuesto, guardar con un error, sin conexión y volver, y la factura con ancho de móvil. Sin probar a mano: el fallo del servidor con red, la rectificativa y un móvil real.
 - **`main`:** protegida. Check `ci` obligatorio, rama al día, conversaciones resueltas y sin force push.
 - **Nada que cueste dinero hasta el final** (Borja, 28/12/2026): ni servidor, ni demo en producción, ni API de Claude. Lista y orden, en `docs/pendientes.md`, «Lo que cuesta dinero».
 - **Excepciones aprobadas, abiertas hasta la 1.0.0** (`docs/pendientes.md`): móvil real de los Bloques 1, 9 y 9b; medida de la voz y de las 20 fotos reales, con `base`, 120 s, umbral 79 y 90 % como valores provisionales; evaluaciones de pago de los Bloques 4 y 6. El reindexado en menos de 2 min se mide en el Bloque 12.
@@ -45,7 +46,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Botón «Guardar» en los editores:** terminado en la rama `boton-guardar-editores`, con commit local. Falta que Borja lo pruebe y dé permiso para el push y el PR. Después, tras un `/clear`, la **fase 19 reducida** (plan maestro, §7; propuesta 05), y la 20. La 6 y la 16 van tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
+1. **Botón «Guardar» en los editores:** terminado, probado por Borja y con PR abierto desde `boton-guardar-editores`. Falta integrarlo: lo hace Borja, o el hilo principal si lo pide para ese PR. Después, tras un `/clear`, la **fase 19 reducida** (plan maestro, §7; propuesta 05), y la 20. La 6 y la 16 van tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
 2. Si Borja encuentra algo al probar la fase 9, se arregla antes, en su propia rama.
 
 ## Espera a Borja
