@@ -9,7 +9,7 @@ Dos cosas del boceto de `docs/02` §Diseño («Presupuesto en el editor») queda
 1. **El presupuesto no es un documento fiscal y no se dibuja como tal.** El candado, el fondo `issued-bg` y el botón `fiscal` son de la factura emitida (principio 3 y 4 de §Diseño). Un presupuesto «Enviado» se distingue del borrador por borde continuo, icono de envío y texto, pero sin candado. Ninguna acción de este bloque tiene consecuencias fiscales; las que bloquean (enviar, aceptar, rechazar) llevan hoja de confirmación sencilla, no el estilo fiscal. El botón `fiscal` no existe aún en `BaseButton` y no hace falta en el Bloque 7.
 2. **El borrador se entiende sin leer.** Borde discontinuo (`draft`), fondo `surface`, chip «Borrador» con lápiz y, en la vista previa y en el PDF, la marca diagonal «BORRADOR». Enviado y posteriores: borde continuo, chip con su icono, sin marca. El número `P-2026-0014` se ve desde el alta.
 3. **Se crea con cliente.** Pulsar «Nuevo presupuesto» abre un paso corto (cliente y asunto) y solo al pulsar «Crear borrador» se asigna el número y existe el borrador. Así no se acumulan borradores vacíos con número gastado. El agente, al confirmar la propuesta, crea el borrador con su número.
-4. **Se guarda solo.** El editor guarda al salir de cada campo (y a los 800 ms de dejar de escribir en uno de texto), con un estado visible («Guardando…», «Guardado», «Sin guardar»). No hay botón «Guardar borrador»: quien trabaja desde el móvil y se queda sin cobertura no debe perder lo escrito ni tener que acordarse de pulsar nada.
+4. **Se guarda solo.** El editor guarda al salir de cada campo (y a los 800 ms de dejar de escribir en uno de texto), con un estado visible («Guardando…», «Guardado», «Sin guardar»). Quien trabaja desde el móvil y se queda sin cobertura no debe perder lo escrito ni tener que acordarse de pulsar nada. Hay además un botón «Guardar», siempre a la vista en la barra de abajo, para quien quiera asegurarse: guarda al momento y lo confirma (Borja, 30/12/2026).
 5. **El front no calcula importes.** Cada cambio de cantidad, precio o descuento se envía y el servidor devuelve los importes de línea y los totales. Mientras llegan, los importes se atenúan y la región de estado dice «Calculando…». Nunca se pinta un importe que haya calculado la SPA.
 6. **El tipo de IVA es un resultado, no un selector.** Lo decide la regla de RN-F-13 con el destinatario, la antigüedad de la vivienda y el material. El boceto de `docs/02` dibuja un selector 10 % / 21 %; aquí se muestra el tipo resultante con un «¿Por qué?» desplegable, porque dejar elegir un 10 % que la regla no admite es justo el error que la app debe evitar. Ver D3.
 7. **El origen del precio no se esconde.** Cada línea con precio propuesto lleva debajo, siempre visible y sin pulsar, de dónde sale (RN-06). Si el usuario cambia el precio, se conserva el rastro: «Cambiado por ti. Antes: …». El PDF nunca imprime el origen ni la marca de material: son datos internos.
@@ -172,13 +172,14 @@ Pantalla corta, `/presupuestos/nuevo`:
 | (!) Falta indicar para quién es...   |
 | Total sin IVA                135,00 €|
 +--------------------------------------+
-| Total sin IVA 135,00 € [*Vista previa*]|  barra anclada
+| Total sin IVA 135,00 €     [Guardar] |  barra anclada
+|                       [*Vista previa*]|
 +--------------------------------------+
 ```
 
 - **Cabecera.** Enlace «‹ Presupuestos» (44 px), `h1` con el número en Inter (los números de documento nunca van en Poppins), chip de estado, y la línea de estado de guardado. «Más» (44 px) abre un menú con «Duplicar» y, solo si el borrador es una versión nueva de un presupuesto enviado, «Descartar la versión nueva» (pide hoja, apartado 5.9). Un borrador de primera versión no se puede eliminar: no hay esa acción en la v1.
-- **Barra inferior anclada (móvil).** El total y el botón primario «Vista previa». Es la única acción primaria de la pantalla. Deja `scroll-padding-bottom` para que el foco no quede oculto bajo ella (WCAG 2.4.11). En portátil, la barra no existe: los totales y «Vista previa» van en una columna lateral fija.
-- **Portátil (≥ 1024 px).** Dos columnas: a la izquierda datos y líneas, a la derecha totales, estado de guardado y «Vista previa». Las líneas son las mismas tarjetas que en el móvil, también en la lista «Líneas»; la tabla real es solo de la ficha (Borja, 15/12/2026).
+- **Barra inferior anclada.** «Guardar» y el botón primario «Vista previa», la única acción primaria de la pantalla; en el móvil, también el total. Ocupa su sitio al final de la página, así que no tapa nada, y deja `scroll-padding-bottom` para que el foco no quede oculto bajo ella (WCAG 2.4.11). Desde el 30/12/2026 está también en portátil, para tener «Guardar» siempre a la vista; los totales siguen allí en la columna lateral fija.
+- **Portátil (≥ 1024 px).** Dos columnas: a la izquierda datos y líneas, a la derecha los totales, y abajo la barra anclada. Las líneas son las mismas tarjetas que en el móvil, también en la lista «Líneas»; la tabla real es solo de la ficha (Borja, 15/12/2026).
 
 ### 5.3 Datos del presupuesto
 
@@ -242,10 +243,12 @@ Una fila bajo cada línea, con icono `(i)` o `(!)` (`aria-hidden`) y el texto si
 |---|---|---|---|
 | Guardado | «Guardado» (con la hora si pasa de un minuto: «Guardado a las 18:42») | Nada | — |
 | Guardando | «Guardando…» | Nada (para no interrumpir) | Importes atenuados, campos activos |
-| Sin conexión | «Sin guardar: no hay conexión. Se guardará al volver.» (`warning`) | `status`, una vez | Lo escrito se conserva en pantalla; al volver la red se reintenta solo; botón «Guardar ahora» |
+| Sin conexión | «Sin guardar: no hay conexión. Se guardará al volver.» (`warning`) | `status`, una vez | Lo escrito se conserva en pantalla; al volver la red se reintenta solo. Si el navegador cree tener red y lo que falla es la petición, «Guardar» lo reintenta al momento |
 | Error | «No se ha podido guardar.» + «Volver a intentarlo» (`danger`) | `alert` | Lo escrito se conserva (3.3.7) |
 | Cargando | Esqueleto de la cabecera y tres líneas; `aria-busy` | «Cargando el presupuesto» | — |
 | No encontrado (404) | `BaseAlert` «Este presupuesto no existe o ya no está disponible.» y «Ir a Presupuestos» | `alert` | — |
+
+**«Guardar»** (barra de abajo) está siempre, haya o no cambios. Guarda todo lo pendiente sin esperar y el propio botón dice «Guardado» durante 3 segundos o hasta que se escriba otra cosa; un lector de pantalla lo oye en una región `status`. Con datos erróneos, los enseña y lleva el foco al primero. Si no puede guardar, el motivo sale encima del botón, porque la línea de estado de la cabecera no se ve desde abajo. Con el navegador sin red se queda, apagado, y lo explica el aviso fijo de arriba; con un conflicto (5.8), también.
 
 Al salir de la pantalla con algo sin guardar (sin conexión o error), se avisa con una hoja de salida: «Hay cambios sin guardar.» con «Seguir aquí», «Salir sin guardar». Con todo guardado, se sale sin hoja.
 
@@ -776,7 +779,7 @@ Convención: `quotes.*` para presupuestos, `catalog.*` para el catálogo y `chat
 | `quotes.editor.save.savedAt` | Guardado a las {time} |
 | `quotes.editor.save.saving` | Guardando… |
 | `quotes.editor.save.offline` | Sin guardar: no hay conexión. Se guardará al volver. |
-| `quotes.editor.save.saveNow` | Guardar ahora |
+| `quotes.editor.save.saveNow` | Guardar |
 | `quotes.editor.save.error` | No se ha podido guardar. |
 | `quotes.editor.save.retry` | Volver a intentarlo |
 | `quotes.editor.loading` | Cargando el presupuesto |
@@ -1118,7 +1121,7 @@ Comprobables con pruebas de componente y de la vista (`qa-testing`) y, los de PD
 **Alta y editor**
 - CA-PR-12. «Nuevo presupuesto» abre un paso con Cliente (obligatorio) y Asunto (opcional); no se crea nada ni se gasta número hasta pulsar «Crear borrador».
 - CA-PR-13. Al crearlo, el editor muestra el número `P-AAAA-NNNN` en el `h1` y el chip «Borrador»; en ningún sitio aparece «sin número definitivo».
-- CA-PR-14. El editor guarda al salir de cada campo (y a los 800 ms en campos de texto) y muestra «Guardando…», «Guardado» o «Sin guardar» en la región `status`; no hay botón «Guardar borrador».
+- CA-PR-14. El editor guarda al salir de cada campo (y a los 800 ms en campos de texto) y muestra «Guardando…», «Guardado» o «Sin guardar» en la región `status`. «Guardar», siempre a la vista en la barra de abajo, guarda al momento, también lo escrito durante un guardado automático, y lo confirma con «Guardado»; con errores lleva el foco al primero, y si no puede dice por qué junto al botón.
 - CA-PR-15. Sin conexión, lo escrito se conserva, aparece «Sin guardar: no hay conexión» y, al volver la red, se guarda solo. Con un error de guardado se ve «No se ha podido guardar» con «Volver a intentarlo» y no se pierde nada.
 - CA-PR-16. Al salir con algo sin guardar aparece la hoja «Hay cambios sin guardar» con «Seguir aquí» (foco inicial) y «Salir sin guardar»; con todo guardado no hay hoja.
 - CA-PR-17. Los datos son: cliente (solo lectura: no hay forma de cambiarlo en el editor, ni en borrador), asunto (hasta 200 caracteres), destinatario (tres opciones en `fieldset`), vivienda de más de 2 años (solo con Particular o Comunidad), validez en días (1 a 365) con la fecha resultante, y condiciones y notas (hasta 2000 caracteres) plegadas.

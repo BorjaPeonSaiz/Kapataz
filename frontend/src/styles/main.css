@@ -19,6 +19,10 @@
     /* Los avisos fijos de arriba (AppNotices) no tapan lo que recibe el foco. */
     scroll-padding-top: var(--app-notices-h, 0px);
   }
+  /* La barra de los editores (StickyBar) no tapa lo que recibe el foco, ocupe las filas que ocupe. */
+  html:has([data-pinned]) {
+    scroll-padding-bottom: calc(var(--sticky-bar-h, 5rem) + 1rem);
+  }
   body {
     margin: 0;
     min-width: 320px;

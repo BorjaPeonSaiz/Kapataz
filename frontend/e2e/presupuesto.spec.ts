@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { askFirst, downloadPdf, enterDemo, expect, test } from "./support";
+import { askFirst, downloadPdf, enterDemo, expect, logIn, test } from "./support";
 
 /** El que sigue a los presupuestos de ejemplo. */
 const NUMBER = "P-2026-0007";
@@ -38,6 +38,12 @@ test("pedir un presupuesto al asistente, confirmarlo y enviarlo req('RF-PR-01') 
     .check();
   await expect(totals).toContainText("125,40 €");
 
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const save = page.getByTestId("save-draft");
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await save.click();
+  await expect(save).toHaveText("Guardado");
+
   await page.getByRole("link", { name: "Vista previa" }).click();
   await expect(page.getByRole("img", { name: /Vista previa del PDF/ })).toBeVisible();
   await page.getByRole("button", { name: "Descargar PDF" }).click();
@@ -46,4 +52,33 @@ test("pedir un presupuesto al asistente, confirmarlo y enviarlo req('RF-PR-01') 
   const name = await downloadPdf(page, send.getByRole("button", { name: "Descargar PDF" }));
   expect(name).toBe(`${NUMBER}.pdf`);
   await expect(page.getByText("Presupuesto marcado como enviado.")).toBeVisible();
+});
+
+test("«Guardar» desde un campo con un error lleva a él al primer clic req('RF-PR-01') req('RF-PR-02')", async ({
+  page,
+  account,
+}) => {
+  await page.goto("/acceso");
+  await logIn(page, account);
+  await page.getByRole("link", { name: "Presupuestos", exact: true }).click();
+  await page.getByRole("link", { name: "Nuevo presupuesto" }).click();
+  await page.getByRole("combobox", { name: "Cliente" }).fill("Cliente de prueba");
+  await page.getByRole("option", { name: /Crear cliente nuevo/ }).click();
+  await page.getByRole("button", { name: "Crear borrador" }).click();
+  await page.getByRole("button", { name: "Añadir línea" }).click();
+  await page.getByRole("combobox", { name: "Concepto" }).fill("Enchufe");
+  const quantity = page.getByRole("textbox", { name: "Cantidad" });
+  await quantity.fill("0");
+
+  // Al salir del campo sale su error, la página crece y el botón se mueve: el clic no se pierde.
+  const save = page.getByTestId("save-draft");
+  await save.click();
+  await expect(page.getByTestId("save-problem")).toHaveText("Sin guardar: hay datos que revisar.");
+  await expect(quantity).toBeFocused();
+
+  await quantity.fill("2");
+  await save.click();
+  await expect(save).toHaveText("Guardado");
+  await page.reload();
+  await expect(page.getByTestId("quote-line")).toContainText("Enchufe");
 });

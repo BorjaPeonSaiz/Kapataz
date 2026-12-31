@@ -15,6 +15,7 @@ import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
 import MissingDataPanel from "@/components/base/MissingDataPanel.vue";
 import MoreMenu from "@/components/base/MoreMenu.vue";
 import LeaveSheet from "@/components/editor/LeaveSheet.vue";
+import SaveDraftButton from "@/components/editor/SaveDraftButton.vue";
 import { useLeaveGuard } from "@/components/editor/useLeaveGuard";
 import CustomerSheet from "@/features/customers/CustomerSheet.vue";
 import DemoEnterSheet from "@/features/demo/DemoEnterSheet.vue";
@@ -39,6 +40,10 @@ const inv = computed(() => current.value);
 const reason = ref(props.invoice.correction?.reason ?? "");
 const description = ref(props.invoice.description ?? "");
 const saveState = ref<"saved" | "saving" | "error">("saved");
+/** Por qué falló el último guardado. */
+const saveError = ref("");
+/** El último envío pudo llegar al servidor aunque no haya respuesta: hay que volver a mandarlo. */
+const uncertain = ref(false);
 const conflict = ref(false);
 const actionError = ref("");
 const busy = ref(false);
@@ -62,8 +67,14 @@ const menuItems = computed(() =>
   store.readOnly ? [] : [{ key: "restart", label: t("invoices.corrective.restart") }],
 );
 const dirty = () =>
+  uncertain.value ||
   reason.value.trim() !== (inv.value.correction?.reason ?? "") ||
   (description.value.trim() || null) !== inv.value.description;
+/** Por qué no se ha podido guardar, junto a «Guardar». */
+const problem = computed(() => {
+  if (conflict.value) return t("invoices.editor.conflict.title");
+  return saveState.value === "error" ? saveError.value : "";
+});
 /** Se puede escribir y hay algo escrito sin guardar. */
 const pendingText = () => !conflict.value && !store.readOnly && dirty();
 
@@ -100,7 +111,12 @@ async function persist(): Promise<boolean> {
     return false;
   }
   reasonError.value = "";
-  if (!dirty()) return true;
+  // Lo que dijera un guardado anterior ya no vale: puede haber fallado mientras este esperaba.
+  actionError.value = "";
+  if (!dirty()) {
+    saveState.value = "saved";
+    return true;
+  }
   saveState.value = "saving";
   const r = store.observe(
     await saveCorrectiveDraft(inv.value.id, {
@@ -109,6 +125,7 @@ async function persist(): Promise<boolean> {
       description: description.value.trim() || null,
     }),
   );
+  uncertain.value = !r.ok && (r.offline === true || r.status >= 500);
   if (r.ok) {
     current.value = r.data;
     saveState.value = "saved";
@@ -118,19 +135,27 @@ async function persist(): Promise<boolean> {
     conflict.value = true;
   } else {
     actionError.value = r.offline ? t("errors.network") : t(problemMessageKey(r));
+    saveError.value = r.offline
+      ? actionError.value
+      : `${t("quotes.editor.save.error")} ${actionError.value}`;
   }
   saveState.value = "error";
   return false;
 }
 
-async function review() {
+/** «Guardar», y lo primero de «Revisar y emitir»: sin motivo, el foco va a él. */
+async function saveNow(): Promise<boolean> {
   actionError.value = "";
-  if (!(await save())) {
+  const saved = await save();
+  if (!saved) {
     await nextTick();
     if (reasonError.value) reasonEl.value?.focus();
-    return;
   }
-  await issue.review();
+  return saved;
+}
+
+async function review() {
+  if (await saveNow()) await issue.review();
 }
 
 async function complete(key: string) {
@@ -163,7 +188,7 @@ async function restart() {
 </script>
 
 <template>
-  <main id="contenido" class="mx-auto flex max-w-column flex-col gap-4 p-4 pb-40 lg:pb-6">
+  <main id="contenido" class="mx-auto flex max-w-column flex-col gap-4 p-4 pb-0 lg:pb-6">
     <header class="flex flex-col gap-2">
       <div class="flex items-center justify-between gap-2">
         <RouterLink
@@ -204,7 +229,9 @@ async function restart() {
             ? t("quotes.editor.save.saving")
             : saveState === "error"
               ? t("quotes.editor.save.error")
-              : t("quotes.editor.save.saved")
+              : dirty()
+                ? t("quotes.editor.save.unsaved")
+                : t("quotes.editor.save.saved")
         }}
       </p>
     </header>
@@ -290,7 +317,16 @@ async function restart() {
       :blocked="conflict"
       @review="review"
       @demo="sheet = 'demo'"
-    />
+    >
+      <template v-if="!store.readOnly" #save>
+        <SaveDraftButton
+          :save="saveNow"
+          :unsaved="dirty()"
+          :problem="problem"
+          :disabled="conflict || issue.maybeIssued.value"
+        />
+      </template>
+    </IssueBar>
 
     <IssueSheet
       v-if="

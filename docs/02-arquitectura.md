@@ -1392,7 +1392,7 @@ Convenciones: `|` bordes del dispositivo; `[Botón]` acción; `[*Botón*]` acci�
 +--------------------------------------+
 ```
 
-- Se guarda solo (no hay «Guardar borrador»). «Compartir» y «Descargar» pasan el borrador a «Enviado» tras una hoja de confirmación (P4 de la fase 1, `docs/07-diseno-presupuestos.md` apartado 6): en móvil, el editor lleva «Vista previa» y esos dos botones están en la vista previa del PDF; en portátil, junto a ella. El cliente no se cambia una vez creado el presupuesto.
+- Se guarda solo, y además hay un «Guardar» siempre a la vista en la barra de abajo (`docs/07` §5.7). «Compartir» y «Descargar» pasan el borrador a «Enviado» tras una hoja de confirmación (P4 de la fase 1, `docs/07-diseno-presupuestos.md` apartado 6): en móvil, el editor lleva «Vista previa» y esos dos botones están en la vista previa del PDF; en portátil, junto a ella. El cliente no se cambia una vez creado el presupuesto.
 - El origen del precio es un enlace con icono `(i)`: catálogo, mediana del histórico (con número de muestras y rango, RN-07) o «presupuesto similar P-2025-0031». Sin origen, la línea queda sin precio y con `(!)` (RN-06).
 - El borrador lleva su número desde que se crea (P3 del Bloque 7, ADR-034): «BORRADOR» marca que aún no se ha enviado, no que falte el número.
 - El tipo de IVA lo decide siempre la regla (RN-F-13, D3 de `docs/07-diseno-presupuestos.md`): no hay selector de 10 % o 21 %. «¿Por qué?» explica la decisión (destinatario, vivienda y peso del material). Sin destinatario o sin la vivienda, el IVA queda pendiente y no hay total.

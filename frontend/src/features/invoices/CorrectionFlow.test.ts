@@ -323,6 +323,84 @@ describe("borrador de una rectificativa", () => {
     });
   });
 
+  it("CA-FA-55: «Guardar» guarda el motivo y lo confirma; vacío, lleva a él; si falla, lo dice req('RF-FA-04')", async () => {
+    // Salir del campo ya guarda, y «Guardar» lo repite: fallan los dos.
+    api.saveCorrectiveDraft.mockResolvedValue({ ok: false, status: 0, offline: true });
+    const { w } = await mountCorrective();
+    const button = w.get("[data-testid=save-draft]");
+    const reason = w.get("[data-testid=corrective-reason]");
+
+    await reason.setValue("");
+    await button.trigger("click");
+    await flushPromises();
+    expect(api.saveCorrectiveDraft).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(reason.element);
+    expect(w.get("[data-testid=save-status]").text()).toBe("Sin guardar");
+
+    await reason.setValue("Se quitó un punto de luz");
+    await button.trigger("click");
+    await flushPromises();
+    expect(w.get("[data-testid=save-problem]").text()).toContain("No hay conexión.");
+
+    api.saveCorrectiveDraft.mockImplementation(async (_id: string, body: { reason: string }) => ({
+      ok: true,
+      data: correctiveDraft({
+        lock_version: 2,
+        correction: { ...correctiveDraft().correction!, reason: body.reason },
+      }),
+    }));
+    await button.trigger("click");
+    await flushPromises();
+    expect(button.text()).toBe("Guardado");
+    expect(w.find("[data-testid=save-problem]").exists()).toBe(false);
+  });
+
+  it("CA-FA-55: al confirmar «Guardado» no queda ningún error del guardado anterior req('RF-FA-04')", async () => {
+    let release!: () => void;
+    api.saveCorrectiveDraft.mockImplementationOnce(
+      () => new Promise((r) => (release = () => r({ ok: false, status: 0, offline: true }))),
+    );
+    const { w } = await mountCorrective();
+    const reason = w.get<HTMLTextAreaElement>("[data-testid=corrective-reason]");
+    const before = reason.element.value;
+    api.saveCorrectiveDraft.mockResolvedValueOnce({
+      ok: true,
+      data: correctiveDraft({ lock_version: 2 }),
+    });
+    await reason.setValue("Otro motivo");
+    await reason.trigger("focusout");
+    await reason.setValue(before);
+    await w.get("[data-testid=save-draft]").trigger("click");
+    release();
+    await flushPromises();
+    // El primero pudo llegar al servidor: se manda otra vez aunque el texto sea el de antes.
+    expect(api.saveCorrectiveDraft).toHaveBeenCalledTimes(2);
+    expect(w.get("[data-testid=save-draft]").text()).toBe("Guardado");
+    expect(w.get("[data-testid=save-status]").text()).toBe("Guardado");
+    expect(w.findAll("[role=alert]")).toHaveLength(0);
+  });
+
+  it("si el guardado sin respuesta sí llegó, no dice «Guardado»: enseña el conflicto req('RF-FA-04')", async () => {
+    api.saveCorrectiveDraft.mockResolvedValueOnce({ ok: false, status: 0, offline: true });
+    const { w } = await mountCorrective();
+    const reason = w.get<HTMLTextAreaElement>("[data-testid=corrective-reason]");
+    const before = reason.element.value;
+    await reason.setValue("Otro motivo");
+    await w.get("[data-testid=save-draft]").trigger("click");
+    await flushPromises();
+    api.saveCorrectiveDraft.mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      type: PROBLEM.invoiceModified,
+    });
+    await reason.setValue(before);
+    await w.get("[data-testid=save-draft]").trigger("click");
+    await flushPromises();
+    expect(w.get("[data-testid=save-draft]").text()).toBe("Guardar");
+    expect(w.get("[data-testid=save-draft]").attributes("aria-disabled")).toBe("true");
+    expect(w.find("[data-testid=conflict]").exists()).toBe(true);
+  });
+
   it("CA-FA-38: la hoja de emisión dice que después habrá que devolver req('RF-FA-04') req('RF-FA-06')", async () => {
     api.getIssueSummary.mockResolvedValue({
       ok: true,

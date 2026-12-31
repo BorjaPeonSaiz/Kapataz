@@ -93,7 +93,7 @@ export default {
       saving: "Guardando…",
       unsaved: "Sin guardar",
       offline: "Sin guardar: no hay conexión. Se guardará al volver.",
-      saveNow: "Guardar ahora",
+      saveNow: "Guardar",
       error: "No se ha podido guardar.",
       retry: "Volver a intentarlo",
       invalid: "Sin guardar: hay datos que revisar.",

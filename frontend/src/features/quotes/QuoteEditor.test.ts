@@ -352,7 +352,7 @@ describe("QuoteEditor: líneas", () => {
     }
   });
 
-  it("«Guardar ahora» con errores pone el foco en el primer campo erróneo req('RF-PR-01')", async () => {
+  it("CA-PR-14: «Guardar» con errores pone el foco en el primer campo erróneo req('RF-PR-01')", async () => {
     const { w } = await mountEditor();
     await buttonByText(w, "Editar").trigger("click");
     await w.get("[data-field=quantity] input").setValue("x");
@@ -360,7 +360,7 @@ describe("QuoteEditor: líneas", () => {
     await settle();
     expect(w.get("[data-testid=save-status]").text()).toBe("Sin guardar: hay datos que revisar.");
 
-    await buttonByText(w, "Guardar ahora").trigger("click");
+    await buttonByText(w, "Guardar").trigger("click");
     await settle();
 
     expect(document.activeElement).toBe(w.get("[data-field=quantity] input").element);
@@ -740,6 +740,90 @@ describe("QuoteEditor: totales y barra", () => {
   });
 });
 
+describe("QuoteEditor: «Guardar»", () => {
+  it("CA-PR-14: está siempre, guarda sin esperar y lo confirma en el botón req('RF-PR-02')", async () => {
+    const { w } = await mountEditor();
+    const button = w.get("[data-testid=save-draft]");
+    expect(button.text()).toBe("Guardar");
+    expect(w.findAll("[data-testid=save-draft]")).toHaveLength(1);
+
+    await w.get("[data-field=subject] input").setValue("Reforma de baño");
+    await button.trigger("click");
+    await settle();
+    expect(api.saveQuoteDraft).toHaveBeenCalledTimes(1);
+    expect(button.text()).toBe("Guardado");
+    expect(w.get("[data-testid=save-result]").text()).toBe("Guardado");
+
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(button.text()).toBe("Guardar");
+    expect(w.get("[data-testid=save-result]").text()).toBe("");
+  });
+
+  it("CA-PR-14: sin nada pendiente confirma sin volver a guardar, y al escribir deja de decirlo req('RF-PR-02')", async () => {
+    const { w } = await mountEditor();
+    const button = w.get("[data-testid=save-draft]");
+    await button.trigger("click");
+    await settle();
+    expect(api.saveQuoteDraft).not.toHaveBeenCalled();
+    expect(button.text()).toBe("Guardado");
+
+    await w.get("[data-field=subject] input").setValue("x");
+    expect(button.text()).toBe("Guardar");
+  });
+
+  it("CA-PR-14: guarda también lo escrito durante un guardado automático req('RF-PR-02')", async () => {
+    let release!: () => void;
+    api.saveQuoteDraft.mockImplementationOnce(
+      (_id: string, body: QuoteDraftBody) =>
+        new Promise((resolve) => (release = () => resolve(ok(echo(quote(), body))))),
+    );
+    const { w } = await mountEditor();
+    const input = w.get("[data-field=subject] input");
+    await input.setValue("uno");
+    await input.trigger("focusout");
+    await settle();
+    await input.setValue("dos");
+    await w.get("[data-testid=save-draft]").trigger("click");
+    release();
+    await settle();
+
+    expect(api.saveQuoteDraft).toHaveBeenCalledTimes(2);
+    expect(api.saveQuoteDraft.mock.calls[1]![1].subject).toBe("dos");
+    expect(w.get("[data-testid=save-draft]").text()).toBe("Guardado");
+  });
+
+  it("el motivo de no guardar se anuncia y sigue ahí mientras los reintentos fallan req('RF-PR-02') req('RNF-10')", async () => {
+    api.saveQuoteDraft.mockResolvedValue({ ok: false, status: 0, offline: true });
+    const { w } = await mountEditor();
+    await w.get("[data-field=subject] input").setValue("x");
+    await w.get("[data-testid=save-draft]").trigger("click");
+    await settle();
+    expect(w.get("[data-testid=save-result]").text()).toContain("no hay conexión");
+
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(api.saveQuoteDraft).toHaveBeenCalledTimes(2);
+    expect(w.get("[data-testid=save-problem]").text()).toContain("no hay conexión");
+
+    api.saveQuoteDraft.mockImplementation(async (_id: string, body: QuoteDraftBody) =>
+      ok(echo(quote(), body)),
+    );
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(w.find("[data-testid=save-problem]").exists()).toBe(false);
+  });
+
+  it("con un conflicto se queda, apagado req('RF-PR-02')", async () => {
+    api.saveQuoteDraft.mockResolvedValue(fail({ type: PROBLEM.quoteModified }));
+    const { w } = await mountEditor();
+    await w.get("[data-field=subject] input").setValue("x");
+    await w.get("[data-testid=save-draft]").trigger("click");
+    await settle();
+    expect(w.get("[data-testid=save-draft]").attributes("aria-disabled")).toBe("true");
+    expect(w.get("[data-testid=save-problem]").text()).toBe(
+      "Este presupuesto ha cambiado en otro sitio",
+    );
+  });
+});
+
 describe("QuoteEditor: datos que faltan", () => {
   it("con ?faltan=1 muestra la lista, y cada «Completar» lleva al campo req('RF-PR-06')", async () => {
     const q = quote({
@@ -881,7 +965,7 @@ describe("QuoteEditor: conflicto de edición", () => {
 });
 
 describe("QuoteEditor: sin conexión", () => {
-  it("conserva lo escrito, avisa y deja «Guardar ahora» req('RF-PR-02')", async () => {
+  it("conserva lo escrito, avisa y deja «Guardar» para reintentarlo req('RF-PR-02')", async () => {
     api.saveQuoteDraft.mockResolvedValueOnce({ ok: false, status: 0, offline: true });
     const { w } = await mountEditor();
     const input = w.get("[data-field=subject] input");
@@ -895,9 +979,17 @@ describe("QuoteEditor: sin conexión", () => {
     );
     expect((input.element as HTMLInputElement).value).toBe("sin red");
 
-    await buttonByText(w, "Guardar ahora").trigger("click");
+    // «Guardar» lo reintenta, y si sigue sin poder dice por qué junto al botón.
+    api.saveQuoteDraft.mockResolvedValueOnce({ ok: false, status: 0, offline: true });
+    await buttonByText(w, "Guardar").trigger("click");
+    await settle();
+    expect(w.get("[data-testid=save-problem]").text()).toContain("Sin guardar: no hay conexión.");
+    expect(w.get("[data-testid=save-draft]").text()).toBe("Guardar");
+
+    await buttonByText(w, "Guardar").trigger("click");
     await settle();
     expect(w.get("[data-testid=save-status]").text()).toBe("Guardado");
+    expect(w.find("[data-testid=save-problem]").exists()).toBe(false);
   });
 
   it("un error del servidor sale como alerta con «Volver a intentarlo» req('RF-PR-02')", async () => {

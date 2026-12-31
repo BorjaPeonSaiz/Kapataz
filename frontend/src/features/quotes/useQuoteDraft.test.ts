@@ -264,7 +264,7 @@ describe("useQuoteDraft: validación", () => {
     expect(d.fieldError(key, "quantity")).toBe("Escribe solo números. Por ejemplo: 12,50.");
   });
 
-  it("«Guardar ahora» enseña todos los errores req('RF-PR-01')", async () => {
+  it("«Guardar» enseña todos los errores req('RF-PR-01')", async () => {
     const d = setup();
     d.form.lines[0]!.discount = "150";
     d.form.validityDays = "0";

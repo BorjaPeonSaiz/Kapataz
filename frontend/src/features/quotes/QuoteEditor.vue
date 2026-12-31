@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Editor del borrador (docs/07 §5): cabecera con estado de guardado, datos, líneas con su origen
-// del precio, totales del servidor, panel de datos que faltan y barra con «Vista previa».
-// Se guarda solo (useQuoteDraft); no hay botón «Guardar borrador».
+// del precio, totales del servidor, panel de datos que faltan y barra con «Guardar» y «Vista
+// previa». Se guarda solo (useQuoteDraft); «Guardar» lo hace al momento y lo confirma.
 import { computed, nextTick, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { onBeforeRouteUpdate, RouterLink, useRoute, useRouter } from "vue-router";
@@ -19,6 +19,7 @@ import DraftStatus from "@/components/editor/DraftStatus.vue";
 import LeaveSheet from "@/components/editor/LeaveSheet.vue";
 import type { LineField } from "@/components/editor/lineForm";
 import LinesSection from "@/components/editor/LinesSection.vue";
+import SaveDraftButton from "@/components/editor/SaveDraftButton.vue";
 import SaveErrorAlert from "@/components/editor/SaveErrorAlert.vue";
 import StickyTotal from "@/components/editor/StickyTotal.vue";
 import { useLeaveGuard } from "@/components/editor/useLeaveGuard";
@@ -160,9 +161,11 @@ function onCatalogSaved(item: CatalogItem, updated: boolean) {
 
 // --- Navegar a un dato que falta -----------------------------------------------------------------
 
-/** «Guardar ahora»: si hay errores, el foco va al primero. */
-async function saveNow() {
-  if (!(await draft.saveNow())) await focusError();
+/** «Guardar»: si hay errores, el foco va al primero. */
+async function saveNow(): Promise<boolean> {
+  const saved = await draft.saveNow();
+  if (!saved) await focusError();
+  return saved;
 }
 
 const focusError = () => focusFirstError(draft.errors.value, focusData);
@@ -280,7 +283,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <main id="contenido" ref="root" class="mx-auto max-w-column p-4 pb-32 lg:pb-6">
+  <main id="contenido" ref="root" class="mx-auto max-w-column p-4 pb-0 lg:pb-6">
     <header class="flex flex-col gap-2">
       <div class="flex items-center justify-between gap-2">
         <RouterLink
@@ -311,8 +314,6 @@ onMounted(async () => {
         :state="draft.saveState.value"
         :text="draft.statusText.value"
         :announcement="draft.announcement.value"
-        :readonly="frozen"
-        @save="saveNow"
       />
     </header>
 
@@ -585,22 +586,22 @@ onMounted(async () => {
           :completable="!frozen"
           @complete="onTotalsComplete"
         />
-        <LinkButton
-          :to="{ name: 'quote-pdf', params: { id: q.id } }"
-          size="lg"
-          block
-          class="hidden lg:inline-flex"
-        >
-          {{ t("quotes.editor.preview") }}
-        </LinkButton>
       </aside>
     </div>
 
-    <StickyBar class="lg:hidden" :label="t('quotes.editor.previewBar')">
-      <StickyTotal :totals="totals" :stale="draft.stale.value" />
-      <LinkButton :to="{ name: 'quote-pdf', params: { id: q.id } }" size="lg">
-        {{ t("quotes.editor.preview") }}
-      </LinkButton>
+    <StickyBar pinned :label="t('quotes.editor.previewBar')">
+      <div class="flex w-full flex-wrap items-center justify-end gap-2">
+        <StickyTotal class="mr-auto lg:hidden" :totals="totals" :stale="draft.stale.value" />
+        <SaveDraftButton
+          :save="saveNow"
+          :unsaved="draft.dirty.value"
+          :problem="draft.problem.value"
+          :disabled="frozen"
+        />
+        <LinkButton :to="{ name: 'quote-pdf', params: { id: q.id } }" size="lg">
+          {{ t("quotes.editor.preview") }}
+        </LinkButton>
+      </div>
     </StickyBar>
 
     <ConfirmSheet

@@ -22,6 +22,7 @@ import DraftStatus from "@/components/editor/DraftStatus.vue";
 import LeaveSheet from "@/components/editor/LeaveSheet.vue";
 import LineCard from "@/components/editor/LineCard.vue";
 import LinesSection from "@/components/editor/LinesSection.vue";
+import SaveDraftButton from "@/components/editor/SaveDraftButton.vue";
 import SaveErrorAlert from "@/components/editor/SaveErrorAlert.vue";
 import StickyTotal from "@/components/editor/StickyTotal.vue";
 import { useLeaveGuard } from "@/components/editor/useLeaveGuard";
@@ -145,8 +146,11 @@ const lineErrors = (line: LineForm) => ({
 
 const focusError = () => focusFirstError(draft.errors.value, focusData);
 
-async function saveNow() {
-  if (!(await draft.saveNow())) await focusError();
+/** «Guardar»: si hay errores, el foco va al primero. */
+async function saveNow(): Promise<boolean> {
+  const saved = await draft.saveNow();
+  if (!saved) await focusError();
+  return saved;
 }
 
 // --- Emitir ---------------------------------------------------------------------------------
@@ -219,7 +223,7 @@ async function reload() {
 </script>
 
 <template>
-  <main id="contenido" ref="root" class="mx-auto max-w-column p-4 pb-40 lg:pb-6">
+  <main id="contenido" ref="root" class="mx-auto max-w-column p-4 pb-0 lg:pb-6">
     <header class="flex flex-col gap-2">
       <div class="flex items-center justify-between gap-2">
         <RouterLink
@@ -251,8 +255,6 @@ async function reload() {
         :state="draft.saveState.value"
         :text="draft.statusText.value"
         :announcement="draft.announcement.value"
-        :readonly="frozen"
-        @save="saveNow"
       />
     </header>
 
@@ -419,7 +421,19 @@ async function reload() {
       @demo="sheet = 'demo'"
     >
       <template #total>
-        <StickyTotal class="lg:hidden" :totals="draft.totals.value" :stale="draft.stale.value" />
+        <StickyTotal
+          class="mr-auto lg:hidden"
+          :totals="draft.totals.value"
+          :stale="draft.stale.value"
+        />
+      </template>
+      <template v-if="!store.readOnly" #save>
+        <SaveDraftButton
+          :save="saveNow"
+          :unsaved="draft.dirty.value"
+          :problem="draft.problem.value"
+          :disabled="frozen || issue.maybeIssued.value"
+        />
       </template>
       <template v-if="phase.action.value" #action>
         <BaseButton
