@@ -4,7 +4,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10 en curso: fases 1 a 5, 8 reducida, 9, 14, 15 y 19 reducida, integradas; la 20, con commit local en `bloque-10-fase-20-cierre`, sin push.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10 en curso: fases 1 a 5, 8 reducida, 9, 14, 15 y 19 reducida, integradas; la 20, en `bloque-10-fase-20-cierre`, con el PR abierto y sin integrar.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
 **Meta: el cierre de portafolio**, en local y sin servidor. Tras la 20 solo queda lo de pago: el piloto y la demo en local con Claude real.
 
@@ -46,7 +46,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Push y PR de la fase 20**, con el permiso de Borja (skill `publicar-cambios`). «Para leer tú»: `verify_email.py` y `send_account_email.py` (quién puede crear una cuenta). Sin migraciones ni dependencias nuevas.
+1. **Integrar el PR de la fase 20**, con el permiso de Borja y el CI en verde (skill `publicar-cambios`). «Para leer tú»: `verify_email.py` y `send_account_email.py` (quién puede crear una cuenta). Sin migraciones ni dependencias nuevas.
 2. **Móviles reales**, cuando Borja tenga un Android y un iPhone: `docs/operacion/prueba-moviles.md`. El portátil necesita antes la red en «Privada» y permiso en Bitdefender. Lo que no se pueda probar queda como excepción (D12).
 3. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 6 y la 16 van tras el cierre; hasta entonces se administra con `kapataz-admin`.
 
