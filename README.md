@@ -129,9 +129,12 @@ Requisitos: Docker Desktop (o Docker Engine con Compose v2) y, en Windows, Git B
 ```sh
 cp .env.local.example .env.local   # la primera vez; solo datos sintéticos
 sh deploy/local-up.sh              # construye, migra y arranca; espera a los health checks
+sh deploy/local-demo.sh            # crea una cuenta con datos de ejemplo y enseña cómo entrar
 ```
 
-La app queda en `http://localhost:8000`. Para probar desde un móvil por HTTPS en la red local, `sh deploy/local-up.sh --https <IP del portátil>`. Guía completa en [`docs/operacion/despliegue.md`](docs/operacion/despliegue.md) y [`docs/operacion/https-local.md`](docs/operacion/https-local.md).
+La app queda en `http://localhost:8000`. La primera vez descarga y construye las imágenes (unos 3,6 GB en disco, más la caché de Docker): tarda desde dos o tres minutos, según la conexión. Entra con el email y la contraseña que enseña el último paso y, en «Más», pulsa «Demostración»: hay clientes, presupuestos, facturas y compras inventados. Sin una clave de la API de Claude, la IA es simulada: el chat contesta siempre lo mismo y los documentos que subas no se leen.
+
+Para pararla y borrar sus datos, `docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml --profile https down -v`; las imágenes se quedan, y `docker image rm kapataz:local` quita la de la app. Para probar desde un móvil por HTTPS en la red local, `sh deploy/local-up.sh --https <IP del portátil>`. Guía completa en [`docs/operacion/despliegue.md`](docs/operacion/despliegue.md) y [`docs/operacion/https-local.md`](docs/operacion/https-local.md).
 
 Comprobaciones de calidad:
 

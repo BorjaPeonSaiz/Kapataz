@@ -217,7 +217,10 @@ main() {
         KAPATAZ_LOCAL_FORWARDED_ALLOW_IPS KAPATAZ_LOCAL_LAN_IP
 
     GIT_COMMIT=$(git -C "$KAPATAZ_ROOT" rev-parse HEAD 2>/dev/null || printf 'local')
-    if ! git -C "$KAPATAZ_ROOT" diff --quiet HEAD -- 2>/dev/null; then
+    # Con status y no con diff: un fichero nuevo sin versionar también entra en
+    # la imagen, y entonces no es la de ese commit. Con la opción escrita, para
+    # que no dependa de status.showUntrackedFiles.
+    if [ -n "$(git -C "$KAPATAZ_ROOT" status --porcelain --untracked-files=normal 2>&1)" ]; then
         GIT_COMMIT="$GIT_COMMIT-dirty"
     fi
     export GIT_COMMIT
@@ -256,6 +259,14 @@ main() {
     else
         kapataz_log "listo: http://localhost:8000"
     fi
+    # El commit que dice la propia app, no el que se ha pedido construir.
+    running_commit=$(local_compose exec -T kapataz python -c '
+import json, urllib.request
+with urllib.request.urlopen("http://127.0.0.1:8000/api/health", timeout=5) as r:
+    print(json.load(r)["version"])
+') || kapataz_die "/api/health no dice qué commit está en marcha"
+    kapataz_log "commit en marcha: $running_commit"
+    kapataz_log "para entrar con datos de ejemplo: sh deploy/local-demo.sh"
 }
 
 main "$@"

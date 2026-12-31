@@ -563,6 +563,18 @@ jobs:
           cp .env.local.example .env.local
           sh deploy/local-up.sh
           curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8000/api/health
+      - name: La imagen y la app dicen su commit (ADR-032)
+        run: |
+          label=$(docker image inspect \
+            --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "kapataz:$IMAGE_TAG")
+          running=$(curl --fail --silent --max-time 10 http://127.0.0.1:8000/api/health | jq -r .version)
+          echo "Etiqueta: $label · /api/health: $running"
+          [ "$label" = "$GITHUB_SHA" ] && [ "$running" = "$GITHUB_SHA" ] \
+            || { echo "::error::No son el commit $GITHUB_SHA"; exit 1; }
+      - name: Demo local, como dice el README (RF-CF-04)
+        env:
+          KAPATAZ_IMAGE_TAG: ${{ env.IMAGE_TAG }}
+        run: sh deploy/local-demo.sh
       - name: Contenedores en marcha sin credenciales del propietario (ADR-024)
         # Entorno real de kapataz, kapataz-worker y kapataz-voz; nunca imprime
         # valores. kapataz-voz, además, sin la clave de sesión, la firma de las

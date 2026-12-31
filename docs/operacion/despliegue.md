@@ -41,9 +41,14 @@ Requisitos: Docker Desktop (o Docker Engine con Compose v2) y Git Bash en Window
 ```sh
 cp .env.local.example .env.local   # la primera vez; solo datos sintéticos
 sh deploy/local-up.sh              # construye, migra y arranca; espera a los health checks
+sh deploy/local-demo.sh            # crea una cuenta con datos de ejemplo y enseña cómo entrar
 ```
 
-La app queda en `http://localhost:8000`. `deploy/local-up.sh` crea la red `kronoqr-app` vacía si no existe, para que el Compose sea el mismo que en el servidor.
+La app queda en `http://localhost:8000`. `deploy/local-up.sh` crea la red `kronoqr-app` vacía si no existe, para que el Compose sea el mismo que en el servidor. Al terminar, enseña el commit que dice `/api/health`: con `-dirty` detrás, la imagen lleva cambios sin commit o ficheros sin versionar.
+
+`deploy/local-demo.sh [email] [electricista|albanil]` crea una cuenta de cortesía (por defecto, `demo@example.com`) con una contraseña aleatoria, que enseña una sola vez, y carga en ella los datos de ejemplo por la API, como «Probar con datos de ejemplo». Hace falta porque el registro está cerrado (RN-13) y en local no se envía ningún email. Si la cuenta ya existe, no la toca: usa otro email.
+
+Probado desde cero el 31/12/2026: un clon nuevo, hecho en Windows, contra un Docker sin imágenes, cachés ni volúmenes. El CI repite el arranque y la demo en cada PR y comprueba que la imagen y la app dicen su commit (ADR-032).
 
 `docker-compose.local.yml` se usa siempre de forma explícita, nunca con el nombre de override automático de Compose:
 
