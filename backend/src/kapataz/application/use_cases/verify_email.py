@@ -21,7 +21,8 @@ class VerifyEmail:
     Hace falta el enlace y también esa contraseña: quien abre por error el
     enlace de un registro ajeno no la conoce. Los demás enlaces pendientes de
     ese email dejan de valer, y uno de un email que ya tiene cuenta no cambia
-    nada.
+    nada. Tampoco vale si, después de pedirlo, se ha cerrado el registro o ese
+    email ya no está habilitado (RN-13).
     """
 
     def __init__(
@@ -64,6 +65,9 @@ class VerifyEmail:
                     raise InvalidVerificationLinkError("Enlace no válido.")
                 existing = await uow.accounts.get_user_by_email(email)
                 if existing is not None and existing.is_verified:
+                    raise InvalidVerificationLinkError("Enlace no válido.")
+                policy = await uow.platform.registration_policy(email)
+                if not policy.allows(email):
                     raise InvalidVerificationLinkError("Enlace no válido.")
                 await uow.accounts.close_email_verifications(email, now)
                 if existing is None:

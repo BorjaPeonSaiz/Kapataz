@@ -65,9 +65,9 @@ async function submit() {
     </LinkButton>
   </div>
   <div v-else class="flex flex-col gap-4">
-    <p role="alert" class="rounded-md bg-danger-bg p-3 text-danger">
-      {{ t(state === "missing" ? "account.verify.missingToken" : "account.verify.deadLink") }}
-    </p>
+    <FormError
+      :message="t(state === 'missing' ? 'account.verify.missingToken' : 'account.verify.deadLink')"
+    />
     <LinkButton :to="{ name: 'register' }" variant="secondary" size="lg" block>
       {{ t("account.verify.goRegister") }}
     </LinkButton>

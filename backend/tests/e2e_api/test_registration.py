@@ -68,6 +68,40 @@ def test_registro_cerrado_admite_email_de_la_lista():
     assert [str(sent.to) for sent in sent_emails] == ["ana@example.com"]
 
 
+def _close(factory: MemoryUnitOfWorkFactory) -> None:
+    factory.set_platform(registration_open=False)
+
+
+def _disallow(factory: MemoryUnitOfWorkFactory) -> None:
+    factory.state.allowed_emails.clear()
+
+
+@pytest.mark.req("RN-13")
+@pytest.mark.req("RF-SA-07")
+@pytest.mark.owasp("A01")
+@pytest.mark.parametrize(
+    ("is_open", "allowed", "stop"),
+    [(True, (), _close), (False, ("ana@example.com",), _disallow)],
+    ids=["registro-cerrado", "email-no-habilitado"],
+)
+def test_un_alta_pedida_antes_de_cerrar_el_registro_no_crea_la_cuenta(is_open, allowed, stop):
+    """S20-01: ni el enlace ya enviado ni el que sigue en la cola."""
+    factory = _closed_registration(*allowed)
+    factory.set_platform(registration_open=is_open)
+    with harness(uow_factory=factory) as h:
+        _register(h, "ana@example.com")
+        token = h.last_verification_token()
+        _register(h, "ana@example.com")
+        stop(factory)
+
+        assert h.deliver_emails() == []
+        response = h.verify_email(token)
+
+    assert response.status_code == 400
+    assert response.json()["type"].endswith("enlace-no-valido")
+    assert factory.state.users == {}
+
+
 @pytest.mark.req("RN-13")
 def test_registro_cerrado_por_defecto():
     assert PlatformSettings().registration_open is False

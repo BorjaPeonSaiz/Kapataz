@@ -53,7 +53,7 @@ from kapataz.application.ports.structured_llm import (
 
 DEFAULT_REPLY = (
     "Hola, soy el asistente de Kapataz en modo de prueba. "
-    "Todavía no consulto tus datos: eso llegará en próximas versiones."
+    "La IA está simulada: sin una clave de la API de Claude no puedo consultar tus datos."
 )
 PRODUCER: Final = "fake"
 FAKE_MODEL: Final = "fake-llm"

@@ -55,13 +55,16 @@ class SendAccountEmail:
             request = await uow.accounts.get_email_verification_for_update(request_id)
             if request is None or request.email is None or not request.is_usable(now):
                 return False
+            # El registro se puede cerrar con la petición aún en la cola (RN-13).
+            email = EmailAddress(request.email)
+            policy = await uow.platform.registration_policy(email)
+            if not policy.allows(email):
+                return False
             await uow.accounts.issue_email_verification(
                 request_id, hash_token(token), now + EMAIL_VERIFICATION_TTL
             )
             await uow.commit()
-        await self._email.send_email_verification(
-            EmailAddress(request.email), self._links.email_verification(token)
-        )
+        await self._email.send_email_verification(email, self._links.email_verification(token))
         return True
 
     async def _password_reset(self, request_id: UUID) -> bool:

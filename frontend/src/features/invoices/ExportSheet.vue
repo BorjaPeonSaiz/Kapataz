@@ -10,6 +10,7 @@ import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import BaseField from "@/components/base/BaseField.vue";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
+import LoadState from "@/components/base/LoadState.vue";
 import { download } from "@/features/quotes/usePdfDelivery";
 import { formatDate, formatMoney } from "@/lib/format";
 import {
@@ -55,6 +56,8 @@ const state = ref<"idle" | "loading" | "ready" | "error">("loading");
 const failure = ref("");
 /** El resumen no ha llegado, y pedirlo otra vez puede servir. */
 const retriable = ref(false);
+/** No ha llegado por falta de red: al volver, se pide solo (docs/11 §13.1). */
+const offline = ref(false);
 const done = ref("");
 const busy = ref(false);
 let seq = 0;
@@ -94,15 +97,14 @@ async function loadSummary(wanted: ExportPeriod) {
   }
   summary.value = null;
   state.value = "error";
+  offline.value = !!r.offline;
   retriable.value = r.type !== PROBLEM.tooManyDocuments && r.type !== PROBLEM.periodInvalid;
   failure.value =
     r.type === PROBLEM.tooManyDocuments
       ? t("invoices.export.tooMany")
       : r.type === PROBLEM.periodInvalid
         ? t("invoices.export.periodInvalid")
-        : r.offline
-          ? t("errors.network")
-          : t("invoices.export.error");
+        : t("invoices.export.error");
 }
 
 watch(
@@ -258,7 +260,14 @@ async function save() {
         </template>
         <p v-if="done" class="text-sm text-text">{{ done }}</p>
       </div>
-      <BaseAlert v-if="failure" tone="danger" :title="failure">
+      <LoadState
+        v-if="state === 'error' && offline"
+        state="offline"
+        :loading="t('invoices.export.loading')"
+        :error="t('invoices.export.error')"
+        @retry="retrySummary"
+      />
+      <BaseAlert v-else-if="failure" tone="danger" :title="failure">
         <template v-if="state === 'error' && retriable" #actions>
           <BaseButton variant="secondary" @click="retrySummary">{{ t("common.retry") }}</BaseButton>
         </template>
