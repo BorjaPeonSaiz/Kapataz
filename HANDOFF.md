@@ -4,7 +4,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10 en curso: fases 1 a 5, 8 reducida, 9, 14 y 15, integradas; la 19 reducida, cerrada en local, sin push.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10 en curso: fases 1 a 5, 8 reducida, 9, 14, 15 y 19 reducida, integradas; toca la 20.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
 **Meta: el cierre de portafolio**, en local y sin servidor. Orden: 8 reducida, 9, 14, 15 y 19 reducida (hechas) y 20; lo último, de pago, el piloto y la demo en local con Claude real.
 
@@ -29,15 +29,15 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 15, estados, conversaciones y «Parar» | #43 (`e340232`) | `docs/11` §5.5 y §13.1; ADR-028, «Precisiones de la fase 15» |
 | Botón «Guardar» en los editores | #44 (`57969e3`) | `docs/07` §5.2; `docs/08` §8.2 y CA-FA-55 |
 | `js-yaml` 4.3.3 (CVE-2026-162278) | #45 (`595d21f`) | Solo desarrollo; bloqueaba el CI |
-| 10, fase 19 reducida, arranque desde cero | Sin push, rama `bloque-10-fase-19-reducida` | `despliegue.md` §2; ADR-032 |
+| 10, fase 19 reducida, arranque desde cero | #46 (`0dbda87`) | `despliegue.md` §2; ADR-032 |
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 | Aviso de IA, texto nuevo (`2026-12-30`) | #40 (`5787ad2`) | `docs/02`, «Microcopias clave» |
 
-**Última verificación completa** (31/12/2026, fase 19 reducida): estáticas en verde; 6.702 pruebas del backend con PostgreSQL (22 saltadas porque piden Linux, Tesseract o modelos de voz que no están en local), `domain/` al 99 %; SPA con type-check, eslint, 1.221 pruebas, build y 26 de navegador; gitleaks, Trivy, Semgrep y audits sin hallazgos. Arranque y demo ensayados con un clon nuevo en un Docker vacío (2 min 13 s la primera vez). `/code-review medium` (1 hallazgo), `seguridad-ia` (2 bajos) y `revisor-codigo` (3 menores), todos corregidos. Después de la suite solo cambiaron los scripts de `deploy/`; `local_demo.py` y sus pruebas, durante ella, y se repitieron aparte. Los pasos nuevos del CI no han corrido aún en GitHub.
+**Última verificación completa** (31/12/2026, fase 19 reducida): estáticas en verde; 6.702 pruebas del backend con PostgreSQL (22 saltadas porque piden Linux, Tesseract o modelos de voz que no están en local), `domain/` al 99 %; SPA con type-check, eslint, 1.221 pruebas, build y 26 de navegador; gitleaks, Trivy, Semgrep y audits sin hallazgos. Arranque y demo ensayados con un clon nuevo en un Docker vacío (2 min 13 s la primera vez). `/code-review medium` (1 hallazgo), `seguridad-ia` (2 bajos) y `revisor-codigo` (3 menores), todos corregidos. Después de la suite solo cambiaron los scripts de `deploy/`; `local_demo.py` y sus pruebas, durante ella, y se repitieron aparte.
 
 - **Prueba manual de las fases 3 y 4** (Borja, 28/12/2026, Chrome en Windows, en local): bien el registro, la verificación del correo, la verificación en dos pasos con una app de códigos, el código de recuperación y el cierre de otra sesión. Sin probar a mano: el bloqueo por intentos, la recuperación de la contraseña y la app en un móvil real.
 - **Prueba manual de la fase 5** (Borja, 29/12/2026, PowerShell en Windows, en local): bien los ajustes, los valores rechazados y el alta del superadministrador con `kapataz-admin`. Sin probar a mano: la petición del código al subir un límite, que aún no tiene pantalla.
-- **Prueba manual de la fase 8** (Borja, 29/12/2026, en local): bien. Vaciar la demostración se prueba con la fase 9.
+- **Prueba manual de las fases 8, 9 y 19** (Borja, 29 y 31/12/2026, en local): bien borrar documentos dañados, crear la cuenta con `local-demo.sh`, entrar en la demostración, vaciarla y volver a cargarla.
 - **Prueba manual del aviso de IA nuevo** (Borja, 30/12/2026, en local): bien. El abogado lo ve igualmente antes de usar datos reales.
 - **Prueba manual de la fase 14** (Borja, 30/12/2026, Chrome en Windows, en local): bien instalar la app, quedarse sin conexión y volver, y cerrar sesión con dos ventanas. Sin probar a mano: el aviso de versión nueva y los móviles reales (fase 20).
 - **Prueba manual de la fase 15** (Borja, 30/12/2026, Chrome en Windows, en local): bien parar una respuesta, reabrir y borrar una conversación, la sesión cerrada desde otra ventana, y sin conexión y volver. Acepta cómo cuenta una respuesta parada (ADR-028).
@@ -49,12 +49,10 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Fase 19 reducida:** Borja la prueba en local y da permiso para el push y el PR. Después, `/clear` y la **fase 20** (cierre: revisiones, móviles reales, README y capturas). La 6 y la 16 van tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
-2. Si Borja encuentra algo al probar la fase 9, se arregla antes, en su propia rama.
+1. **Fase 20, cierre** (plan maestro, §7; propuesta 05): revisiones del bloque, móviles reales, README y capturas. Rama `bloque-10-fase-20-cierre`, ya creada y solo con este `HANDOFF.md`. La 6 y la 16 van tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
 
 ## Espera a Borja
 
-- **Probar las fases 19 y 9 en local** (unos 10 minutos): `local-up.sh`, `local-demo.sh`, entrar en la demostración, vaciarla y volver a cargarla.
 - **Confirmar las ofertas de la demo:** salen de `samples/purchases/`, que el 26/12/2026 se dejó solo para evaluación (ADR-020, «Precisiones de la fase 9»).
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).
 - Ya después del cierre de portafolio, antes de la fase 10, una cuenta de Stripe en modo de pruebas con PayPal activado (comprobar en su panel que admite cobros recurrentes en una cuenta española). Antes de la fase 20, un Android y un iPhone.
