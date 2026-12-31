@@ -4,9 +4,9 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10 en curso: fases 1 a 5, 8 reducida, 9, 14, 15 y 19 reducida, integradas; toca la 20.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10 en curso: fases 1 a 5, 8 reducida, 9, 14, 15 y 19 reducida, integradas; la 20, con commit local en `bloque-10-fase-20-cierre`, sin push.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
-**Meta: el cierre de portafolio**, en local y sin servidor. Orden: 8 reducida, 9, 14, 15 y 19 reducida (hechas) y 20; lo último, de pago, el piloto y la demo en local con Claude real.
+**Meta: el cierre de portafolio**, en local y sin servidor. Tras la 20 solo queda lo de pago: el piloto y la demo en local con Claude real.
 
 | Bloque | PR y commit en `main` | Dónde está el detalle |
 |---|---|---|
@@ -33,15 +33,12 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 | Aviso de IA, texto nuevo (`2026-12-30`) | #40 (`5787ad2`) | `docs/02`, «Microcopias clave» |
 
-**Última verificación completa** (31/12/2026, fase 19 reducida): estáticas en verde; 6.702 pruebas del backend con PostgreSQL (22 saltadas porque piden Linux, Tesseract o modelos de voz que no están en local), `domain/` al 99 %; SPA con type-check, eslint, 1.221 pruebas, build y 26 de navegador; gitleaks, Trivy, Semgrep y audits sin hallazgos. Arranque y demo ensayados con un clon nuevo en un Docker vacío (2 min 13 s la primera vez). `/code-review medium` (1 hallazgo), `seguridad-ia` (2 bajos) y `revisor-codigo` (3 menores), todos corregidos. Después de la suite solo cambiaron los scripts de `deploy/`; `local_demo.py` y sus pruebas, durante ella, y se repitieron aparte.
+**Última verificación completa** (31/12/2026, fase 20): estáticas en verde; 6.705 pruebas del backend con PostgreSQL (22 saltadas porque piden Linux, Tesseract o modelos de voz que no están en local), `domain/` al 99 %; SPA con type-check, eslint, 1.222 pruebas, build y 26 de navegador; gitleaks, Trivy, Semgrep, audits y ShellCheck sin hallazgos.
 
-- **Prueba manual de las fases 3 y 4** (Borja, 28/12/2026, Chrome en Windows, en local): bien el registro, la verificación del correo, la verificación en dos pasos con una app de códigos, el código de recuperación y el cierre de otra sesión. Sin probar a mano: el bloqueo por intentos, la recuperación de la contraseña y la app en un móvil real.
-- **Prueba manual de la fase 5** (Borja, 29/12/2026, PowerShell en Windows, en local): bien los ajustes, los valores rechazados y el alta del superadministrador con `kapataz-admin`. Sin probar a mano: la petición del código al subir un límite, que aún no tiene pantalla.
-- **Prueba manual de las fases 8, 9 y 19** (Borja, 29 y 31/12/2026, en local): bien borrar documentos dañados, crear la cuenta con `local-demo.sh`, entrar en la demostración, vaciarla y volver a cargarla.
-- **Prueba manual del aviso de IA nuevo** (Borja, 30/12/2026, en local): bien. El abogado lo ve igualmente antes de usar datos reales.
-- **Prueba manual de la fase 14** (Borja, 30/12/2026, Chrome en Windows, en local): bien instalar la app, quedarse sin conexión y volver, y cerrar sesión con dos ventanas. Sin probar a mano: el aviso de versión nueva y los móviles reales (fase 20).
-- **Prueba manual de la fase 15** (Borja, 30/12/2026, Chrome en Windows, en local): bien parar una respuesta, reabrir y borrar una conversación, la sesión cerrada desde otra ventana, y sin conexión y volver. Acepta cómo cuenta una respuesta parada (ADR-028).
-- **Prueba manual del botón «Guardar»** (Borja, 30/12/2026, en local, ya integrado): bien guardar un presupuesto, guardar con un error, sin conexión y volver, y la factura con ancho de móvil. Sin probar a mano: el fallo del servidor con red, la rectificativa y un móvil real.
+**Revisiones del bloque entero** (31/12/2026): `seguridad-ia`, S20-01 (medio: cerrar el registro no anulaba las altas a medias), corregido y comprobado en una segunda pasada, y S20-02 (bajo), en `docs/pendientes.md`; `revisor-codigo`, 2 importantes y 9 menores, corregidos salvo R20-05 y R20-08, apuntados para el Bloque 11. `/code-review medium`, sin fallos de código. No miraron `deploy.sh`, `rollback.sh`, `backup-db.sh` ni el orquestador del agente.
+
+- **Pruebas manuales de Borja, en local** (del 28 al 31/12/2026, Chrome en Windows): bien las de las fases 3, 4, 5, 8, 9, 14, 15 y 19, el aviso de IA y el botón «Guardar». Acepta cómo cuenta una respuesta parada (ADR-028). El abogado ve el aviso de IA antes de usar datos reales.
+- **Sin probar a mano:** el bloqueo por intentos, la recuperación de la contraseña, el código al subir un límite (aún sin pantalla), el aviso de versión nueva, «Guardar» con fallo del servidor y en la rectificativa, y todo en un móvil real. De la fase 20, el recuento de «Exportar» sin conexión.
 - **`main`:** protegida. Check `ci` obligatorio, rama al día, conversaciones resueltas y sin force push.
 - **Nada que cueste dinero hasta el final** (Borja, 28/12/2026): ni servidor, ni demo en producción, ni API de Claude. Lista y orden, en `docs/pendientes.md`, «Lo que cuesta dinero».
 - **Excepciones aprobadas, abiertas hasta la 1.0.0** (`docs/pendientes.md`): móvil real de los Bloques 1, 9 y 9b; medida de la voz y de las 20 fotos reales, con `base`, 120 s, umbral 79 y 90 % como valores provisionales; evaluaciones de pago de los Bloques 4 y 6. El reindexado en menos de 2 min se mide en el Bloque 12.
@@ -49,21 +46,24 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Fase 20, cierre** (plan maestro, §7; propuesta 05): revisiones del bloque, móviles reales, README y capturas. Rama `bloque-10-fase-20-cierre`, ya creada y solo con este `HANDOFF.md`. La 6 y la 16 van tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
+1. **Push y PR de la fase 20**, con el permiso de Borja (skill `publicar-cambios`). «Para leer tú»: `verify_email.py` y `send_account_email.py` (quién puede crear una cuenta). Sin migraciones ni dependencias nuevas.
+2. **Móviles reales**, cuando Borja tenga un Android y un iPhone: `docs/operacion/prueba-moviles.md`. El portátil necesita antes la red en «Privada» y permiso en Bitdefender. Lo que no se pueda probar queda como excepción (D12).
+3. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 6 y la 16 van tras el cierre; hasta entonces se administra con `kapataz-admin`.
 
 ## Espera a Borja
 
+- **Un Android y un iPhone** para la prueba en móviles.
 - **Confirmar las ofertas de la demo:** salen de `samples/purchases/`, que el 26/12/2026 se dejó solo para evaluación (ADR-020, «Precisiones de la fase 9»).
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).
-- Ya después del cierre de portafolio, antes de la fase 10, una cuenta de Stripe en modo de pruebas con PayPal activado (comprobar en su panel que admite cobros recurrentes en una cuenta española). Antes de la fase 20, un Android y un iPhone.
+- Ya después del cierre de portafolio, antes de la fase 10, una cuenta de Stripe en modo de pruebas con PayPal activado (comprobar en su panel que admite cobros recurrentes en una cuenta española).
 
 ## Pendiente
 
 Solo lo del bloque en curso. Lo demás está en `docs/pendientes.md`, y lo nuevo que no sea de este bloque se apunta allí.
 
 - La propuesta 04 (fila de la fase 2) cita RF-CF-03 como «navegación», pero RF-CF-03 es la exportación de datos. Las pruebas del menú llevan RNF-10 y las del cierre de sesión, RF-AC-02.
-- Los arreglos de las revisiones de las fases 1 (S10-18 a 21), 2, 3, 3b, 4, 5, 8, 9, 14, 15 y 19, y los del botón «Guardar», no han vuelto a pasar por ellas.
-- `npm audit` deja 7 avisos moderados en herramientas de desarrollo (`glob` y `minimatch`, 31/12/2026). No bloquean el CI, y npm solo propone arreglarlos bajando `vite-plugin-pwa` a la 1.1.0: mirar en la fase 20 si ya hay versión corregida.
+- El cambio entre personas en un mismo navegador (S20-02) también afecta a las escrituras: `docs/pendientes.md`, Bloque 10.
+- `npm audit` deja 7 avisos moderados en herramientas de desarrollo; no bloquean el CI. `js-beautify` ya tiene versión corregida y `vite-plugin-pwa`, no (`docs/pendientes.md`).
 - Las pruebas de navegador no cubren WebKit, axe ni los escenarios Gherkin (Bloque 11), y descargan el PDF en vez de compartirlo. `ScriptedLlm` repite el identificador de las llamadas entre iteraciones del turno: el orquestador solo los empareja dentro de cada una.
 
 ## Trampas del entorno
@@ -73,6 +73,7 @@ Las de la verificación (vitest, Prettier, mypy, puertos, PostgreSQL de pruebas,
 - **`npm run build`, desde PowerShell:** desde Bash (`/d/...`), Vite mete `pinia` dos veces y la app compilada no arranca.
 - **Python en Windows:** no te fíes de `python` ni de `python3`. En `backend/`, `uv run …`; fuera, `uv run --no-project --python 3.12 python …`.
 - **Docker Desktop:** hay que arrancarlo a mano antes de las pruebas de integración o de `deploy/local-up.sh`.
+- **Puerto 8010 ocupado:** lo usa `radar-renovables-app-1`, otro proyecto, y Playwright no arranca. No lo pares: usa una copia temporal de `playwright.config.ts` y de `APP_PORT` con otro puerto.
 - **OCR en local:** Tesseract no está en el portátil. Las pruebas y medidas con OCR corren en la imagen `ocr-test`; la orden, en `docs/04` §7.9. Lleva el `src/` de cuando se construyó: tras cambiar la app, reconstrúyela.
 - **`.env.local` del portátil:** necesita `KAPATAZ_VOICE_DB_PASSWORD`, `KAPATAZ_OPERATOR_DB_PASSWORD` y `SECOND_FACTOR_KEY`; sin las dos primeras, Compose no arranca (`despliegue.md` §2).
 - **La zona de plataforma en las pruebas con PostgreSQL** usa el reloj real: la base de datos valida la sesión con su propia hora.
@@ -83,7 +84,7 @@ Las de la verificación (vitest, Prettier, mypy, puertos, PostgreSQL de pruebas,
 - **Ensayar un arranque desde cero sin tocar la pila local:** los nombres de los volúmenes son fijos, así que se hace en un contenedor `docker:29-dind` desechable (`--privileged`, con un clon montado), no con otro proyecto de Compose.
 - **PDF en Windows:** el worker no puede leerlos (su bucle de eventos no lanza subprocesos) y el documento se queda «leyendo». Las subidas se prueban en Docker, no con `tests/browser/server.py` en local.
 - **Logs de procrastinate:** escribe los argumentos de cada tarea. Solo pueden ser identificadores.
-- **Suite en paralelo:** tres partes a la vez (`tests/integration`, `tests/e2e_api` y el resto), cada una con su PostgreSQL y su `COVERAGE_FILE`, no se estorban: 21 minutos, los que tarda la de integración.
+- **Suite en paralelo:** cuatro partes a la vez (`tests/integration/persistence`, el resto de `tests/integration`, `tests/e2e_api` y lo demás), cada una con su PostgreSQL y su `COVERAGE_FILE`, no se estorban: 12 minutos.
 - **Suite por partes en segundo plano:** parar la tarea no mata sus pytest. Comprueba que no queda ninguno antes de relanzar, o dos tandas comparten base y registro y dan fallos falsos.
 - **Paso del CI con Compose:** necesita `KAPATAZ_IMAGE_TAG: ${{ env.IMAGE_TAG }}`; sin ella busca `kapataz:local`, que en GitHub no existe.
 - **Red `kronoqr-app`:** es la de desarrollo de KronoQR y Kapataz se une a ella. No se borra nunca.

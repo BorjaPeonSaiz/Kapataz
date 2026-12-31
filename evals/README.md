@@ -1,6 +1,6 @@
 # evals/
 
-Datasets de evaluación de la IA de Kapataz. La metodología está en [docs/04-evaluacion-ia.md](../docs/04-evaluacion-ia.md) y los datos sintéticos, en [ADR-020](../docs/adr/ADR-020-datos-sinteticos.md) y en el [README de la raíz](../README.md).
+Datasets de evaluación de la IA de Kapataz. La metodología está en [docs/04-evaluacion-ia.md](../docs/04-evaluacion-ia.md) y los datos sintéticos, en [ADR-020](../docs/adr/ADR-020-datos-sinteticos.md) y en [docs/datos-sinteticos.md](../docs/datos-sinteticos.md).
 
 ## Dato no confiable
 
