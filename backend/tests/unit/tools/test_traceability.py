@@ -738,6 +738,7 @@ def test_lee_los_jobs_del_ci_yml_real() -> None:
         "lint-plataforma",
         "seguridad",
         "pruebas-backend",
+        "cobertura-backend",
         "frontend",
         "imagen",
         "ci",

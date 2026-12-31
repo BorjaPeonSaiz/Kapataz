@@ -244,11 +244,25 @@ jobs:
         run: npm audit --audit-level=high
   # ------------------------------------------------------------ pruebas
   pruebas-backend:
-    name: pruebas · backend
+    name: pruebas · backend (${{ matrix.parte }})
     needs: [seguridad]
     runs-on: ubuntu-latest
-    # pytest tarda de 10 a más de 15 minutos según el runner (22/12/2026).
-    timeout-minutes: 25
+    # Enteras tardaban de 21 a más de 25 minutos según el runner (31/12/2026).
+    # Cada parte, unos 7 en un runner normal.
+    timeout-minutes: 15
+    strategy:
+      # Que falle una parte no tapa los fallos de las otras.
+      fail-fast: false
+      matrix:
+        # Cada parte, con su propio PostgreSQL. La última se define por
+        # exclusión: una carpeta nueva de tests/ entra en ella sin tocar esto.
+        include:
+          - parte: persistencia-y-api
+            rutas: tests/integration/persistence tests/e2e_api
+          - parte: integracion
+            rutas: tests/integration --ignore=tests/integration/persistence
+          - parte: resto
+            rutas: tests --ignore=tests/integration --ignore=tests/e2e_api
     services:
       postgres:
         image: pgvector/pgvector:pg16@sha256:0dd3149a06e4579a0d70d8fef9945636cd514005e7237deb27f9b67886f8dc4f
@@ -315,9 +329,53 @@ jobs:
         run: uv sync --locked
       - name: pytest (sin evaluaciones con la API real) con cobertura
         # Mide todo kapataz (fuente en [tool.coverage.run]); el umbral se aplica
-        # aparte, por capa.
+        # en cobertura-backend, con las tres partes unidas.
         working-directory: backend
-        run: uv run --frozen pytest -m "not llm" --cov --cov-report=
+        env:
+          COVERAGE_FILE: cobertura-${{ matrix.parte }}.sqlite
+        run: uv run --frozen pytest -m "not llm" --cov --cov-report= ${{ matrix.rutas }}
+      - name: Guardar la cobertura de esta parte
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cobertura-${{ matrix.parte }}
+          path: backend/cobertura-${{ matrix.parte }}.sqlite
+          if-no-files-found: error
+          # Por si se relanza el job: el nombre ya existiría.
+          overwrite: true
+          retention-days: 7
+
+  cobertura-backend:
+    name: cobertura y trazabilidad · backend
+    needs: [pruebas-backend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Dependencias (uv sync --locked)
+        working-directory: backend
+        run: uv sync --locked
+      - name: Traer la cobertura de las tres partes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cobertura-*
+          path: backend
+          merge-multiple: true
+      - name: Unir la cobertura
+        # Por su nombre: si falta una parte, falla.
+        working-directory: backend
+        run: >-
+          uv run --frozen coverage combine
+          cobertura-persistencia-y-api.sqlite
+          cobertura-integracion.sqlite
+          cobertura-resto.sqlite
       - name: Cobertura de kapataz.domain >= 90 % (ADR-033)
         working-directory: backend
         run: >-
@@ -354,7 +412,7 @@ jobs:
   # ------------------------------------------------------------ imagen
   imagen:
     name: imagen
-    needs: [pruebas-backend, frontend]
+    needs: [cobertura-backend, frontend]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -649,7 +707,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [lint-backend, lint-frontend, lint-plataforma, seguridad, pruebas-backend, frontend, imagen]
+    needs: [lint-backend, lint-frontend, lint-plataforma, seguridad, pruebas-backend, cobertura-backend, frontend, imagen]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
