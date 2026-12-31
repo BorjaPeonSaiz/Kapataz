@@ -47,12 +47,12 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Móviles reales**, cuando Borja tenga un Android y un iPhone: `docs/operacion/prueba-moviles.md`. El portátil necesita antes la red en «Privada» y permiso en Bitdefender. Lo que no se pueda probar queda como excepción (D12).
-2. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 6 y la 16 van tras el cierre; hasta entonces se administra con `kapataz-admin`.
+1. **PR de la rama `ci-repartir-pruebas-backend`**, con el permiso de Borja (skill `publicar-cambios`): las pruebas del backend del CI, en 3 partes, y la cobertura unida en `cobertura-backend`. «Para leer tú»: dos acciones nuevas, `actions/upload-artifact` y `actions/download-artifact`, fijadas por SHA. Comprobar en su CI que cada parte baja de los 15 minutos.
+2. **Móviles reales**, cuando Borja tenga un Android y un iPhone: `docs/operacion/prueba-moviles.md`. El portátil necesita antes la red en «Privada» y permiso en Bitdefender. Lo que no se pueda probar queda como excepción (D12).
+3. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 6 y la 16 van tras el cierre; hasta entonces se administra con `kapataz-admin`.
 
 ## Espera a Borja
 
-- **Decidir si se reparten las pruebas del backend del CI** en 2 o 3 jobs, en su propio PR: tardan 24 min con un límite de 25, y el 31/12/2026 un runner lento las canceló al 97 % sin ningún fallo. Mientras tanto, si pasa, `gh run rerun <id> --failed` una vez.
 - **Un Android y un iPhone** para la prueba en móviles.
 - **Confirmar las ofertas de la demo:** salen de `samples/purchases/`, que el 26/12/2026 se dejó solo para evaluación (ADR-020, «Precisiones de la fase 9»).
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).
