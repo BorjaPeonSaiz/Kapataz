@@ -43,9 +43,7 @@ async function submit() {
 <template>
   <h1 class="mb-6 text-xl">{{ t("account.reset.title") }}</h1>
   <div v-if="deadLink" class="flex flex-col gap-4">
-    <p role="alert" class="rounded-md bg-danger-bg p-3 text-danger">
-      {{ t("account.reset.deadLink") }}
-    </p>
+    <FormError :message="t('account.reset.deadLink')" />
     <LinkButton :to="{ name: 'recover' }" size="lg" block>
       {{ t("account.reset.askAgain") }}
     </LinkButton>

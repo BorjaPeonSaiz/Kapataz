@@ -14,6 +14,7 @@ vi.mock("@/features/quotes/usePdfDelivery", async (importOriginal) => ({
   ...delivery,
 }));
 
+import { online } from "@/lib/online";
 import { previousQuarter, quarterOf, quarterRange, spainToday } from "@/lib/spainDate";
 import type { ExportSummary } from "./api";
 import ExportSheet from "./ExportSheet.vue";
@@ -129,7 +130,7 @@ describe("exportar el libro", () => {
   });
 
   it("si el recuento no llega, se puede volver a pedir req('RNF-08')", async () => {
-    api.getExportSummary.mockResolvedValueOnce({ ok: false, status: 0, offline: true });
+    api.getExportSummary.mockResolvedValueOnce({ ok: false, status: 500 });
     const w = await mountSheet();
     expect(confirmButton(w).attributes("aria-disabled")).toBe("true");
     const retry = w.findAll("button").find((b) => b.text() === "Volver a intentarlo")!;
@@ -137,5 +138,19 @@ describe("exportar el libro", () => {
     await vi.advanceTimersByTimeAsync(400);
     expect(w.find("[role=alert]").exists()).toBe(false);
     expect(confirmButton(w).attributes("aria-disabled")).toBeUndefined();
+  });
+
+  it("sin red lo dice, y al volver pide el recuento solo req('RNF-08') req('RF-MO-03')", async () => {
+    online.value = false;
+    api.getExportSummary.mockResolvedValueOnce({ ok: false, status: 0, offline: true });
+    const w = await mountSheet();
+    expect(w.text()).toContain("Sin conexión");
+    expect(api.getExportSummary).toHaveBeenCalledTimes(1);
+
+    online.value = true;
+    await vi.advanceTimersByTimeAsync(400);
+    expect(api.getExportSummary).toHaveBeenCalledTimes(2);
+    expect(w.text()).not.toContain("Sin conexión");
+    expect(w.get("[data-testid=export-summary]").text()).toContain("Entran 3 facturas");
   });
 });

@@ -52,7 +52,7 @@ main() {
     printf '%s\n%s\n%s\n' "$email" "$password" "$trade" \
         | kapataz_local_compose exec -T kapataz python -m kapataz.local_demo \
         || kapataz_die "la cuenta está creada, pero no se ha confirmado la carga: entra y, si no hay datos, pulsa «Probar con datos de ejemplo»"
-    kapataz_log "listo: entra con esa cuenta y, en «Más», pulsa «Demostración»"
+    kapataz_log "listo: entra con esa cuenta y, en «Cuenta» («Más» en el móvil), pulsa «Demostración»"
 }
 
 main "$@"

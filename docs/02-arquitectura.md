@@ -259,7 +259,8 @@ Cada módulo es una carpeta en `src/kapataz/domain/`. Los nombres siguen el glos
 | `documents` | `SourceDocument` y sus estados, `Extraction` con confianza por campo, `ReviewReason` y validación aritmética por código, `HistoricalInvoice`, `HistoricalQuote` y `HistoricalLine` (§5.3, ADR-017), y la comprobación del emisor por NIF (`issuer_doubt`, RN-14, ADR-036) |
 | `assistant` | Catálogo de herramientas (nombre y si son de lectura o de escritura), políticas de confirmación, transcripción. Los esquemas Pydantic que validan los parámetros de cada herramienta viven en `application/agent`, porque el dominio es Python puro |
 | `settings` | Perfil del profesional, perfil fiscal |
-| `accounts` | `Tenant`, `User`, `PlatformAdmin`, `Subscription`, sesiones, límites de consumo de IA |
+| `accounts` | `Tenant`, `User`, `Subscription`, sesiones, límites de consumo de IA |
+| `platform` | `PlatformAdmin` y los ajustes de la plataforma: modelo de IA, límites, plazos, registro y dirección de soporte (ADR-031) |
 | `audit` | `AuditEvent`: eventos de negocio con actor, tipo y detalles de listas cerradas (ADR-035) |
 | `purchases` | `Supplier` con su `SupplierTaxId`, `PurchaseDocument` con su `PurchaseKind`, `PurchaseLine`, total comprado (`PurchaseTotals`) y precio de coste (`CostPrice`) (§5.3, ADR-036). Bloque 9b. Ningún módulo de documentos para el cliente lo importa (contrato de import-linter, RN-15) |
 

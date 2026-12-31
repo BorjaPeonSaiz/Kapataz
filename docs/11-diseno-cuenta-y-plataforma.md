@@ -114,7 +114,7 @@ Tras cualquier cambio de contraseña sale un email que lo avisa, sin enlaces de 
 
 ### 5.2 Registro y verificación
 
-- **Con el registro cerrado, la respuesta es la misma para todos** (F-03, K4): «Si tu email está habilitado, te hemos enviado un enlace». La página dice arriba que el registro está cerrado (`GET /api/auth/registration`).
+- **Con el registro cerrado, la respuesta es la misma para todos** (F-03, K4): «Si tu email está habilitado, te hemos enviado un enlace». La página dice arriba que el registro está cerrado (`GET /api/auth/registration`). Se vuelve a mirar al enviar el enlace y al usarlo: si se cierra el registro, o se quita un email habilitado, las altas a medias dejan de valer mientras siga así (S20-01, 31/12/2026).
 - **La página de verificación pide la contraseña** (F-02, K3): quien abre un enlace que no pidió no conoce la contraseña de ese registro, y no lo puede activar sin querer. La cuenta se crea en ese momento. Equivocarse no gasta el enlace.
 - El registro lleva una casilla sin marcar, «Acepto las condiciones y he leído la política de privacidad», con enlaces. Se guarda la versión aceptada (D6). Llega en la fase 11, con los textos legales.
 
