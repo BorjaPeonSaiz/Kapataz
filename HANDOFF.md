@@ -28,6 +28,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 14, PWA | #42 (`fa57332`) | ADR-027, «Precisiones de la fase 14»; `docs/11` §11 |
 | 10, fase 15, estados, conversaciones y «Parar» | #43 (`e340232`) | `docs/11` §5.5 y §13.1; ADR-028, «Precisiones de la fase 15» |
 | Botón «Guardar» en los editores | #44 (`57969e3`) | `docs/07` §5.2; `docs/08` §8.2 y CA-FA-55 |
+| `js-yaml` 4.3.3 (CVE-2026-162278) | #45 (`595d21f`) | Solo desarrollo; bloqueaba el CI |
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 | Aviso de IA, texto nuevo (`2026-12-30`) | #40 (`5787ad2`) | `docs/02`, «Microcopias clave» |
 
@@ -63,6 +64,7 @@ Solo lo del bloque en curso. Lo demás está en `docs/pendientes.md`, y lo nuevo
 
 - La propuesta 04 (fila de la fase 2) cita RF-CF-03 como «navegación», pero RF-CF-03 es la exportación de datos. Las pruebas del menú llevan RNF-10 y las del cierre de sesión, RF-AC-02.
 - Los arreglos de las revisiones de las fases 1 (S10-18 a 21), 2, 3, 3b, 4, 5, 8, 9, 14 y 15, y los del botón «Guardar», no han vuelto a pasar por ellas.
+- `npm audit` deja 6 avisos moderados en herramientas de desarrollo (`glob` y `minimatch`, 31/12/2026). No bloquean el CI, y npm solo propone arreglarlos bajando `vite-plugin-pwa` a la 1.1.0: mirar en la fase 20 si ya hay versión corregida.
 - Las pruebas de navegador no cubren WebKit, axe ni los escenarios Gherkin (Bloque 11), y descargan el PDF en vez de compartirlo. `ScriptedLlm` repite el identificador de las llamadas entre iteraciones del turno: el orquestador solo los empareja dentro de cada una.
 
 ## Trampas del entorno
