@@ -49,7 +49,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 ## Siguiente acción
 
 1. **Móviles reales**, cuando Borja tenga un Android y un iPhone: `docs/operacion/prueba-moviles.md`. El portátil necesita antes la red en «Privada» y permiso en Bitdefender. Lo que no se pueda probar queda como excepción (D12).
-2. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 6 y la 16 van tras el cierre; hasta entonces se administra con `kapataz-admin`.
+2. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 6 y la 16 van tras el cierre; hasta entonces se administra con `kapataz-admin`. El guion del vídeo está en `docs/portafolio/guion-demo.md`, sin ensayar con Claude real (rama `docs/guion-demo`).
 
 ## Espera a Borja
 
