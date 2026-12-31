@@ -31,6 +31,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | `js-yaml` 4.3.3 (CVE-2026-162278) | #45 (`595d21f`) | Solo desarrollo; bloqueaba el CI |
 | 10, fase 19 reducida, arranque desde cero | #46 (`0dbda87`) | `despliegue.md` §2; ADR-032 |
 | 10, fase 20, cierre del bloque | #47 (`65fa754`) | `README.md`; `docs/datos-sinteticos.md`; `docs/operacion/prueba-moviles.md` |
+| CI, pruebas del backend en 3 partes | #48 (`50cb7ef`) | `ci.yml`, `pruebas-backend` y `cobertura-backend`; cada parte, de 6 a 8 min con un límite de 15 |
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 | Aviso de IA, texto nuevo (`2026-12-30`) | #40 (`5787ad2`) | `docs/02`, «Microcopias clave» |
 
@@ -47,9 +48,8 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **PR de la rama `ci-repartir-pruebas-backend`**, con el permiso de Borja (skill `publicar-cambios`): las pruebas del backend del CI, en 3 partes, y la cobertura unida en `cobertura-backend`. «Para leer tú»: dos acciones nuevas, `actions/upload-artifact` y `actions/download-artifact`, fijadas por SHA. Comprobar en su CI que cada parte baja de los 15 minutos.
-2. **Móviles reales**, cuando Borja tenga un Android y un iPhone: `docs/operacion/prueba-moviles.md`. El portátil necesita antes la red en «Privada» y permiso en Bitdefender. Lo que no se pueda probar queda como excepción (D12).
-3. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 6 y la 16 van tras el cierre; hasta entonces se administra con `kapataz-admin`.
+1. **Móviles reales**, cuando Borja tenga un Android y un iPhone: `docs/operacion/prueba-moviles.md`. El portátil necesita antes la red en «Privada» y permiso en Bitdefender. Lo que no se pueda probar queda como excepción (D12).
+2. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 6 y la 16 van tras el cierre; hasta entonces se administra con `kapataz-admin`.
 
 ## Espera a Borja
 
