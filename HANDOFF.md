@@ -27,6 +27,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 9, demostración desde la app | #41 (`903df99`) | `docs/11` §7; ADR-020 y ADR-024, «Precisiones de la fase 9» |
 | 10, fase 14, PWA | #42 (`fa57332`) | ADR-027, «Precisiones de la fase 14»; `docs/11` §11 |
 | 10, fase 15, estados, conversaciones y «Parar» | #43 (`e340232`) | `docs/11` §5.5 y §13.1; ADR-028, «Precisiones de la fase 15» |
+| Botón «Guardar» en los editores | #44 (`57969e3`) | `docs/07` §5.2; `docs/08` §8.2 y CA-FA-55 |
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 | Aviso de IA, texto nuevo (`2026-12-30`) | #40 (`5787ad2`) | `docs/02`, «Microcopias clave» |
 
@@ -38,7 +39,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 - **Prueba manual del aviso de IA nuevo** (Borja, 30/12/2026, en local, ya integrado): todos los pasos bien. El abogado lo ve igualmente antes de usar datos reales.
 - **Prueba manual de la fase 14** (Borja, 30/12/2026, Chrome en Windows, en local): bien instalar la app, quedarse sin conexión y volver, y cerrar sesión con dos ventanas. Sin probar a mano: el aviso de versión nueva y los móviles reales (fase 20).
 - **Prueba manual de la fase 15** (Borja, 30/12/2026, Chrome en Windows, en local): bien parar una respuesta, reabrir y borrar una conversación, la sesión cerrada desde otra ventana, y sin conexión y volver. Acepta cómo cuenta una respuesta parada (ADR-028).
-- **Prueba manual del botón «Guardar»** (Borja, 30/12/2026, en local): bien guardar un presupuesto, guardar con un error, sin conexión y volver, y la factura con ancho de móvil. Sin probar a mano: el fallo del servidor con red, la rectificativa y un móvil real.
+- **Prueba manual del botón «Guardar»** (Borja, 30/12/2026, en local, ya integrado): bien guardar un presupuesto, guardar con un error, sin conexión y volver, y la factura con ancho de móvil. Sin probar a mano: el fallo del servidor con red, la rectificativa y un móvil real.
 - **`main`:** protegida. Check `ci` obligatorio, rama al día, conversaciones resueltas y sin force push.
 - **Nada que cueste dinero hasta el final** (Borja, 28/12/2026): ni servidor, ni demo en producción, ni API de Claude. Lista y orden, en `docs/pendientes.md`, «Lo que cuesta dinero».
 - **Excepciones aprobadas, abiertas hasta la 1.0.0** (`docs/pendientes.md`): móvil real de los Bloques 1, 9 y 9b; medida de la voz y de las 20 fotos reales, con `base`, 120 s, umbral 79 y 90 % como valores provisionales; evaluaciones de pago de los Bloques 4 y 6. El reindexado en menos de 2 min se mide en el Bloque 12.
@@ -46,7 +47,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Botón «Guardar» en los editores:** terminado, probado por Borja y con PR abierto desde `boton-guardar-editores`. Falta integrarlo: lo hace Borja, o el hilo principal si lo pide para ese PR. Después, tras un `/clear`, la **fase 19 reducida** (plan maestro, §7; propuesta 05), y la 20. La 6 y la 16 van tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
+1. **Fase 19 reducida** (plan maestro, §7; propuesta 05), en la rama `bloque-10-fase-19-reducida`, ya creada y solo con este `HANDOFF.md`. Después, la 20. La 6 y la 16 van tras el cierre de portafolio; hasta entonces se administra con `kapataz-admin`.
 2. Si Borja encuentra algo al probar la fase 9, se arregla antes, en su propia rama.
 
 ## Espera a Borja
@@ -61,7 +62,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 Solo lo del bloque en curso. Lo demás está en `docs/pendientes.md`, y lo nuevo que no sea de este bloque se apunta allí.
 
 - La propuesta 04 (fila de la fase 2) cita RF-CF-03 como «navegación», pero RF-CF-03 es la exportación de datos. Las pruebas del menú llevan RNF-10 y las del cierre de sesión, RF-AC-02.
-- Los arreglos de las revisiones de las fases 1 (S10-18 a 21), 2, 3, 3b, 4, 5, 8, 9, 14 y 15 no han vuelto a pasar por ellas.
+- Los arreglos de las revisiones de las fases 1 (S10-18 a 21), 2, 3, 3b, 4, 5, 8, 9, 14 y 15, y los del botón «Guardar», no han vuelto a pasar por ellas.
 - Las pruebas de navegador no cubren WebKit, axe ni los escenarios Gherkin (Bloque 11), y descargan el PDF en vez de compartirlo. `ScriptedLlm` repite el identificador de las llamadas entre iteraciones del turno: el orquestador solo los empareja dentro de cada una.
 
 ## Trampas del entorno
