@@ -180,7 +180,7 @@ Va antes de la 1.0.0. Las entradas de cada fase siguen en la sección «Bloque 1
 - Fase 16, deuda aplazada del servidor.
 - Fase 17, prueba de carga.
 - Fase 18, copia continua y simulacro de restauración.
-- Fase 19, métricas, alertas, ensayo del despliegue y propuestas de seguridad P-10, P-11, P-12, P-16 y P-17.
+- Fase 19, métricas, alertas, tareas para todas las cuentas, SBOM, ensayo del despliegue y propuestas de seguridad P-10, P-11, P-12, P-16 y P-17.
 - Bloque 12, módulo VERI*FACTU.
 
 ## Lo que cuesta dinero (Borja, 28/12/2026)
