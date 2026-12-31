@@ -4,9 +4,9 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10 en curso: fases 1 a 5, 8 reducida, 9, 14, 15 y 19 reducida, integradas; la 20, en `bloque-10-fase-20-cierre`, con el PR abierto y sin integrar.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10, parte sin gasto terminada: fases 1 a 5, 8 reducida, 9, 14, 15, 19 reducida y 20, integradas en `main`.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
-**Meta: el cierre de portafolio**, en local y sin servidor. Tras la 20 solo queda lo de pago: el piloto y la demo en local con Claude real.
+**Meta: el cierre de portafolio**, en local y sin servidor. Queda la prueba en móviles reales y, después, lo de pago: el piloto y la demo en local con Claude real.
 
 | Bloque | PR y commit en `main` | Dónde está el detalle |
 |---|---|---|
@@ -30,6 +30,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | Botón «Guardar» en los editores | #44 (`57969e3`) | `docs/07` §5.2; `docs/08` §8.2 y CA-FA-55 |
 | `js-yaml` 4.3.3 (CVE-2026-162278) | #45 (`595d21f`) | Solo desarrollo; bloqueaba el CI |
 | 10, fase 19 reducida, arranque desde cero | #46 (`0dbda87`) | `despliegue.md` §2; ADR-032 |
+| 10, fase 20, cierre del bloque | #47 (`65fa754`) | `README.md`; `docs/datos-sinteticos.md`; `docs/operacion/prueba-moviles.md` |
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 | Aviso de IA, texto nuevo (`2026-12-30`) | #40 (`5787ad2`) | `docs/02`, «Microcopias clave» |
 
@@ -37,8 +38,8 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 **Revisiones del bloque entero** (31/12/2026): `seguridad-ia`, S20-01 (medio: cerrar el registro no anulaba las altas a medias), corregido y comprobado en una segunda pasada, y S20-02 (bajo), en `docs/pendientes.md`; `revisor-codigo`, 2 importantes y 9 menores, corregidos salvo R20-05 y R20-08, apuntados para el Bloque 11. `/code-review medium`, sin fallos de código. No miraron `deploy.sh`, `rollback.sh`, `backup-db.sh` ni el orquestador del agente.
 
-- **Pruebas manuales de Borja, en local** (del 28 al 31/12/2026, Chrome en Windows): bien las de las fases 3, 4, 5, 8, 9, 14, 15 y 19, el aviso de IA y el botón «Guardar». Acepta cómo cuenta una respuesta parada (ADR-028). El abogado ve el aviso de IA antes de usar datos reales.
-- **Sin probar a mano:** el bloqueo por intentos, la recuperación de la contraseña, el código al subir un límite (aún sin pantalla), el aviso de versión nueva, «Guardar» con fallo del servidor y en la rectificativa, y todo en un móvil real. De la fase 20, el recuento de «Exportar» sin conexión.
+- **Pruebas manuales de Borja, en local** (del 28 al 31/12/2026, Chrome en Windows): bien las de las fases 3, 4, 5, 8, 9, 14, 15, 19 y 20, el aviso de IA y el botón «Guardar». Acepta cómo cuenta una respuesta parada (ADR-028). El abogado ve el aviso de IA antes de usar datos reales.
+- **Sin probar a mano:** el bloqueo por intentos, la recuperación de la contraseña, el código al subir un límite (aún sin pantalla), el aviso de versión nueva, «Guardar» con fallo del servidor y en la rectificativa, y todo en un móvil real.
 - **`main`:** protegida. Check `ci` obligatorio, rama al día, conversaciones resueltas y sin force push.
 - **Nada que cueste dinero hasta el final** (Borja, 28/12/2026): ni servidor, ni demo en producción, ni API de Claude. Lista y orden, en `docs/pendientes.md`, «Lo que cuesta dinero».
 - **Excepciones aprobadas, abiertas hasta la 1.0.0** (`docs/pendientes.md`): móvil real de los Bloques 1, 9 y 9b; medida de la voz y de las 20 fotos reales, con `base`, 120 s, umbral 79 y 90 % como valores provisionales; evaluaciones de pago de los Bloques 4 y 6. El reindexado en menos de 2 min se mide en el Bloque 12.
@@ -46,12 +47,12 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Integrar el PR de la fase 20**, con el permiso de Borja y el CI en verde (skill `publicar-cambios`). «Para leer tú»: `verify_email.py` y `send_account_email.py` (quién puede crear una cuenta). Sin migraciones ni dependencias nuevas.
-2. **Móviles reales**, cuando Borja tenga un Android y un iPhone: `docs/operacion/prueba-moviles.md`. El portátil necesita antes la red en «Privada» y permiso en Bitdefender. Lo que no se pueda probar queda como excepción (D12).
-3. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 6 y la 16 van tras el cierre; hasta entonces se administra con `kapataz-admin`.
+1. **Móviles reales**, cuando Borja tenga un Android y un iPhone: `docs/operacion/prueba-moviles.md`. El portátil necesita antes la red en «Privada» y permiso en Bitdefender. Lo que no se pueda probar queda como excepción (D12).
+2. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 6 y la 16 van tras el cierre; hasta entonces se administra con `kapataz-admin`.
 
 ## Espera a Borja
 
+- **Decidir si se reparten las pruebas del backend del CI** en 2 o 3 jobs, en su propio PR: tardan 24 min con un límite de 25, y el 31/12/2026 un runner lento las canceló al 97 % sin ningún fallo. Mientras tanto, si pasa, `gh run rerun <id> --failed` una vez.
 - **Un Android y un iPhone** para la prueba en móviles.
 - **Confirmar las ofertas de la demo:** salen de `samples/purchases/`, que el 26/12/2026 se dejó solo para evaluación (ADR-020, «Precisiones de la fase 9»).
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).
