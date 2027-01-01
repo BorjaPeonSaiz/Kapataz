@@ -27,6 +27,7 @@ frontend/dist/
 frontend/coverage/
 frontend/test-results/
 frontend/e2e/
+frontend/demo/
 frontend/playwright.config.ts
 frontend/.vite/
 **/.env

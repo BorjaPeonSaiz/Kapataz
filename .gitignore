@@ -35,6 +35,9 @@ frontend/dist/
 frontend/coverage/
 frontend/test-results/
 
+# Vídeo de la demo (frontend/demo/record.sh): se genera, no se versiona
+frontend/demo/out/
+
 # Estado y resultados de las medidas (tools/measure_agent.py y compañía): nunca
 # en el repositorio (S6-03). Sí se versiona el registro acumulado del gasto de
 # las evaluaciones de pago, para que no vuelva a cero en otra copia (S6-01).

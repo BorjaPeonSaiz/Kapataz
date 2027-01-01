@@ -21,6 +21,7 @@
     "src/**/*.ts",
     "src/**/*.vue",
     "e2e/**/*.ts",
+    "demo/**/*.ts",
     "vite.config.ts",
     "tailwind.config.ts",
     "playwright.config.ts"

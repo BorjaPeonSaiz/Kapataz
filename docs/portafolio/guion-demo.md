@@ -134,3 +134,35 @@ Lo más probable es 607,00 € sin IVA y 734,47 € con el 21 %.
 ## Si solo hay 60 segundos
 
 Escena 3 entera y, después, el aviso de la escena 5. Es lo que más distingue el proyecto: la IA propone, la persona decide y un documento no da órdenes.
+
+## El borrador grabado, con la IA simulada
+
+Mientras no haya presupuesto para Claude, hay un borrador con todas las funciones de la aplicación, por capítulos, que se graba solo. **No se publica**: la IA es simulada, y el rótulo de abajo lo dice en todo el vídeo.
+
+En Git Bash, con Docker en marcha y una tarjeta NVIDIA con 8 GB:
+
+```sh
+sh frontend/demo/record.sh          # todos los capítulos y el vídeo entero
+sh frontend/demo/record.sh 5        # solo el capítulo 5
+sh frontend/demo/record.sh ensayo   # sin grabar, para comprobar que el recorrido funciona
+sh frontend/demo/record.sh redes    # el vídeo vertical para redes sociales
+```
+
+Sale en `frontend/demo/out/`, que no se versiona: `kapataz-demo-borrador.mp4`, un MP4 por capítulo y sus subtítulos en SRT. Grabar todo tarda algo más de lo que dura el vídeo. Usa contenedores propios y los borra al terminar: no toca la aplicación local ni necesita ninguna clave.
+
+| Real | Simulado |
+|---|---|
+| La aplicación, la base de datos, los importes, los PDF, el OCR, la seudonimización, la transcripción de la voz y el aviso del PDF con trampa | Qué herramienta elige el asistente, sus frases y los campos que «lee» de un documento nuevo, que salen de su verdad de referencia |
+
+- **Cambiar lo que se dice:** `frontend/demo/narration.json`. De ahí salen la voz y los subtítulos; `say` es cómo se pronuncia, cuando no se lee como se escribe. Solo se vuelven a generar las frases que cambian.
+- **Cambiar la voz:** `frontend/demo/voices/`, un FLAC por voz con la lectura de `texto.txt`. Son voces inventadas con Qwen3-TTS (Apache 2.0) a partir de una descripción: no imitan a nadie. `speak.py` las usa en el equipo, sin enviar nada fuera; la primera vez descarga unos 5 GB. Al crear otra, comprueba que distingue la «c» y la «z»: de 22 pruebas, 18 seseaban.
+- **Cambiar lo que se ve:** `frontend/demo/tour.ts`. Comprueba en pantalla las cifras de este guion, y la toma falla si no coinciden.
+- **Cambiar lo que contesta el asistente:** `backend/tests/browser/video_server.py`.
+
+El vídeo que se publique se graba con Claude real y este guion. Del borrador sirven el recorrido, para ensayar, y los capítulos sin IA.
+
+### El vídeo para redes
+
+`kapataz-redes.mp4`: vertical (1080 × 1920), menos de un minuto, con subtítulos grandes para verlo sin sonido. Sale con su SRT y su portada. El texto está en `frontend/demo/social.json`, los planos en `social.ts` y el montaje en `assemble_social.py`.
+
+La IA también es simulada, así que el rótulo «Demo con datos inventados e IA simulada» se ve de principio a fin: no lo recortes al publicarlo. La banda de demostración de la app se oculta porque ocupa un cuarto de la pantalla, y el rótulo dice lo mismo.

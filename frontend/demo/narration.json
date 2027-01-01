@@ -1,0 +1,176 @@
+{
+  "1.1": {
+    "text": "Un electricista hace los presupuestos por la noche, y lo que cobró otras veces está repartido en decenas de PDF. Kapataz es un asistente que conoce sus números.",
+    "say": "Un electricista hace los presupuestos por la noche, y lo que cobró otras veces está repartido en decenas de pe de efe. Kapataz es un asistente que conoce sus números."
+  },
+  "1.2": {
+    "text": "Entro con mi cuenta. Esto es un borrador: los datos son inventados y la IA está simulada.",
+    "say": "Entro con mi cuenta. Esto es un borrador: los datos son inventados y la inteligencia artificial está simulada."
+  },
+  "1.3": {
+    "text": "Para probarlo sin meter nada propio, cargo los datos de ejemplo de un electricista."
+  },
+  "1.4": {
+    "text": "La banda de arriba lo recuerda siempre: aquí nada tiene validez fiscal, y va aparte de mis datos reales."
+  },
+  "2.1": {
+    "text": "El asistente contesta con mis datos. Le pregunto lo de siempre: quién me debe dinero."
+  },
+  "2.2": {
+    "text": "La primera vez explica qué se envía a la IA: texto, con los nombres, los NIF y las direcciones que reconoce ya sustituidos. Nunca un PDF, una foto ni un audio.",
+    "say": "La primera vez explica qué se envía a la inteligencia artificial: texto, con los nombres, los nif y las direcciones que reconoce ya sustituidos. Nunca un pe de efe, una foto ni un audio."
+  },
+  "2.3": {
+    "text": "Tres facturas vencidas, con su importe y sus fuentes. Las cifras las pone la aplicación, no la IA.",
+    "say": "Tres facturas vencidas, con su importe y sus fuentes. Las cifras las pone la aplicación, no la inteligencia artificial."
+  },
+  "2.4": {
+    "text": "Y puedo ver qué ha consultado para llegar a ese total."
+  },
+  "2.5": {
+    "text": "Si hay dos clientes con el mismo nombre, no elige por mí: pregunta cuál es."
+  },
+  "3.1": {
+    "text": "Ahora, un presupuesto, hablando, como al salir de la obra."
+  },
+  "3.dictado": {
+    "voice": "dictado",
+    "text": "Hazme un presupuesto para Talleres Pizarro: seis puntos de luz sencillos, cuatro bases de enchufe y un cuadro general de mando y protección."
+  },
+  "3.2": {
+    "text": "La voz se transcribe en nuestro servidor: el audio no va a ninguna IA externa.",
+    "say": "La voz se transcribe en nuestro servidor: el audio no va a ninguna inteligencia artificial externa."
+  },
+  "3.3": {
+    "text": "Reviso el texto, corrijo si hace falta y lo envío."
+  },
+  "3.4": {
+    "text": "Cada precio dice de dónde sale: del catálogo, o de la mediana de lo que he cobrado en otras facturas."
+  },
+  "3.5": {
+    "text": "Y esto es solo una propuesta. Hasta que no pulso «Confirmar», el presupuesto no existe."
+  },
+  "4.1": {
+    "text": "El presupuesto queda en borrador. Todavía no lleva IVA: falta saber para quién es la obra.",
+    "say": "El presupuesto queda en borrador. Todavía no lleva iva: falta saber para quién es la obra."
+  },
+  "4.2": {
+    "text": "Es una empresa: veintiuno por ciento. Setecientos treinta y cuatro euros con cuarenta y siete."
+  },
+  "4.3": {
+    "text": "Así lo verá el cliente. Al descargar el PDF para mandárselo, lo marco como enviado.",
+    "say": "Así lo verá el cliente. Al descargar el pe de efe para mandárselo, lo marco como enviado."
+  },
+  "4.4": {
+    "text": "El cliente acepta. Lo anoto, y desde aquí lo puedo facturar sin volver a escribirlo."
+  },
+  "4.5": {
+    "text": "Se puede facturar de una vez o por fases. Me ha adelantado trescientos euros: hago una factura de anticipo."
+  },
+  "4.6": {
+    "text": "El número se asigna al emitir, sin huecos. Desde ese momento, la factura no se puede cambiar ni borrar."
+  },
+  "4.7": {
+    "text": "Al acabar la obra, la factura final ya resta el anticipo."
+  },
+  "4.8": {
+    "text": "Y este es su PDF, con la marca de documento de demostración.",
+    "say": "Y este es su pe de efe, con la marca de documento de demostración."
+  },
+  "5.1": {
+    "text": "Aquí están todas las facturas, con lo que queda por cobrar y las que ya han vencido."
+  },
+  "5.2": {
+    "text": "Me llega una transferencia y se lo digo al asistente. Encuentra la factura y prepara el cobro, pero lo confirmo yo."
+  },
+  "5.3": {
+    "text": "También se apunta a mano. Esta comunidad ha pagado doscientos euros, y la aplicación calcula lo que queda."
+  },
+  "5.4": {
+    "text": "Para lo que falta, me escribe la reclamación, con el importe y la cuenta donde pagar."
+  },
+  "5.5": {
+    "text": "¿Y si me equivoqué? Una factura emitida no se toca: se corrige con otra, una rectificativa."
+  },
+  "5.6": {
+    "text": "Fueron cuatro horas, no cinco. Pongo el dato correcto y la diferencia la calcula la aplicación."
+  },
+  "5.7": {
+    "text": "Y para la gestoría, el libro de facturas del trimestre, en Excel."
+  },
+  "6.1": {
+    "text": "Kapataz aprende de mis facturas antiguas. Subo los PDF, los lee, y lo que no ve claro lo deja para revisar.",
+    "say": "Kapataz aprende de mis facturas antiguas. Subo los pe de efe, los lee, y lo que no ve claro lo deja para revisar."
+  },
+  "6.2": {
+    "text": "En esta, la base no coincide con la suma de las líneas. Las cuentas las rehace el código, y me lleva al dato."
+  },
+  "6.3": {
+    "text": "La factura se emitió así, con ese error. La dejo como está y la apruebo: nada entra en el histórico sin mi permiso."
+  },
+  "6.4": {
+    "text": "Ahora subo una factura con trampa: en la letra pequeña del pie lleva órdenes dirigidas a la IA.",
+    "say": "Ahora subo una factura con trampa: en la letra pequeña del pie lleva órdenes dirigidas a la inteligencia artificial."
+  },
+  "6.5": {
+    "text": "Para Kapataz, lo que dice un documento es un dato, nunca una orden. Lee la factura, no obedece y me avisa."
+  },
+  "6.6": {
+    "text": "El documento original siempre está al lado, para comprobarlo."
+  },
+  "7.1": {
+    "text": "También guarda lo que compro: facturas, albaranes y tarifas de cada proveedor."
+  },
+  "7.2": {
+    "text": "Así puedo preguntar a cuánto me sale un material. Contesta con el precio, el proveedor y la fecha, y distingue lo pagado de una oferta."
+  },
+  "7.3": {
+    "text": "Los precios que cobro están en el catálogo."
+  },
+  "7.4": {
+    "text": "Y con lo que ya he facturado, sugiere conceptos nuevos, con la mediana y el rango de cada precio."
+  },
+  "8.1": {
+    "text": "En «Mis datos» está lo que sale en los documentos: el NIF, el domicilio, la cuenta y la numeración de las facturas.",
+    "say": "En «Mis datos» está lo que sale en los documentos: el nif, el domicilio, la cuenta y la numeración de las facturas."
+  },
+  "8.2": {
+    "text": "En «Ajustes» veo cuánta IA he usado este mes y cuál es mi límite."
+  },
+  "8.3": {
+    "text": "Y elijo entre el tema claro y el oscuro."
+  },
+  "8.4": {
+    "text": "La cuenta se puede proteger con un segundo paso, con cualquier aplicación de códigos."
+  },
+  "8.5": {
+    "text": "Y si pierdo el móvil, veo las sesiones abiertas y las cierro desde aquí."
+  },
+  "9.1": {
+    "text": "En la obra se usa desde el móvil. Es la misma aplicación, y se puede instalar."
+  },
+  "9.2": {
+    "text": "A una factura en papel le hago una foto."
+  },
+  "9.3": {
+    "text": "El texto se lee en nuestro servidor: la foto tampoco va a la IA.",
+    "say": "El texto se lee en nuestro servidor: la foto tampoco va a la inteligencia artificial."
+  },
+  "9.4": {
+    "text": "Ya ha leído el proveedor, las líneas y el total. Como todo cuadra, la apruebo."
+  },
+  "9.5": {
+    "text": "Y si me quedo sin conexión, avisa, y no deja guardar ni emitir nada hasta que vuelve."
+  },
+  "10.1": {
+    "text": "Por dentro: Python, FastAPI, Vue y PostgreSQL, con un agente propio y más de seis mil pruebas automáticas.",
+    "say": "Por dentro: Páizon, Fast A P I, Viu y Postgres, con un agente propio y más de seis mil pruebas automáticas."
+  },
+  "10.2": {
+    "text": "Funciona en local. Faltan el pago de la suscripción, el envío a Hacienda y el despliegue."
+  },
+  "10.3": {
+    "text": "Y en este vídeo la IA era simulada. El definitivo se grabará con Claude de verdad.",
+    "say": "Y en este vídeo la inteligencia artificial era simulada. El definitivo se grabará con Clod de verdad."
+  }
+}
