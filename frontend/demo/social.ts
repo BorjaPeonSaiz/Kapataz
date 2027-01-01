@@ -152,11 +152,7 @@ test("vídeo para redes", async ({ browser, request }) => {
   await page.getByRole("button", { name: "Subir documento" }).click();
   await page.getByRole("button", { name: "Entendido", exact: true }).click();
   const read = page.getByRole("link", { name: /^Abrir Foto/ });
-  // La lista puede quedarse en «Aprobados» (ver `toReview` en tour.ts).
-  await expect(async () => {
-    await page.getByRole("button", { name: "Para revisar" }).click();
-    await expect(read).toContainText("Listo para aprobar", { timeout: 1000 });
-  }).toPass({ timeout: 40_000 });
+  await expect(read).toContainText("Listo para aprobar", { timeout: 40_000 });
   await read.click();
   const number = page.getByLabel("Número", { exact: true });
   await expect(number).toHaveValue("FV25-7718");

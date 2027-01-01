@@ -49,7 +49,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Dos fallos de la interfaz** que salieron al grabar la demo (rama `fix/chat-y-documentos`): hueco vacío bajo el chat (`ChatView.vue`, `main` sin `relative`) y «Documentos» abre a veces en «Aprobados» con documentos por revisar (carrera en `DocumentListView.vue`). Al arreglarlos, quita sus rodeos de `frontend/demo/tour.ts` y `social.ts`.
+1. **Push y PR de `fix/chat-y-documentos`**, con permiso de Borja: el hueco bajo el chat y «Documentos», que a veces abría en «Aprobados». Arreglados, con pruebas y `/code-review medium`.
 2. **Móviles reales**, cuando Borja tenga un Android y un iPhone: `docs/operacion/prueba-moviles.md`. El portátil necesita antes la red en «Privada» y permiso en Bitdefender. Lo que no se pueda probar queda como excepción (D12).
 3. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 6 y la 16 van tras el cierre; hasta entonces se administra con `kapataz-admin`. El guion del vídeo está sin ensayar con Claude real.
 
