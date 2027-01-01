@@ -85,27 +85,33 @@ function say(text: string) {
   announcement.value = text;
 }
 
-async function select(key: FilterKey) {
-  await show(key);
-  resultsHeading.value?.focus();
+/** Lleva el foco a los resultados, salvo que se haya elegido otro filtro o pasado a otro control. */
+async function focusResults(change: Promise<boolean>) {
+  const from = document.activeElement;
+  const current = await change;
+  const now = document.activeElement;
+  if (current && (now === from || now === document.body)) resultsHeading.value?.focus();
 }
-async function show(key: FilterKey) {
+const select = (key: FilterKey) => focusResults(show(key));
+let shown = 0;
+/** Devuelve si sigue siendo el filtro elegido: mientras carga se puede pulsar otro. */
+async function show(key: FilterKey): Promise<boolean> {
+  const turn = ++shown;
   active.value = key;
   confirmed.value = {};
   mustReview.value = new Set();
   rowErrors.value = {};
   await documents.setFilter(FILTERS[key]);
+  return turn === shown;
 }
 
 /** Por defecto «Para revisar»; si no hay nada, «Aprobados» (docs/05 §2). */
-async function showDefault() {
-  await show("review");
-  if (documents.items.length === 0 && !documents.problem) await show("approved");
+async function showDefault(): Promise<boolean> {
+  const current = await show("review");
+  if (!current || documents.items.length > 0 || documents.problem) return current;
+  return show("approved");
 }
-async function clearFilter() {
-  await showDefault();
-  resultsHeading.value?.focus();
-}
+const clearFilter = () => focusResults(showDefault());
 
 function onUploaded(ids: string[]) {
   documents.trackBatch(ids);

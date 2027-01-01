@@ -89,13 +89,18 @@ export const useDocumentsStore = defineStore("documents", () => {
   let photosInTransit: { files: File[]; owner?: string } = { files: [] };
 
   let listSeq = 0;
+  let latestLoad: Promise<void> = Promise.resolve();
   let abort: AbortController | null = null;
   let running = false;
   // Vistas que usan el flujo (lista y revisión): el último en irse lo cierra.
   let users = 0;
 
   /** Relee la primera página con el filtro actual. Una respuesta vieja no pisa a una nueva. */
-  async function load() {
+  function load(): Promise<void> {
+    latestLoad = fetchFirstPage();
+    return latestLoad;
+  }
+  async function fetchFirstPage() {
     const seq = ++listSeq;
     loading.value = true;
     problem.value = null;
@@ -133,9 +138,15 @@ export const useDocumentsStore = defineStore("documents", () => {
     }
   }
 
+  /** Acaba con la lista al día: si otra lectura (la del SSE) releva a la suya, espera a esa. */
   async function setFilter(next: DocumentFilter) {
     filter.value = { ...next };
-    await load();
+    let waited = load();
+    await waited;
+    while (waited !== latestLoad) {
+      waited = latestLoad;
+      await waited;
+    }
     // Los del filtro anterior no pueden quedarse bajo el nuevo.
     if (problem.value) {
       items.value = [];

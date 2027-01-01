@@ -293,7 +293,8 @@ onMounted(() => {
     </div>
 
     <div class="relative flex min-h-0 flex-1 flex-col">
-      <main id="contenido" ref="scroller" class="flex-1 overflow-y-auto px-4 pb-4 sm:px-6">
+      <!-- `relative`: sin él, los `sr-only` de dentro alargan la página y dejan un hueco debajo. -->
+      <main id="contenido" ref="scroller" class="relative flex-1 overflow-y-auto px-4 pb-4 sm:px-6">
         <template v-if="chat.messages.length === 0 && chat.pending === null">
           <!-- Vencidas, en una línea, donde se abre la app (CA-FA-11). -->
           <OverdueNotice compact class="mt-4" />

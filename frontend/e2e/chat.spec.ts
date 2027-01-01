@@ -18,6 +18,28 @@ test("preguntar cuánto me deben y abrir una de las facturas req('RF-CO-01') req
   await expect(page.getByRole("heading", { name: "FK-2026-0001", level: 1 })).toBeVisible();
 });
 
+test("con una conversación larga se desplaza el chat y no la página req('RNF-10') req('RF-MO-02')", async ({
+  page,
+  account,
+}) => {
+  await enterDemo(page, account);
+  await askFirst(page, "¿Cuánto me deben?");
+  const answers = page.getByRole("log").getByText("Estas son las facturas que tienes pendientes");
+  await expect(answers).toHaveCount(1);
+  await page.getByLabel("Tu mensaje").fill("¿Cuánto me deben ahora?");
+  await page.getByRole("button", { name: "Enviar" }).click();
+  await expect(answers).toHaveCount(2);
+
+  // Los textos para lector de pantalla alargaban la página y dejaban un hueco debajo del chat.
+  const spare = () =>
+    page.evaluate(() => ({
+      chat: document.querySelector("#contenido")!.scrollHeight > window.innerHeight,
+      page: document.documentElement.scrollHeight - window.innerHeight,
+    }));
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 480 });
+  await expect.poll(spare).toEqual({ chat: true, page: 0 });
+});
+
 test("parar una respuesta, volver a una conversación y borrarla req('RF-CO-01') req('RNF-08') req('RF-MO-02')", async ({
   page,
   account,

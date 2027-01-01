@@ -102,6 +102,86 @@ afterEach(() => {
   wrapper = null;
 });
 
+describe("DocumentListView: filtro al entrar", () => {
+  const pressed = (w: VueWrapper) =>
+    w.findAll("button[aria-pressed=true]").map((button) => button.text());
+  /** Las lecturas del listado se quedan en el aire hasta que la prueba las suelta, en orden. */
+  function holdLists() {
+    const held: (() => void)[] = [];
+    api.listDocuments.mockImplementation(
+      (filter: DocumentFilter) =>
+        new Promise((resolve) => held.push(() => resolve(fakeList(filter)))),
+    );
+    return async () => {
+      held.shift()!();
+      await flushPromises();
+    };
+  }
+
+  it("si el flujo relee la lista durante la primera carga, sigue en «Para revisar» req('RF-IN-06')", async () => {
+    backend = [summary("A", { status: "needs_review" }), summary("B", { status: "approved" })];
+    const release = holdLists();
+    const w = await mountList();
+    send("ready");
+    await vi.waitFor(() => expect(api.listDocuments).toHaveBeenCalledTimes(2));
+    await release();
+    await release();
+
+    expect(api.listDocuments).toHaveBeenCalledTimes(2);
+    expect(pressed(w)).toEqual(["Para revisar"]);
+    expect(w.find('[data-row="A"]').exists()).toBe(true);
+  });
+
+  it("sin nada para revisar pasa a «Aprobados» aunque el flujo relea la lista req('RF-IN-06')", async () => {
+    backend = [summary("B", { status: "approved" })];
+    const release = holdLists();
+    const w = await mountList();
+    send("ready");
+    await vi.waitFor(() => expect(api.listDocuments).toHaveBeenCalledTimes(2));
+    await release();
+    await release();
+    await release();
+
+    expect(pressed(w)).toEqual(["Aprobados"]);
+    expect(w.find('[data-row="B"]').exists()).toBe(true);
+  });
+
+  it("el filtro elegido durante la primera carga no se cambia solo req('RF-IN-06')", async () => {
+    backend = [summary("B", { status: "approved" })];
+    const release = holdLists();
+    const w = await mountList();
+    await w
+      .findAll("button")
+      .find((button) => button.text() === "Con problemas")!
+      .trigger("click");
+    await release();
+    await release();
+
+    expect(api.listDocuments).toHaveBeenCalledTimes(2);
+    expect(pressed(w)).toEqual(["Con problemas"]);
+  });
+
+  it("tras elegir un filtro, el foco va a los resultados solo si no está ya en otro control req('RNF-10')", async () => {
+    backend = [summary("A", { status: "needs_review" })];
+    const w = await mountList();
+    const release = holdLists();
+    const filter = (name: string) => w.findAll("button").find((b) => b.text() === name)!;
+    const choose = async (name: string) => {
+      (filter(name).element as HTMLElement).focus();
+      await filter(name).trigger("click");
+    };
+
+    await choose("Con problemas");
+    await release();
+    expect(document.activeElement?.tagName).toBe("H2");
+
+    await choose("Aprobados");
+    (filter("Compras").element as HTMLElement).focus();
+    await release();
+    expect(document.activeElement).toBe(filter("Compras").element);
+  });
+});
+
 describe("DocumentListView: lote con el filtro por defecto", () => {
   it("la barra de progreso sale aunque «Para revisar» no traiga los documentos en proceso req('RF-IN-01')", async () => {
     backend = [

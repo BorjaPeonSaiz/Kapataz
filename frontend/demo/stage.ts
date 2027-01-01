@@ -21,11 +21,6 @@ export async function newPage(from: BrowserContext, errors: string[]): Promise<P
   await opened.clock.setSystemTime(new Date(now));
   await opened.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, "canShare", { value: undefined });
-    // Provisional: sin esto, los textos para lector de pantalla del chat alargan la página y dejan
-    // un hueco debajo (ChatView.vue, `main` sin `relative`). Se quita cuando se arregle en la app.
-    const style = new CSSStyleSheet();
-    style.replaceSync("#contenido { position: relative }");
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, style];
   });
   opened.on("pageerror", (error) => errors.push(error.message));
   return opened;

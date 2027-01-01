@@ -242,16 +242,9 @@ chapter("5", async () => {
   await studio.stop();
 });
 
-/**
- * Provisional: a veces la lista abre en «Aprobados» con documentos por revisar (DocumentListView.vue
- * decide antes de que llegue la primera carga). Se elige el filtro hasta que se queda.
- */
-async function toReview(where = page) {
-  await expect(async () => {
-    await where.getByRole("button", { name: "Para revisar" }).click();
-    await expect(where.getByRole("link", { name: /doc-053\.pdf/ })).toBeVisible({ timeout: 1000 });
-  }).toPass();
-}
+/** La lista abre sola en «Para revisar»: se espera a que esté. */
+const toReview = (where = page) =>
+  expect(where.getByRole("link", { name: /doc-053\.pdf/ })).toBeVisible();
 
 chapter("6", async () => {
   await section("Documentos");

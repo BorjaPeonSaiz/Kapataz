@@ -32,6 +32,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 19 reducida, arranque desde cero | #46 (`0dbda87`) | `despliegue.md` §2; ADR-032 |
 | 10, fase 20, cierre del bloque | #47 (`65fa754`) | `README.md`; `docs/datos-sinteticos.md`; `docs/operacion/prueba-moviles.md` |
 | CI, pruebas del backend en 3 partes | #48 (`50cb7ef`) | `ci.yml`, `pruebas-backend` y `cobertura-backend`; cada parte, de 6 a 8 min con un límite de 15 |
+| Guion y vídeos de la demo, con IA simulada | #49 (`1fcbd7c`) | `docs/portafolio/guion-demo.md`; `frontend/demo/record.sh` |
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 | Aviso de IA, texto nuevo (`2026-12-30`) | #40 (`5787ad2`) | `docs/02`, «Microcopias clave» |
 
@@ -48,8 +49,9 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Móviles reales**, cuando Borja tenga un Android y un iPhone: `docs/operacion/prueba-moviles.md`. El portátil necesita antes la red en «Privada» y permiso en Bitdefender. Lo que no se pueda probar queda como excepción (D12).
-2. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 6 y la 16 van tras el cierre; hasta entonces se administra con `kapataz-admin`. El guion del vídeo está en `docs/portafolio/guion-demo.md`, sin ensayar con Claude real, y hay un borrador y un vídeo para redes que se graban solos con la IA simulada: `frontend/demo/record.sh` (rama `docs/guion-demo`). Al grabarlo salieron dos fallos de la interfaz, sin corregir: hueco vacío bajo el chat (`ChatView.vue`, `main` sin `relative`) y «Documentos» abre a veces en «Aprobados» con documentos por revisar (carrera en `DocumentListView.vue`). Al arreglarlos, quita sus rodeos de `frontend/demo/tour.ts`.
+1. **Push y PR de `fix/chat-y-documentos`**, con permiso de Borja: el hueco bajo el chat y «Documentos», que a veces abría en «Aprobados». Arreglados, con pruebas y `/code-review medium`.
+2. **Móviles reales**, cuando Borja tenga un Android y un iPhone: `docs/operacion/prueba-moviles.md`. El portátil necesita antes la red en «Privada» y permiso en Bitdefender. Lo que no se pueda probar queda como excepción (D12).
+3. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 6 y la 16 van tras el cierre; hasta entonces se administra con `kapataz-admin`. El guion del vídeo está sin ensayar con Claude real.
 
 ## Espera a Borja
 
