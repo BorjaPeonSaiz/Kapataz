@@ -8,6 +8,7 @@ import { onBeforeRouteUpdate, RouterLink, useRoute, useRouter } from "vue-router
 import { problemMessageKey } from "@/api/problem";
 import type { MissingItem } from "@/api/result";
 import BaseAlert from "@/components/base/BaseAlert.vue";
+import SupportText from "@/components/base/SupportText.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import BaseDisclosure from "@/components/base/BaseDisclosure.vue";
 import BaseField from "@/components/base/BaseField.vue";
@@ -344,7 +345,7 @@ onMounted(async () => {
       >
         {{ t("quotes.conflict.body") }}
         <p v-if="draft.saveErrorKey.value" class="mt-2 font-semibold">
-          {{ t(draft.saveErrorKey.value) }}
+          <SupportText :text="t(draft.saveErrorKey.value)" />
         </p>
         <template #actions>
           <BaseButton :loading="draft.reloading.value" @click="reload">
@@ -359,7 +360,7 @@ onMounted(async () => {
       >
         {{ t("quotes.conflict.locked.body") }}
         <p v-if="draft.saveErrorKey.value" class="mt-2 font-semibold">
-          {{ t(draft.saveErrorKey.value) }}
+          <SupportText :text="t(draft.saveErrorKey.value)" />
         </p>
         <template #actions>
           <BaseButton write @click="newVersion">{{

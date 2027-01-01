@@ -23,6 +23,7 @@
     "e2e/**/*.ts",
     "demo/**/*.ts",
     "vite.config.ts",
+    "vite.plataforma.config.ts",
     "tailwind.config.ts",
     "playwright.config.ts"
   ]

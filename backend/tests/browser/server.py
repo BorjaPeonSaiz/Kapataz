@@ -8,8 +8,9 @@ memoria y el reloj empieza siempre el mismo día. Con el del sistema, los númer
 los vencimientos cambiarían con el año.
 
 En otro puerto, y nunca en la app, lo que las pruebas necesitan y no se puede
-hacer desde la interfaz: leer el buzón y crear una cuenta con la demostración
-cargada (la única en la que se emiten facturas, RN-13).
+hacer desde la interfaz: leer el buzón, crear una cuenta con la demostración
+cargada (la única en la que se emiten facturas, RN-13) y dar de alta un
+superadministrador, que solo se crea en el servidor (ADR-031).
 
 Una versión nueva de la PWA la pide cada prueba para su navegador, con una cookie
 (``NewVersion``): si fuera para todos, le saldría el aviso a la que corre a la vez.
@@ -46,6 +47,7 @@ BACKEND: Final = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(BACKEND / "tools"))
 
 from kapataz import bootstrap  # noqa: E402
+from kapataz.application.use_cases.admin.platform_admins import SetUpPlatformAdmin  # noqa: E402
 from kapataz.application.use_cases.platform.administer import AdministerPlatform  # noqa: E402
 from kapataz.domain.accounts.email_address import EmailAddress  # noqa: E402
 from kapataz.domain.platform.admin import ServerAuthor  # noqa: E402
@@ -183,11 +185,17 @@ def _settings(files: Path) -> Settings:
     )
 
 
-def build_support(mailbox: Mailbox, clock: RunningClock) -> FastAPI:
+def build_support(settings: Settings, mailbox: Mailbox, clock: RunningClock) -> FastAPI:
     app = FastAPI()
     uow_factory = SqlAlchemyUnitOfWorkFactory(create_engine(DATABASE_URL))
     operator = SqlPlatformOperator(create_engine(OPERATOR_URL))
     accounts = AdministerPlatform(operator, Argon2PasswordHasher())
+    admins = SetUpPlatformAdmin(
+        operator, Argon2PasswordHasher(), bootstrap.build_second_factor_codes(settings), clock
+    )
+
+    def code_at(secret: str, offset: int) -> str:
+        return pyotp.TOTP(secret).at(clock.now(), counter_offset=offset)
 
     @app.get("/emails/{address}")
     def emails(address: str) -> list[dict[str, str]]:
@@ -198,9 +206,18 @@ def build_support(mailbox: Mailbox, clock: RunningClock) -> FastAPI:
         return clock.now().isoformat()
 
     @app.get("/codes/{secret}")
-    def second_factor_code(secret: str) -> str:
+    def second_factor_code(secret: str, *, current: bool = False) -> str:
         """El código siguiente al de ahora: la app lo admite, y el de ahora puede estar usado."""
-        return pyotp.TOTP(secret).at(clock.now(), counter_offset=1)
+        return code_at(secret, 0 if current else 1)
+
+    @app.post("/admins")
+    async def admin() -> dict[str, str]:
+        """Un superadministrador nuevo. Gasta el código anterior al de ahora."""
+        email = f"admin-{secrets.token_hex(6)}@example.com"
+        password = secrets.token_urlsafe(16)
+        setup = await admins.prepare_new(email, password)
+        await admins.finish(setup, code_at(setup.secret, -1))
+        return {"email": email, "password": password, "secret": setup.secret}
 
     @app.post("/accounts")
     async def account(*, demo: bool = True) -> dict[str, str]:
@@ -239,7 +256,7 @@ async def serve(settings: Settings, mailbox: Mailbox, clock: RunningClock, files
         uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
         for app, port in (
             (NewVersion(bootstrap.build_app(settings)), APP_PORT),
-            (build_support(mailbox, clock), SUPPORT_PORT),
+            (build_support(settings, mailbox, clock), SUPPORT_PORT),
         )
     ]
     async with asyncio.TaskGroup() as group:

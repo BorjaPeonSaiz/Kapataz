@@ -10,6 +10,7 @@ import AiNoticeSheet from "@/features/aiNotice/AiNoticeSheet.vue";
 import DemoBand from "@/features/demo/DemoBand.vue";
 import AppNotices from "@/features/pwa/AppNotices.vue";
 import OfflineStart from "@/features/pwa/OfflineStart.vue";
+import { keepSupportLoaded } from "@/api/support";
 import { useAiNoticeStore } from "@/stores/aiNotice";
 import { isLogoutElsewhere, useSessionStore } from "@/stores/session";
 import AppHeader from "./AppHeader.vue";
@@ -31,6 +32,7 @@ async function onStorage(event: StorageEvent) {
   navigation.reload("/acceso");
 }
 onMounted(() => window.addEventListener("storage", onStorage));
+keepSupportLoaded();
 onBeforeUnmount(() => window.removeEventListener("storage", onStorage));
 
 // Solo las pantallas con sesión llevan cabecera; el acceso no.

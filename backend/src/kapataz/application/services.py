@@ -123,6 +123,7 @@ from kapataz.application.use_cases.speech.cancel_transcription import CancelTran
 from kapataz.application.use_cases.speech.get_transcription import GetTranscription
 from kapataz.application.use_cases.speech.start_transcription import StartTranscription
 from kapataz.application.use_cases.stream_chat_reply import StreamChatReply
+from kapataz.application.use_cases.support_contact import SupportContact
 from kapataz.application.use_cases.verify_email import VerifyEmail
 from kapataz.domain.clock import Clock
 
@@ -143,6 +144,7 @@ class AppServices:
     clock: Clock
     platform: PlatformServices
     register_account: RegisterAccount
+    support_contact: SupportContact
     verify_email: VerifyEmail
     request_password_reset: RequestPasswordReset
     reset_password: ResetPassword

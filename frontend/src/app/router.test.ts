@@ -9,6 +9,8 @@ const fetchMock = vi.hoisted(() => {
   globalThis.fetch = ((...args: unknown[]) => fn(...args)) as typeof fetch;
   return fn;
 });
+// App pide la dirección de soporte al abrirse; aquí se cuentan las demás peticiones.
+vi.mock("@/api/support", () => ({ keepSupportLoaded: () => {} }));
 type Decision = boolean | (() => Promise<boolean>);
 const leave = vi.hoisted(() => ({ decide: true as Decision }));
 // La pantalla que se deja: decide si se puede salir, como un editor con cambios sin guardar.

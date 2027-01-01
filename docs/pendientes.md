@@ -29,11 +29,11 @@ Qué fase resuelve cada entrada, en la propuesta 04, §5; el orden de las fases,
   - sugerencias del catálogo (misma revisión de seguridad, observación): pueden salir de un documento marcado como sospechoso y aprobado, y el texto pierde esa marca. Valorar no sugerir conceptos de esos documentos.
   - validar el logotipo (formato, dimensiones y tamaño) cuando se pueda subir: hoy no hay pantalla que lo suba.
 - De la fase 5 del Bloque 10 (superadministración, servidor, 28/12/2026): el estado de la suscripción de cada cuenta y «Comprobar con Stripe» (RF-SA-04) esperan a los pagos (fases 10 y 11), porque aún no hay tabla de suscripciones. De su revisión de seguridad (`seguridad-ia`):
-  - S10-39 (media), con la fase 6: avisar por email al superadministrador cada cinco códigos fallados con la contraseña buena, como a los clientes. Hoy solo queda en el log. Necesita un contador propio en `auth_throttles` y un tipo de email que no vaya por usuario, y que encolarlo no alargue la respuesta;
   - S10-42, lo que queda: el máximo admitido para un límite de IA (10^15 tokens) es como no tener tope. Subirlo ya pide el código (Borja, 29/12/2026).
+- De la fase 6 del Bloque 10 (pantallas de superadministración, 01/01/2027; `seguridad-ia`): S10-53 (baja, **decisión de Borja**): crear una cuenta de cortesía y habilitar un correo no piden el código, porque K22 no los incluye. Con una sesión robada se pueden crear cuentas que gasten IA hasta el tope global, aunque quedan en «Cambios».
 - Reindexado de la búsqueda para todas las cuentas (`--all`; Bloque 5, decisión 9): necesita enumerar cuentas bajo RLS con una función `SECURITY DEFINER` de metadatos; confirmar que cabe en ADR-024. Lo mismo necesitará `kapataz-admin verify-billing-chain`, que desde la fase 2.9b del Bloque 8 verifica una cuenta por id, para correr de forma periódica sobre todas (Bloque 12, «Integridad visible»).
 - De la fase 4 del Bloque 10 (sesiones y segundo factor, 28/12/2026):
-  - email de soporte: la app dice «Escríbenos» sin dirección, también a quien se queda sin móvil y sin códigos (K6). Se pondrá en `/plataforma` (RF-SA-08, `docs/11` §12): el ajuste ya está (`kapataz-admin set support_email`); la pantalla y los textos, en la fase 6. La dirección es contacto@kodigolab.es (Borja, 29/12/2026): puesta en local, y en producción con el primer despliegue (`despliegue.md` §4.7);
+  - poner la dirección de soporte en producción con el primer despliegue, desde `/plataforma` o con `kapataz-admin` (`despliegue.md` §4.7): contacto@kodigolab.es (Borja, 29/12/2026). En local ya está;
   - purgar las sesiones cerradas y caducadas: hoy no se borran nunca, con su navegador y su sistema;
   - en los textos legales (fase 11): la cookie que reconoce el dispositivo (`__Host-kapataz_device`, 90 días);
   - S10-37 (`seguridad-ia`): no hay forma de cambiar `SECOND_FACTOR_KEY` si se filtra sin dejar fuera a quien tenga segundo factor. Escribir el procedimiento, o admitir la anterior mientras se recifra;
@@ -173,7 +173,6 @@ Borja, 27/12/2026: se aceptan los catálogos cortos en PDF, con un aviso si pasa
 
 Va antes de la 1.0.0. Las entradas de cada fase siguen en la sección «Bloque 10».
 
-- Fase 6, pantallas de superadministración; hasta entonces, `kapataz-admin`.
 - Fase 7, exportación de datos y gestión de proveedores (S9b-21).
 - Fase 8, la parte de cerrar la cuenta (RF-AC-06), que antes tiene que ofrecer la exportación.
 - Fases 10 y 11, pago con Stripe y solo lectura.

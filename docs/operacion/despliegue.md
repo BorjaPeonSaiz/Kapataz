@@ -168,7 +168,7 @@ Pide el email de la cuenta, avisa a su dueño y lo apunta en `platform_audit_eve
 
 ### 4.7 Ajustes de la plataforma
 
-El modelo de Claude, el `effort`, los límites de uso de IA, los plazos, el registro y la dirección de soporte están en la base de datos, no en `.env`. Cada cambio queda apuntado con autor «servidor»:
+El modelo de Claude, el `effort`, los límites de uso de IA, los plazos, el registro y la dirección de soporte están en la base de datos, no en `.env`. Se cambian en `https://<dominio>/plataforma` (RF-SA-01) o desde el servidor; aquí, cada cambio queda apuntado con autor «servidor»:
 
 ```sh
 sh deploy/compose.sh run --rm kapataz-tools kapataz-admin show-settings
@@ -195,6 +195,8 @@ sh deploy/compose.sh run --rm kapataz-operator kapataz-admin create-platform-adm
 ```
 
 La clave del segundo factor sale una sola vez, en la terminal: `kapataz-operator` y `kapataz-tools` no dejan registro en Docker (`docker logs` no enseña nada), así que tampoco queda en el disco.
+
+Después entra en `/plataforma`, que no tiene enlace desde la app, con el email, la contraseña y el código siguiente. Cada cinco códigos fallados con la contraseña buena le llega un email: si no ha sido, `renew-platform-admin --new-password` cambia la contraseña y el segundo factor, y cierra sus sesiones.
 
 Si pierde el móvil, `renew-platform-admin` le da otro segundo factor y cierra sus sesiones. Con `--new-password`, cambia además la contraseña.
 

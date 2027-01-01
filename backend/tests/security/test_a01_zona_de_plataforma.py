@@ -8,6 +8,8 @@ import pytest
 
 from kapataz.api.csrf import CSRF_HEADER
 from kapataz.api.platform_gate import SESSION_PATH
+from kapataz.application.ports.email import AccountEmailKind
+from tests.fakes.memory_uow import MemoryAuthThrottles
 from tests.platform_support import ADMIN_EMAIL, ADMIN_PASSWORD, Zone, zone_routes
 from tests.support import STRONG_PASSWORD, harness, set_cookie_headers
 
@@ -245,3 +247,58 @@ def test_ni_el_email_ni_el_codigo_llegan_a_los_logs(captured_logs):
     assert "acceso_a_la_plataforma_rechazado" in output
     for secret in (ADMIN_EMAIL, ADMIN_PASSWORD, code, "otra-contrasena-larga", "ana@example.com"):
         assert secret not in output
+
+
+@pytest.mark.owasp("A09")
+def test_cada_cinco_codigos_malos_con_la_contrasena_buena_se_avisa_por_email():
+    """S10-39. Cuentan los de la entrada y los de un cambio, y acertar no los borra."""
+
+    def kinds() -> list[AccountEmailKind]:
+        sent = h.deliver_emails()
+        assert {str(email.to) for email in sent} <= {ADMIN_EMAIL}
+        return [email.kind for email in sent]
+
+    with harness() as h:
+        zone = Zone(h)
+        for _ in range(3):
+            assert zone.log_in(code="000000").status_code == 404
+        # Ni una contraseña mala ni un email que no es de nadie cuentan.
+        zone.log_in(password="otra-contrasena-larga")
+        zone.log_in(email="nadie@example.com")
+        zone.enter()
+        address = "soporte@example.com"
+        assert zone.set("support_email", address, code="000000").status_code == 422
+        # Sin código no se ha probado ninguno.
+        assert zone.set("support_email", address).status_code == 422
+        assert kinds() == []
+        assert zone.set("support_email", address, code="000000").status_code == 422
+        assert kinds() == [AccountEmailKind.PLATFORM_CODE_FAILED]
+        assert zone.set("support_email", address, code="000000").status_code == 422
+        assert kinds() == []
+
+
+@pytest.mark.owasp("A07")
+def test_fallar_la_contrasena_hace_las_mismas_consultas_que_fallar_el_codigo(monkeypatch):
+    """S10-39: lo que tarda la respuesta no dice que la contraseña era buena."""
+    with harness() as h:
+        zone = Zone(h)
+        touched: list[tuple[str, str]] = []
+
+        def spy(name: str) -> None:
+            original = getattr(MemoryAuthThrottles, name)
+
+            async def spied(self, key, *args):
+                touched.append((name, key.scope.value))
+                return await original(self, key, *args)
+
+            monkeypatch.setattr(MemoryAuthThrottles, name, spied)
+
+        spy("lock")
+        spy("save")
+        seen = []
+        for wrong in ({"code": "000000"}, {"password": "otra-contrasena-larga"}):
+            touched.clear()
+            assert zone.log_in(**wrong).status_code == 404
+            seen.append(list(touched))
+        assert seen[0] == seen[1]
+        assert {("lock", "platform_alert"), ("save", "platform_alert")} <= set(seen[0])

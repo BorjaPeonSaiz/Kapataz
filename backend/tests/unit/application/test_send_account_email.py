@@ -60,7 +60,7 @@ def test_el_resumen_se_guarda_antes_de_que_salga_el_enlace(access, factory):
     stored: list[str | None] = []
 
     class Failing:
-        async def send_password_reset(self, to, url):
+        async def send_password_reset(self, to, url, support):
             [(_, token_hash)] = factory.state.password_resets.values()
             stored.append(token_hash)
             assert token_hash == hash_token(url.split("token=")[1])

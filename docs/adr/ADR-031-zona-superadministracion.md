@@ -73,9 +73,18 @@ El servidor, sin pantallas; las tablas y las funciones, en `docs/02` §5.3 (migr
 - **`kapataz-admin` corre en dos servicios:** `kapataz-tools`, con el rol de la app, para el mantenimiento y para ver los ajustes; y `kapataz-operator`, con `kapataz_operator`, para todo lo que cambia algo. El segundo no recibe el `.env`: solo su URL y `SECOND_FACTOR_KEY`.
 - **Sin suscripciones todavía:** su estado y «Comprobar con Stripe» (RF-SA-04) llegan con los pagos (fases 10 y 11). La fase 5 da las cuentas de cortesía.
 - **La sesión no puede durar más de 8 horas ni aunque la fabrique un atacante:** el inicio y la caducidad los pone la base de datos, y la app no tiene permiso para escribirlos. **Residuo:** fabricarla está al alcance de quien ejecute SQL con el rol `kapataz_app`, que también usan `kapataz-worker` y `kapataz-tools`, no solo la api.
-- **Un código malo con la contraseña buena queda en el log** (`codigo_de_la_plataforma_rechazado`), al entrar y al confirmar un cambio. Hacia fuera es el mismo 404. El aviso por email está en `docs/pendientes.md`.
+- **Un código malo con la contraseña buena queda en el log** (`codigo_de_la_plataforma_rechazado`), al entrar y al confirmar un cambio. Hacia fuera es el mismo 404. El aviso por email llega en la fase 6.
 - **Residuo:** el tiempo de respuesta distingue la ruta de acceso de una que no existe, porque calcula la contraseña. No dice nada que no diga ya la página de acceso, que carga para cualquiera (D7).
 - **Residuo:** el límite de intentos por email de la zona permite a quien conozca el del superadministrador dejarle fuera un rato. Entrar por el servidor (`kapataz-admin`) no depende de él.
+
+### Cómo queda en la fase 6 (01/01/2027)
+
+Las pantallas. No cambia nada de lo decidido; lo concreta:
+
+- **Otro build, no otra entrada del mismo** (`vite.plataforma.config.ts`): con uno solo, los trozos comunes y el service worker de los clientes habrían llevado la zona dentro. La única mención que queda es la de `sw.js`, que la nombra para dejarla fuera (`docs/11` §13.3). Una regla de eslint impide que la app importe nada de ella. Sus ficheros van en `assets/plataforma/`, sin manifiesto ni service worker, y la página se sirve con `X-Robots-Tag: noindex, nofollow`. Comparte con la app los componentes, no el cliente de la API ni los textos.
+- **Aviso por email al superadministrador** cada cinco códigos fallados con la contraseña buena, al entrar o al confirmar un cambio (S10-39). Lleva un contador propio (migración 0040) y va por la cola.
+- **La dirección de soporte es pública:** `GET /api/auth/support` la da sin sesión, porque quien no puede entrar la necesita (K6, RF-SA-08).
+- **Residuo:** el quinto código fallado añade encolar el aviso, y esa respuesta tarda algo más. Solo lo puede medir quien ya tiene la contraseña buena.
 
 ## Consecuencias
 

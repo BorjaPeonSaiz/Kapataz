@@ -30,6 +30,7 @@ from kapataz.api.schemas.auth import (
     RegistrationOut,
     ResetPasswordRequest,
     SpaceRequest,
+    SupportOut,
     VerifyEmailRequest,
 )
 from kapataz.application.services import AppServices
@@ -75,6 +76,16 @@ async def csrf(request: Request, tokens: Csrf, cookies: Cookies) -> Response:
 )
 async def registration(services: Services) -> RegistrationOut:
     return RegistrationOut(open=await services.register_account.is_open())
+
+
+@router.get(
+    "/support",
+    response_model=SupportOut,
+    summary="La dirección de soporte",
+    description="Sin sesión: la necesita quien no puede entrar (RF-SA-08). Es igual para todos.",
+)
+async def support(services: Services) -> SupportOut:
+    return SupportOut(email=await services.support_contact.email())
 
 
 @router.post(

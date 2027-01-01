@@ -283,7 +283,7 @@ Cuatro pasos, con el progreso en texto («Paso 2 de 4»). Meta: menos de 5 minut
 
 Página propia, sobria y pensada para el escritorio, aunque se puede usar en el móvil. Sin enlaces desde la app ni hacia ella, con `noindex`.
 
-**El servidor está hecho** (fase 5, 28/12/2026): API en `docs/api/openapi-plataforma.json`, y mientras no hay pantallas, `kapataz-admin` (`docs/operacion/despliegue.md` §4.5 a §4.8). El estado de la suscripción y «Comprobar con Stripe» esperan a los pagos (fases 10 y 11).
+**Hecha** en la fase 5 (servidor, 28/12/2026) y en la 6 (pantallas, 01/01/2027; `frontend/src/plataforma/`). API en `docs/api/openapi-plataforma.json`. Lo mismo se puede hacer desde el servidor con `kapataz-admin` (`docs/operacion/despliegue.md` §4.5 a §4.8). El estado de la suscripción y «Comprobar con Stripe» esperan a los pagos (fases 10 y 11).
 
 **Acceso:** email, contraseña y código en un solo formulario. Si algo falla: «No se ha podido entrar.», sin decir qué. La sesión dura 8 horas como mucho y se cierra tras 30 minutos sin uso (K8).
 
@@ -298,10 +298,11 @@ Página propia, sobria y pensada para el escritorio, aunque se puede usar en el 
 | Cambios | Fecha, autor, qué, valor anterior y valor nuevo. Solo lectura |
 
 - **Nunca** aparecen nombres de clientes, facturas, documentos ni el nombre fiscal del profesional (RF-SA-05). El email es el dato del suscriptor.
-- Todo cambio pasa por una hoja «Antes / Después» que dice a cuántas cuentas afecta.
+- Todo cambio pasa por una hoja «Antes / Después» que dice a cuántas cuentas afecta. Si solo el servidor sabe que hace falta el código (volver al límite de la plataforma puede subirlo), la hoja lo pide entonces.
+- Al acabar la sesión con la página abierta, los datos se quitan de la pantalla y el acceso lo dice.
 - **Abrir el registro, cambiar el modelo y subir un límite de IA** (el de una cuenta o el de la plataforma; Borja, 29/12/2026) piden otra vez el código (K22). Bajar un límite, no. Abrir el registro enseña además la lista de pendientes legales (§1.5 del plan) y exige marcar que están cerrados (RN-13).
 - Cambiar el modelo recuerda que hay que repetir la evaluación (ADR-031). Un modelo fuera de la lista permitida no se puede elegir.
-- **Aviso de un Opus nuevo** (Borja, 28/12/2026; ADR-005). El servidor lo comprueba una vez al día y la zona avisa en «Resumen» y en «IA», con enlaces a los precios y a las condiciones de datos de ese modelo. «Activar» abre la hoja «Antes / Después», donde el superadministrador escribe sus precios y marca que ha mirado la retención y los cambios, y pide el código (K22). Ese paso es el que lo añade a la lista permitida, que no se llena sola: hasta entonces, el servidor lo rechaza. «Volver al anterior» hace lo contrario. Nunca cambia solo.
+- **Aviso de un Opus nuevo** (Borja, 28/12/2026; ADR-005). El servidor lo comprueba una vez al día y la zona avisa en «Resumen» y en «IA», que tiene los enlaces a los precios y a las condiciones de datos de Anthropic. Allí, el superadministrador escribe sus precios y «Activar» abre la hoja «Antes / Después», donde marca que ha mirado la retención y los cambios, y pide el código (K22). Ese paso es el que lo añade a la lista permitida, que no se llena sola: hasta entonces, el servidor lo rechaza. «Volver al anterior» hace lo contrario. Nunca cambia solo.
 - **Dirección de soporte** (Borja, 28/12/2026; RF-SA-08). Empieza vacía. Con dirección, cada «Escríbenos» de la app pasa a ser un enlace de correo y los emails la llevan escrita; también se ve sin haber entrado, porque quien pierde el móvil y los códigos la necesita ahí (K6). Vacía, los textos se quedan como están, y «Resumen» y la hoja de abrir el registro avisan de que falta. Además:
   - cambiarla pide otra vez el código, como en K22: quien la cambiara recibiría los correos de los clientes que no pueden entrar;
   - «Cambios» guarda la dirección anterior y la nueva (RF-SA-06). Es un contacto público de la plataforma y no el dato de un cliente, así que es la única excepción a «nunca se escribe en ella un email» de ADR-039.

@@ -93,16 +93,19 @@ jobs:
         run: npm run type-check
       - name: eslint y prettier
         run: npm run lint
-      - name: schema.d.ts al día con docs/api/openapi.json (ADR-002, M-06 del Bloque 1)
-        # openapi.json lo comprueba contra la app tests/contract/test_openapi_export.py;
-        # aquí, que los tipos del frontend salen de ese contrato (npm run gen:api).
+      - name: schema.d.ts al día con docs/api (ADR-002, M-06 del Bloque 1)
+        # Los contratos los comprueba contra la app tests/contract/test_openapi_export.py;
+        # aquí, que los tipos del frontend salen de ellos (npm run gen:api).
         run: |
-          npx --no-install openapi-typescript ../docs/api/openapi.json \
-            -o "$RUNNER_TEMP/schema.d.ts"
-          if ! diff -u src/api/schema.d.ts "$RUNNER_TEMP/schema.d.ts"; then
-            echo "::error file=frontend/src/api/schema.d.ts::Desactualizado: ejecuta «npm run gen:api» en frontend/"
-            exit 1
-          fi
+          check() {
+            npx --no-install openapi-typescript "../docs/api/$1" -o "$RUNNER_TEMP/schema.d.ts"
+            if ! diff -u "$2" "$RUNNER_TEMP/schema.d.ts"; then
+              echo "::error file=frontend/$2::Desactualizado: ejecuta «npm run gen:api» en frontend/"
+              exit 1
+            fi
+          }
+          check openapi.json src/api/schema.d.ts
+          check openapi-plataforma.json src/plataforma/api/schema.d.ts
 
   lint-plataforma:
     name: lint · plataforma

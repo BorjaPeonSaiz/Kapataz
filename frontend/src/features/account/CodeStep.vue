@@ -8,6 +8,7 @@ import BaseField from "@/components/base/BaseField.vue";
 import { logInWithCode } from "./api";
 import FormError from "./FormError.vue";
 import { useAccessForm } from "./useAccessForm";
+import SupportText from "@/components/base/SupportText.vue";
 
 const emit = defineEmits<{
   /** Dentro. `left`: los códigos de recuperación que quedan, si se ha usado uno. */
@@ -87,5 +88,5 @@ async function submit() {
       {{ t("account.code.back") }}
     </BaseButton>
   </div>
-  <p class="mt-4 text-sm text-muted">{{ t("account.code.locked") }}</p>
+  <p class="mt-4 text-sm text-muted"><SupportText :text="t('account.code.locked')" /></p>
 </template>

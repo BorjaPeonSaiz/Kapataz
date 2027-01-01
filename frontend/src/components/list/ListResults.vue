@@ -7,6 +7,7 @@ import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import { online } from "@/lib/online";
 import type { CursorList } from "./useCursorList";
+import SupportText from "@/components/base/SupportText.vue";
 
 const props = defineProps<{
   list: CursorList<T>;
@@ -70,7 +71,7 @@ async function loadMore() {
     </template>
   </BaseAlert>
   <BaseAlert v-else-if="list.problem.value" tone="danger" :title="label('error.title')">
-    {{ label("error.body") }}
+    <SupportText :text="label('error.body')" />
     <template #actions>
       <BaseButton variant="secondary" @click="emit('retry')">{{ label("retry") }}</BaseButton>
     </template>

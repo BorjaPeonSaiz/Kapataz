@@ -16,6 +16,10 @@ class RegistrationOut(BaseModel):
     )
 
 
+class SupportOut(BaseModel):
+    email: str | None = Field(description="Nula si aún no se ha puesto ninguna.")
+
+
 class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

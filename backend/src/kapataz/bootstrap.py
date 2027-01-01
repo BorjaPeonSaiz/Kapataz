@@ -215,6 +215,7 @@ from kapataz.application.use_cases.speech.purge_transcriptions import (
 from kapataz.application.use_cases.speech.run_transcription import RunTranscription
 from kapataz.application.use_cases.speech.start_transcription import StartTranscription
 from kapataz.application.use_cases.stream_chat_reply import StreamChatReply
+from kapataz.application.use_cases.support_contact import SupportContact
 from kapataz.application.use_cases.verify_email import VerifyEmail
 from kapataz.domain.accounts.throttling import AuthLimits
 from kapataz.domain.aeat_limits import MAX_SYSTEM_VERSION_LENGTH
@@ -366,6 +367,7 @@ def build_services(
             view=ViewPlatform(uow_factory, clock),
         ),
         register_account=RegisterAccount(uow_factory, hasher, throttle, clock),
+        support_contact=SupportContact(uow_factory),
         verify_email=VerifyEmail(uow_factory, hasher, throttle, clock),
         request_password_reset=RequestPasswordReset(uow_factory, throttle, clock),
         reset_password=ResetPassword(uow_factory, hasher, throttle, clock),

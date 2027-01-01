@@ -11,6 +11,7 @@ import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import LoadState from "@/components/base/LoadState.vue";
 import BaseField from "@/components/base/BaseField.vue";
+import SupportText from "@/components/base/SupportText.vue";
 import DemoTryButton from "@/features/demo/DemoTryButton.vue";
 import { formatMoney } from "@/lib/format";
 import { useQuotesStore } from "@/stores/quotes";
@@ -169,9 +170,9 @@ async function restore(item: CatalogItem, undo = false) {
     </header>
 
     <BaseAlert v-if="readOnly" tone="info" :title="t('catalog.readOnly')" quiet />
-    <BaseAlert v-if="failure" tone="danger" :title="t('catalog.actionError')">{{
-      failure
-    }}</BaseAlert>
+    <BaseAlert v-if="failure" tone="danger" :title="t('catalog.actionError')">
+      <SupportText :text="failure" />
+    </BaseAlert>
 
     <BaseField
       v-model="search"

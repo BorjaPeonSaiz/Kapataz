@@ -7,6 +7,7 @@ from datetime import datetime
 from uuid import uuid4
 
 from kapataz.application.auth_throttle import AuthThrottle
+from kapataz.application.ports.email import AccountEmailKind
 from kapataz.application.ports.persistence import UnitOfWork, UnitOfWorkFactory
 from kapataz.application.ports.platform import PlatformChanges
 from kapataz.application.ports.second_factor import SecondFactorCodes
@@ -55,6 +56,13 @@ def usable_step(
     return step if admin.can_use(step) else None
 
 
+async def _code_failed(uow: UnitOfWork, throttle: AuthThrottle, admin: PlatformAdmin) -> None:
+    """Un código fallado por quien sabe la contraseña. Cada cinco, un aviso (S10-39)."""
+    if await throttle.platform_code_failed(uow, admin.email):
+        await uow.account_emails.enqueue(AccountEmailKind.PLATFORM_CODE_FAILED, admin.id)
+    await uow.commit()
+
+
 class OpenPlatformSession:
     """Email, contraseña y código en un solo paso. El fallo nunca dice cuál estaba mal."""
 
@@ -96,8 +104,11 @@ class OpenPlatformSession:
                 or not matches
                 or current.password_hash != admin.password_hash
             ):
+                await self._throttle.platform_password_failed(uow, raw_email)
+                await uow.commit()
                 raise PlatformAccessError("No se ha podido entrar.")
             if step is None:
+                await _code_failed(uow, self._throttle, current)
                 raise PlatformCodeRejectedError("No se ha podido entrar.")
             await uow.platform.use_step(current.id, step)
             await self._throttle.succeed(uow, attempt)
@@ -171,6 +182,9 @@ class ConfirmPlatformCode:
         self._clock = clock
 
     async def execute(self, admin: AuthenticatedAdmin, raw_code: str | None) -> None:
+        if not (raw_code or "").strip():
+            # Nadie ha probado ningún código: ni cuenta ni avisa.
+            raise WrongPlatformCodeError("Falta el código.")
         attempt = await self._throttle.platform_code_attempt(admin.email)
         async with self._uow_factory() as uow:
             current = await uow.platform.get_admin_for_update(admin.id)
@@ -178,6 +192,7 @@ class ConfirmPlatformCode:
                 raise PlatformAccessError("La sesión de plataforma no vale.")
             step = usable_step(self._codes, current, raw_code or "", self._clock.now())
             if step is None:
+                await _code_failed(uow, self._throttle, current)
                 raise WrongPlatformCodeError("El código no vale.")
             await uow.platform.use_step(current.id, step)
             await self._throttle.succeed(uow, attempt)

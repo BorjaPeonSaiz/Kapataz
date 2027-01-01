@@ -4,7 +4,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10, parte sin gasto terminada: fases 1 a 5, 8 reducida, 9, 14, 15, 19 reducida y 20, integradas en `main`.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10, parte sin gasto: fases 1 a 5, 8 reducida, 9, 14, 15, 19 reducida y 20, integradas en `main`. La 6 (pantallas de superadministración), con commit local en `bloque-10-fase-6-plataforma`, sin push.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
 **Meta: el cierre de portafolio**, en local y sin servidor. Queda la prueba en móviles reales y, después, lo de pago: el piloto y la demo en local con Claude real.
 
@@ -33,15 +33,19 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 20, cierre del bloque | #47 (`65fa754`) | `README.md`; `docs/datos-sinteticos.md`; `docs/operacion/prueba-moviles.md` |
 | CI, pruebas del backend en 3 partes | #48 (`50cb7ef`) | `ci.yml`, `pruebas-backend` y `cobertura-backend`; cada parte, de 6 a 8 min con un límite de 15 |
 | Guion y vídeos de la demo, con IA simulada | #49 (`1fcbd7c`) | `docs/portafolio/guion-demo.md`; `frontend/demo/record.sh` |
+| 10, fase 6, pantallas de superadministración | Sin PR | `docs/11` §12; ADR-031; `frontend/src/plataforma/` |
+| Hueco bajo el chat y filtro inicial de «Documentos» | #50 (`d7f79b4`) | Sin prueba manual de Borja |
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 | Aviso de IA, texto nuevo (`2026-12-30`) | #40 (`5787ad2`) | `docs/02`, «Microcopias clave» |
 
-**Última verificación completa** (31/12/2026, fase 20): estáticas en verde; 6.705 pruebas del backend con PostgreSQL (22 saltadas porque piden Linux, Tesseract o modelos de voz que no están en local), `domain/` al 99 %; SPA con type-check, eslint, 1.222 pruebas, build y 26 de navegador; gitleaks, Trivy, Semgrep, audits y ShellCheck sin hallazgos.
+**Última verificación completa** (01/01/2027, fase 6): estáticas en verde; 6.722 pruebas del backend con PostgreSQL (22 saltadas porque piden Linux, Tesseract o modelos de voz que no están en local), `domain/` al 99 %; SPA con type-check, eslint, 1.262 pruebas, build y 32 de navegador; gitleaks, Trivy, Semgrep, audits y actionlint sin hallazgos.
 
-**Revisiones del bloque entero** (31/12/2026): `seguridad-ia`, S20-01 (medio: cerrar el registro no anulaba las altas a medias), corregido y comprobado en una segunda pasada, y S20-02 (bajo), en `docs/pendientes.md`; `revisor-codigo`, 2 importantes y 9 menores, corregidos salvo R20-05 y R20-08, apuntados para el Bloque 11. `/code-review medium`, sin fallos de código. No miraron `deploy.sh`, `rollback.sh`, `backup-db.sh` ni el orquestador del agente.
+**Revisiones de la fase 6:** `/code-review medium` (2) y `revisor-codigo` (2 importantes, 10 menores), corregidos salvo R-16 y R-18, observaciones; `seguridad-ia`, 5 bajos, corregidos salvo S10-53, que decide Borja (`docs/pendientes.md`).
+
+**Revisiones del bloque entero** (31/12/2026): corregidas, salvo S20-02, R20-05 y R20-08 (`docs/pendientes.md`). No miraron `deploy.sh`, `rollback.sh`, `backup-db.sh` ni el orquestador del agente.
 
 - **Pruebas manuales de Borja, en local** (del 28 al 31/12/2026, Chrome en Windows): bien las de las fases 3, 4, 5, 8, 9, 14, 15, 19 y 20, el aviso de IA y el botón «Guardar». Acepta cómo cuenta una respuesta parada (ADR-028). El abogado ve el aviso de IA antes de usar datos reales.
-- **Sin probar a mano:** el bloqueo por intentos, la recuperación de la contraseña, el código al subir un límite (aún sin pantalla), el aviso de versión nueva, «Guardar» con fallo del servidor y en la rectificativa, y todo en un móvil real.
+- **Sin probar a mano:** el bloqueo por intentos, la recuperación de la contraseña, la fase 6 (guía dada el 01/01/2027), el aviso de versión nueva, «Guardar» con fallo del servidor y en la rectificativa, y todo en un móvil real.
 - **`main`:** protegida. Check `ci` obligatorio, rama al día, conversaciones resueltas y sin force push.
 - **Nada que cueste dinero hasta el final** (Borja, 28/12/2026): ni servidor, ni demo en producción, ni API de Claude. Lista y orden, en `docs/pendientes.md`, «Lo que cuesta dinero».
 - **Excepciones aprobadas, abiertas hasta la 1.0.0** (`docs/pendientes.md`): móvil real de los Bloques 1, 9 y 9b; medida de la voz y de las 20 fotos reales, con `base`, 120 s, umbral 79 y 90 % como valores provisionales; evaluaciones de pago de los Bloques 4 y 6. El reindexado en menos de 2 min se mide en el Bloque 12.
@@ -49,12 +53,13 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Push y PR de `fix/chat-y-documentos`**, con permiso de Borja: el hueco bajo el chat y «Documentos», que a veces abría en «Aprobados». Arreglados, con pruebas y `/code-review medium`.
+1. **Publicar la fase 6**, con permiso de Borja: push y PR de `bloque-10-fase-6-plataforma`. «Para leer tú»: migración `0040` y permisos (`access.py`, `GET /api/auth/support`, `api/spa.py`). Sin dependencias nuevas.
 2. **Móviles reales**, cuando Borja tenga un Android y un iPhone: `docs/operacion/prueba-moviles.md`. El portátil necesita antes la red en «Privada» y permiso en Bitdefender. Lo que no se pueda probar queda como excepción (D12).
-3. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 6 y la 16 van tras el cierre; hasta entonces se administra con `kapataz-admin`. El guion del vídeo está sin ensayar con Claude real.
+3. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 16 va tras el cierre. El guion del vídeo está sin ensayar con Claude real.
 
 ## Espera a Borja
 
+- **La prueba manual de la fase 6** y la decisión S10-53 (pedir el código también en cuentas de cortesía y correos habilitados).
 - **Un Android y un iPhone** para la prueba en móviles.
 - **Confirmar las ofertas de la demo:** salen de `samples/purchases/`, que el 26/12/2026 se dejó solo para evaluación (ADR-020, «Precisiones de la fase 9»).
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).
@@ -64,7 +69,6 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 Solo lo del bloque en curso. Lo demás está en `docs/pendientes.md`, y lo nuevo que no sea de este bloque se apunta allí.
 
-- La propuesta 04 (fila de la fase 2) cita RF-CF-03 como «navegación», pero RF-CF-03 es la exportación de datos. Las pruebas del menú llevan RNF-10 y las del cierre de sesión, RF-AC-02.
 - El cambio entre personas en un mismo navegador (S20-02) también afecta a las escrituras: `docs/pendientes.md`, Bloque 10.
 - `npm audit` deja 7 avisos moderados en herramientas de desarrollo; no bloquean el CI. `js-beautify` ya tiene versión corregida y `vite-plugin-pwa`, no (`docs/pendientes.md`).
 - Las pruebas de navegador no cubren WebKit, axe ni los escenarios Gherkin (Bloque 11), y descargan el PDF en vez de compartirlo. `ScriptedLlm` repite el identificador de las llamadas entre iteraciones del turno: el orquestador solo los empareja dentro de cada una.
@@ -94,5 +98,4 @@ Las de la verificación (vitest, Prettier, mypy, puertos, PostgreSQL de pruebas,
 - **Migración nueva con un CHECK:** necesita su limpieza en `tests/integration/conftest.py` (como `_DROP_BILLING_OF_0025`), o fallan todas las pruebas de migraciones.
 - **Finales de línea:** `.gitattributes` fuerza LF en `*.sh`, `Dockerfile` y `*.yml`. Con CRLF fallan el init de PostgreSQL y el despliegue.
 - **Escapes Unicode con Write y Edit:** convierten `\u00a0` y similares en el carácter literal. Usa `\N{NO-BREAK SPACE}` o un script de Python, y comprueba después que no han entrado caracteres invisibles.
-- **Bash y PowerShell:** ShellCheck sobre `deploy/*.sh` se lanza desde Bash; `git show rama:ruta` en Git Bash necesita `MSYS_NO_PATHCONV=1`.
 - **Documentos:** `docs/01` repite §1 y §3 del plan, así que se editan los dos a la vez. `docs/consultas/` es privado y no se versiona. Los diagramas Mermaid de `docs/02` y `docs/03` no se han renderizado. El aviso MD060 de markdownlint no es un error.

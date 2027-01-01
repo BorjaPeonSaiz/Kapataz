@@ -326,3 +326,19 @@ def test_el_alta_del_superadministrador_queda_apuntada_por_el_servidor():
         [admin_id] = h.memory_uow.state.platform_admins
         assert UUID(created["subject_id"]) == admin_id
         assert (created["action"], created["admin_email"]) == ("admin_created", None)
+
+
+@pytest.mark.req("RF-SA-08")
+def test_la_direccion_de_soporte_se_ve_sin_entrar_y_va_en_los_emails():
+    with harness() as h:
+        assert h.client.get("/api/auth/support").json() == {"email": None}
+        zone = Zone(h).enter()
+        zone.set("support_email", "ayuda@example.com", code=zone.code())
+        h.client.cookies.clear()
+        assert h.client.get("/api/auth/support").json() == {"email": "ayuda@example.com"}
+
+        h.register_and_verify("ana@example.com")
+        h.post("/api/auth/request-password-reset", {"email": "ana@example.com"})
+        h.deliver_emails()
+        assert {str(email.support) for email in h.email.sent} == {"ayuda@example.com"}
+        assert len(h.email.sent) == 2

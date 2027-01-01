@@ -1650,3 +1650,23 @@ def test_la_0039_da_por_enteras_las_demostraciones_que_ya_hay_y_no_se_deshace_a_
     asyncio.run(_owner_sql(db, ("UPDATE tenants SET demo_loading_since = NULL", {})))
     asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0038_borrado_de_una_cuenta")))
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+
+
+@pytest.mark.req("RF-SA-01")
+def test_la_0040_admite_el_contador_del_aviso_y_se_deshace_con_el(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0039_carga_de_la_demostracion")))
+    counter = (
+        "INSERT INTO auth_throttles (email_hash, ip_hash, scope, attempts, updated_at) "
+        "VALUES ('e', '', :scope, '{}', now())"
+    )
+    asyncio.run(_owner_sql(db, (counter, {"scope": "platform_code"})))
+    with pytest.raises(DBAPIError, match="ck_auth_throttles_scope_known"):
+        asyncio.run(_owner_sql(db, (counter, {"scope": "platform_alert"})))
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    asyncio.run(_owner_sql(db, (counter, {"scope": "platform_alert"})))
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0039_carga_de_la_demostracion")))
+    scopes = "SELECT scope FROM auth_throttles"
+    assert asyncio.run(_owner_sql(db, (scopes, {}))) == [("platform_code",)]
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))

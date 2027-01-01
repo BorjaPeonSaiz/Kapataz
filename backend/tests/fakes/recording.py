@@ -42,7 +42,8 @@ class RecordingLlm(FakeLlm):
 class SentEmail:
     kind: AccountEmailKind
     to: EmailAddress
-    url: str
+    url: str = ""
+    support: EmailAddress | None = None
 
 
 class RecordingEmail(FakeEmail):
@@ -52,30 +53,56 @@ class RecordingEmail(FakeEmail):
         super().__init__()
         self.sent: list[SentEmail] = []
 
-    async def send_email_verification(self, to: EmailAddress, verification_url: str) -> None:
-        self.sent.append(SentEmail(AccountEmailKind.VERIFICATION, to, verification_url))
-        await super().send_email_verification(to, verification_url)
+    async def send_email_verification(
+        self, to: EmailAddress, verification_url: str, support: EmailAddress | None = None
+    ) -> None:
+        self.sent.append(SentEmail(AccountEmailKind.VERIFICATION, to, verification_url, support))
+        await super().send_email_verification(to, verification_url, support)
 
-    async def send_password_reset(self, to: EmailAddress, reset_url: str) -> None:
-        self.sent.append(SentEmail(AccountEmailKind.PASSWORD_RESET, to, reset_url))
-        await super().send_password_reset(to, reset_url)
+    async def send_password_reset(
+        self, to: EmailAddress, reset_url: str, support: EmailAddress | None = None
+    ) -> None:
+        self.sent.append(SentEmail(AccountEmailKind.PASSWORD_RESET, to, reset_url, support))
+        await super().send_password_reset(to, reset_url, support)
 
-    async def send_password_changed(self, to: EmailAddress, recovery_url: str) -> None:
-        self.sent.append(SentEmail(AccountEmailKind.PASSWORD_CHANGED, to, recovery_url))
-        await super().send_password_changed(to, recovery_url)
+    async def send_password_changed(
+        self, to: EmailAddress, recovery_url: str, support: EmailAddress | None = None
+    ) -> None:
+        self.sent.append(SentEmail(AccountEmailKind.PASSWORD_CHANGED, to, recovery_url, support))
+        await super().send_password_changed(to, recovery_url, support)
 
-    async def send_second_factor_blocked(self, to: EmailAddress, recovery_url: str) -> None:
-        self.sent.append(SentEmail(AccountEmailKind.SECOND_FACTOR_BLOCKED, to, recovery_url))
-        await super().send_second_factor_blocked(to, recovery_url)
+    async def send_second_factor_blocked(
+        self, to: EmailAddress, recovery_url: str, support: EmailAddress | None = None
+    ) -> None:
+        self.sent.append(
+            SentEmail(AccountEmailKind.SECOND_FACTOR_BLOCKED, to, recovery_url, support)
+        )
+        await super().send_second_factor_blocked(to, recovery_url, support)
 
-    async def send_second_factor_activated(self, to: EmailAddress, recovery_url: str) -> None:
-        self.sent.append(SentEmail(AccountEmailKind.SECOND_FACTOR_ACTIVATED, to, recovery_url))
-        await super().send_second_factor_activated(to, recovery_url)
+    async def send_second_factor_activated(
+        self, to: EmailAddress, recovery_url: str, support: EmailAddress | None = None
+    ) -> None:
+        self.sent.append(
+            SentEmail(AccountEmailKind.SECOND_FACTOR_ACTIVATED, to, recovery_url, support)
+        )
+        await super().send_second_factor_activated(to, recovery_url, support)
 
-    async def send_recovery_codes_renewed(self, to: EmailAddress, recovery_url: str) -> None:
-        self.sent.append(SentEmail(AccountEmailKind.RECOVERY_CODES_RENEWED, to, recovery_url))
-        await super().send_recovery_codes_renewed(to, recovery_url)
+    async def send_recovery_codes_renewed(
+        self, to: EmailAddress, recovery_url: str, support: EmailAddress | None = None
+    ) -> None:
+        self.sent.append(
+            SentEmail(AccountEmailKind.RECOVERY_CODES_RENEWED, to, recovery_url, support)
+        )
+        await super().send_recovery_codes_renewed(to, recovery_url, support)
 
-    async def send_second_factor_removed(self, to: EmailAddress, recovery_url: str) -> None:
-        self.sent.append(SentEmail(AccountEmailKind.SECOND_FACTOR_REMOVED, to, recovery_url))
-        await super().send_second_factor_removed(to, recovery_url)
+    async def send_second_factor_removed(
+        self, to: EmailAddress, recovery_url: str, support: EmailAddress | None = None
+    ) -> None:
+        self.sent.append(
+            SentEmail(AccountEmailKind.SECOND_FACTOR_REMOVED, to, recovery_url, support)
+        )
+        await super().send_second_factor_removed(to, recovery_url, support)
+
+    async def send_platform_code_failed(self, to: EmailAddress) -> None:
+        self.sent.append(SentEmail(AccountEmailKind.PLATFORM_CODE_FAILED, to))
+        await super().send_platform_code_failed(to)
