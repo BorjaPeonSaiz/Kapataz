@@ -192,7 +192,7 @@ Todo va al final y en este orden. Borja no puede pagar ahora un servidor, así q
 | Orden | Qué | Coste conocido | Antes hace falta |
 |---|---|---|---|
 | 1 | Piloto con Claude real (`docs/04` §7.7) | 1,21 $ en el caso central; se corta en 5 $ | Los requisitos de «Evaluaciones de pago del Bloque 6» |
-| 2 | Demo en local con Claude real y grabación del vídeo (Borja, 28/12/2026; propuesta 05, G4) | Sin estimar: se calcula con las cifras del piloto | El piloto, y la aplicación terminada |
+| 2 | Demo en local con Claude real y grabación del vídeo (Borja, 28/12/2026; propuesta 05, G4), con el [guion](portafolio/guion-demo.md) | Sin estimar: se calcula con las cifras del piloto | El piloto, y la aplicación terminada |
 | 3 | Campaña de evaluación completa (Bloques 4, 6 y 9b) | Presupuestos aprobados de 86,92 $ y 45 $, sin tope común decidido | El piloto. Hay que volver a estimarla: 152 extracciones en vez de 148, y el lote de compras |
 | 4 | Servidor, primer despliegue y Parte II | Sin precio | Bloque 12 (ADR-014) |
 | 5 | Copias fuera del servidor, proveedor de VERI*FACTU, asesor y abogado | Sin precio | «Terceros», al final de este documento |
@@ -261,6 +261,7 @@ De la fase 6 del Bloque 9b (26/12/2026):
 ## Después de la 1.0.0
 
 - Enseñar el precio de coste en el editor de presupuestos, nunca en el PDF del cliente (propuesta 01, D6; Borja, 16/12/2026).
+- **Repetir el vídeo de la demo y el de redes sociales** con la 1.0.0 ya publicada (Borja, 01/01/2027). Se graban con `frontend/demo/record.sh` y `record.sh redes`; los textos están en `narration.json` y `social.json`, y el guion, en `docs/portafolio/guion-demo.md`. Antes hay que repasar los capítulos, para que entre lo que se haya construido desde el 01/01/2027, y quitar del cierre lo que ya no falte. Con Claude real cuesta dinero: decidirlo entonces.
 
 ## En el bloque al que afecte cada una
 
