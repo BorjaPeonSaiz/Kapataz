@@ -61,6 +61,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/support": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * La dirección de soporte
+         * @description Sin sesión: la necesita quien no puede entrar (RF-SA-08). Es igual para todos.
+         */
+        get: operations["support_api_auth_support_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/register": {
         parameters: {
             query?: never;
@@ -5319,6 +5339,14 @@ export interface components {
              */
             tax_id: string | null;
         };
+        /** SupportOut */
+        SupportOut: {
+            /**
+             * Email
+             * @description Nula si aún no se ha puesto ninguna.
+             */
+            email: string | null;
+        };
         /** SuspiciousContentOut */
         SuspiciousContentOut: {
             /**
@@ -6155,6 +6183,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegistrationOut"];
+                };
+            };
+        };
+    };
+    support_api_auth_support_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportOut"];
                 };
             };
         };

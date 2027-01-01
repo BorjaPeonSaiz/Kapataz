@@ -149,7 +149,26 @@ class AuthThrottle:
 
         Ni acertar ni empezar otra entrada lo pone a cero.
         """
-        key = ThrottleKey(ThrottleScope.SECOND_FACTOR_ALERT, email_hash=self._email_hash(email))
+        return await self._alert(uow, ThrottleScope.SECOND_FACTOR_ALERT, email)
+
+    async def platform_code_failed(self, uow: UnitOfWork, email: str) -> bool:
+        """Lo mismo en la zona de superadministración: la contraseña era buena (S10-39)."""
+        return await self._alert(uow, ThrottleScope.PLATFORM_ALERT, email)
+
+    async def platform_password_failed(self, uow: UnitOfWork, email: str) -> None:
+        """Las mismas consultas que ``platform_code_failed``, sin apuntar nada: lo que tarda la
+        respuesta no dice que la contraseña era buena."""
+        key = ThrottleKey(ThrottleScope.PLATFORM_ALERT, email_hash=self._email_hash(email))
+        now = self._clock.now()
+        await uow.auth_throttles.save(key, await uow.auth_throttles.lock(key, now), now)
+
+    async def _alert(
+        self,
+        uow: UnitOfWork,
+        scope: Literal[ThrottleScope.SECOND_FACTOR_ALERT, ThrottleScope.PLATFORM_ALERT],
+        email: str,
+    ) -> bool:
+        key = ThrottleKey(scope, email_hash=self._email_hash(email))
         rule, now = self._limits.code_alert, self._clock.now()
         failures = rule.add(await uow.auth_throttles.lock(key, now), now)
         alert = len(failures) >= rule.limit

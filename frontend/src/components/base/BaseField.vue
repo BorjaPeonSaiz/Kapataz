@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, useId } from "vue";
+import SupportText from "@/components/base/SupportText.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -68,7 +69,7 @@ const describedBy = computed(() => {
           clip-rule="evenodd"
         />
       </svg>
-      <span>{{ error }}</span>
+      <span><SupportText :text="error" /></span>
     </p>
   </div>
 </template>

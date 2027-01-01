@@ -27,7 +27,7 @@ export function readCsrfCookie(source: string = document.cookie): string | undef
   return undefined;
 }
 
-async function fetchCsrf(): Promise<string | undefined> {
+export async function fetchCsrf(): Promise<string | undefined> {
   await fetch("/api/auth/csrf", { credentials: "same-origin" });
   return readCsrfCookie();
 }
@@ -67,7 +67,7 @@ const csrf: Middleware = {
 
 // Sin conexión ninguna escritura sale ni se encola (RF-MO-03, ADR-027). Apagar los botones no basta:
 // también escriben el guardado automático y lo que ya estaba en marcha. Falla como un corte de red.
-const connection: Middleware = {
+export const connection: Middleware = {
   onRequest({ request }) {
     if (!SAFE_METHODS.has(request.method) && !online.value) throw new TypeError("offline");
     return undefined;

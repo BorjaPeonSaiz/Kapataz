@@ -5,7 +5,7 @@ import plugin from "tailwindcss/plugin";
 const token = (name: string) => `var(--color-${name})`;
 
 export default {
-  content: ["./index.html", "./src/**/*.{vue,ts}"],
+  content: ["./index.html", "./plataforma.html", "./src/**/*.{vue,ts}"],
   theme: {
     colors: {
       transparent: "transparent",

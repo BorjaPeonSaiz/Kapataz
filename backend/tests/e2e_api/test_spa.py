@@ -88,3 +88,22 @@ def test_no_sale_de_la_carpeta_static(static_dir, path):
         response = h.client.get(path)
 
     assert "secreto" not in response.text
+
+
+@pytest.mark.parametrize("path", ["/plataforma", "/plataforma/", "/plataforma/cuentas"])
+def test_la_zona_es_otra_pagina_y_no_sale_en_los_buscadores(static_dir, path):
+    (static_dir / "plataforma.html").write_text("<!doctype html><title>Zona</title>")
+    with harness(static_dir=static_dir) as h:
+        zone = h.client.get(path)
+        app = h.client.get("/plataformas")
+
+    assert (zone.status_code, zone.text) == (200, "<!doctype html><title>Zona</title>")
+    assert zone.headers["x-robots-tag"] == "noindex, nofollow"
+    assert zone.headers["cache-control"] == "no-cache"
+    assert app.text == INDEX
+    assert "x-robots-tag" not in app.headers
+
+
+def test_sin_la_pagina_de_la_zona_no_se_sirve_la_app_en_su_lugar(static_dir):
+    with harness(static_dir=static_dir) as h:
+        assert h.client.get("/plataforma").status_code == 404

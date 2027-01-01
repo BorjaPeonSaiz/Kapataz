@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import SupportText from "@/components/base/SupportText.vue";
 
 type Tone = "info" | "success" | "warning" | "danger";
 
@@ -62,7 +63,7 @@ const icons: Record<Tone, string> = {
       <path fill-rule="evenodd" clip-rule="evenodd" :d="icons[tone]" />
     </svg>
     <div class="flex min-w-0 flex-1 flex-col gap-2">
-      <p class="font-semibold">{{ title }}</p>
+      <p class="font-semibold"><SupportText :text="title" /></p>
       <div v-if="$slots.default" class="text-sm"><slot /></div>
       <div v-if="$slots.actions" class="flex flex-wrap gap-2"><slot name="actions" /></div>
     </div>

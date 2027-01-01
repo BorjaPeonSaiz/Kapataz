@@ -2,6 +2,7 @@
 // Combobox con lista (WAI-ARIA 1.2, docs/07 §13): flechas, Intro y Escape; el foco no sale del
 // campo (la opción activa se señala con aria-activedescendant). El padre filtra y pasa `options`.
 import { computed, ref, useId, watch } from "vue";
+import SupportText from "@/components/base/SupportText.vue";
 
 export type ComboOption = { id: string; label: string; hint?: string };
 
@@ -165,7 +166,7 @@ defineExpose({ focus: () => input.value?.focus() });
           clip-rule="evenodd"
         />
       </svg>
-      <span>{{ error }}</span>
+      <span><SupportText :text="error" /></span>
     </p>
     <!-- Una región educada con el número de resultados; solo con la lista abierta. -->
     <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">

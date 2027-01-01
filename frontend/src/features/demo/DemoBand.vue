@@ -7,6 +7,7 @@ import { useI18n } from "vue-i18n";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
+import SupportText from "@/components/base/SupportText.vue";
 import { usePublishedHeight } from "@/lib/usePublishedHeight";
 import { useSpace } from "./useSpace";
 
@@ -26,7 +27,7 @@ function askToEmpty() {
   <div ref="root" class="px-4 pt-2 sm:px-6" data-testid="demo-band">
     <BaseAlert tone="warning" quiet :title="t('demo.band')">
       <p v-if="space.problem.value && !emptying" role="alert" class="font-semibold">
-        {{ t(space.problem.value) }}
+        <SupportText :text="t(space.problem.value)" />
       </p>
       <template #actions>
         <BaseButton

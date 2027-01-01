@@ -29,11 +29,13 @@ class ThrottleScope(StrEnum):
     REGISTER_EMAIL = "register_email"
     RECOVERY_EMAIL = "recovery_email"
     # La zona de superadministración (ADR-031): aparte de los de los clientes, aunque sea
-    # la misma persona. El último, para el código que confirma un cambio (K22).
+    # la misma persona. PLATFORM_CODE, para el código que confirma un cambio (K22).
     PLATFORM_IP = "platform_ip"
     PLATFORM_EMAIL = "platform_email"
     PLATFORM_EMAIL_IP = "platform_email_ip"
     PLATFORM_CODE = "platform_code"
+    # Solo para avisar al superadministrador, como SECOND_FACTOR_ALERT (S10-39).
+    PLATFORM_ALERT = "platform_alert"
 
 
 # Los que no se borran al recuperar la contraseña: quien solo tenga el correo ganaría intentos.
@@ -44,6 +46,7 @@ KEPT_ON_RECOVERY = frozenset(
         ThrottleScope.PLATFORM_EMAIL,
         ThrottleScope.PLATFORM_EMAIL_IP,
         ThrottleScope.PLATFORM_CODE,
+        ThrottleScope.PLATFORM_ALERT,
     }
 )
 

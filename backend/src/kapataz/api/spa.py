@@ -1,4 +1,6 @@
-"""Sirve el build de Vue desde ``kapataz/static`` en el mismo origen que la API (ADR-013)."""
+"""Sirve el build de Vue desde ``kapataz/static`` en el mismo origen que la API (ADR-013).
+
+La zona de superadministración es otra página del mismo build (D7, ADR-031)."""
 
 import mimetypes
 from pathlib import Path, PurePosixPath
@@ -15,6 +17,11 @@ IMMUTABLE_CACHE = "public, max-age=31536000, immutable"
 # index.html, el manifiesto y el service worker se revalidan siempre, para que
 # la PWA detecte la versión nueva (RF-MO-04).
 NO_CACHE = "no-cache"
+
+# La página de la zona, con sus propias rutas dentro. Fuera de los buscadores.
+ZONE_PATH = "plataforma"
+ZONE_PAGE = "plataforma.html"
+NO_INDEX = {"X-Robots-Tag": "noindex, nofollow"}
 
 # En Windows el registro puede asignar text/plain a .js; con nosniff el
 # navegador no lo ejecutaría. Se fijan los tipos que usa el build.
@@ -39,7 +46,8 @@ def install_spa(app: FastAPI, static_dir: Path, *, reserved_paths: frozenset[str
         path = PurePosixPath(full_path)
         if full_path in reserved_paths or (path.parts and path.parts[0] == "api"):
             raise HTTPException(status_code=404)
-        index = root / "index.html"
+        in_zone = bool(path.parts) and path.parts[0] == ZONE_PATH
+        index = root / (ZONE_PAGE if in_zone else "index.html")
         if not index.is_file():
             raise HTTPException(status_code=404)
 
@@ -55,4 +63,6 @@ def install_spa(app: FastAPI, static_dir: Path, *, reserved_paths: frozenset[str
                 # Un fichero que no existe no es una ruta de la SPA.
                 raise HTTPException(status_code=404)
 
-        return FileResponse(index, headers={"Cache-Control": NO_CACHE})
+        return FileResponse(
+            index, headers={"Cache-Control": NO_CACHE, **(NO_INDEX if in_zone else {})}
+        )

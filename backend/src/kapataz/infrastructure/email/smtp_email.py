@@ -29,8 +29,10 @@ class SmtpEmail:
         self._user = user
         self._password = password
 
-    async def send_email_verification(self, to: EmailAddress, verification_url: str) -> None:
-        await self._deliver(
+    async def send_email_verification(
+        self, to: EmailAddress, verification_url: str, support: EmailAddress | None = None
+    ) -> None:
+        await self._send_to_user(
             to,
             "Confirma tu correo en Kapataz",
             "Hola:\n\n"
@@ -41,10 +43,13 @@ class SmtpEmail:
             # F-02: el enlace de un registro ajeno no se activa sin su contraseña.
             "Si no has pedido una cuenta, ignora este mensaje: sin esa contraseña\n"
             "no se activa nada.\n",
+            support,
         )
 
-    async def send_password_reset(self, to: EmailAddress, reset_url: str) -> None:
-        await self._deliver(
+    async def send_password_reset(
+        self, to: EmailAddress, reset_url: str, support: EmailAddress | None = None
+    ) -> None:
+        await self._send_to_user(
             to,
             "Elige otra contraseña en Kapataz",
             "Hola:\n\n"
@@ -53,10 +58,13 @@ class SmtpEmail:
             "El enlace caduca en una hora y solo sirve una vez. Al cambiarla se cierran\n"
             "todas tus sesiones.\n\n"
             "Si no lo has pedido tú, ignora este mensaje: tu contraseña sigue igual.\n",
+            support,
         )
 
-    async def send_password_changed(self, to: EmailAddress, recovery_url: str) -> None:
-        await self._deliver(
+    async def send_password_changed(
+        self, to: EmailAddress, recovery_url: str, support: EmailAddress | None = None
+    ) -> None:
+        await self._send_to_user(
             to,
             "Tu contraseña de Kapataz ha cambiado",
             "Hola:\n\n"
@@ -64,10 +72,13 @@ class SmtpEmail:
             "sesiones abiertas. Puede que tengas que volver a entrar.\n\n"
             "Si has sido tú, no tienes que hacer nada. Si no, elige otra ahora mismo en:\n\n"
             f"{recovery_url}\n",
+            support,
         )
 
-    async def send_second_factor_blocked(self, to: EmailAddress, recovery_url: str) -> None:
-        await self._deliver(
+    async def send_second_factor_blocked(
+        self, to: EmailAddress, recovery_url: str, support: EmailAddress | None = None
+    ) -> None:
+        await self._send_to_user(
             to,
             "Alguien sabe tu contraseña de Kapataz",
             "Hola:\n\n"
@@ -75,10 +86,13 @@ class SmtpEmail:
             "código de la verificación en dos pasos. Sin el código no ha podido seguir.\n\n"
             "Si has sido tú, vuelve a intentarlo. Si no, elige otra contraseña en:\n\n"
             f"{recovery_url}\n",
+            support,
         )
 
-    async def send_second_factor_activated(self, to: EmailAddress, recovery_url: str) -> None:
-        await self._deliver(
+    async def send_second_factor_activated(
+        self, to: EmailAddress, recovery_url: str, support: EmailAddress | None = None
+    ) -> None:
+        await self._send_to_user(
             to,
             "Verificación en dos pasos activada en Kapataz",
             "Hola:\n\n"
@@ -88,10 +102,13 @@ class SmtpEmail:
             "Elige otra ahora mismo en el enlace y escríbenos, porque te pedirá un código que\n"
             "no tienes:\n\n"
             f"{recovery_url}\n",
+            support,
         )
 
-    async def send_recovery_codes_renewed(self, to: EmailAddress, recovery_url: str) -> None:
-        await self._deliver(
+    async def send_recovery_codes_renewed(
+        self, to: EmailAddress, recovery_url: str, support: EmailAddress | None = None
+    ) -> None:
+        await self._send_to_user(
             to,
             "Códigos de recuperación nuevos en Kapataz",
             "Hola:\n\n"
@@ -100,10 +117,13 @@ class SmtpEmail:
             "Si has sido tú, no tienes que hacer nada. Si no, elige otra contraseña ahora\n"
             "mismo en el enlace y vuelve a pedir códigos en Ajustes › Seguridad:\n\n"
             f"{recovery_url}\n",
+            support,
         )
 
-    async def send_second_factor_removed(self, to: EmailAddress, recovery_url: str) -> None:
-        await self._deliver(
+    async def send_second_factor_removed(
+        self, to: EmailAddress, recovery_url: str, support: EmailAddress | None = None
+    ) -> None:
+        await self._send_to_user(
             to,
             "Verificación en dos pasos desactivada en Kapataz",
             "Hola:\n\n"
@@ -112,7 +132,29 @@ class SmtpEmail:
             "Si has sido tú o nos lo has pedido, no tienes que hacer nada. Si no, elige\n"
             "otra contraseña ahora mismo en:\n\n"
             f"{recovery_url}\n",
+            support,
         )
+
+    async def send_platform_code_failed(self, to: EmailAddress) -> None:
+        # Sin enlace: la contraseña de la zona solo se cambia en el servidor (ADR-031). Cuentan los
+        # códigos de la entrada y los que confirman un cambio con la sesión ya abierta.
+        await self._deliver(
+            to,
+            "Códigos fallados en la zona de administración de Kapataz",
+            "Hola:\n\n"
+            "Alguien que sabe tu contraseña de la zona de administración de Kapataz, o que\n"
+            "tiene tu sesión abierta, ha fallado varias veces el código.\n\n"
+            "Si has sido tú, no tienes que hacer nada. Si no, ejecuta esto en el servidor:\n"
+            "cambia la contraseña y el segundo factor, y cierra todas tus sesiones.\n\n"
+            "kapataz-admin renew-platform-admin --new-password\n",
+        )
+
+    async def _send_to_user(
+        self, to: EmailAddress, subject: str, body: str, support: EmailAddress | None
+    ) -> None:
+        if support is not None:
+            body = f"{body}\n¿Necesitas ayuda? Escríbenos a {support.value}.\n"
+        await self._deliver(to, subject, body)
 
     async def _deliver(self, to: EmailAddress, subject: str, body: str) -> None:
         message = EmailMessage()

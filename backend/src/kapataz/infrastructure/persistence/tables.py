@@ -380,7 +380,7 @@ class AuthThrottleRow(Base):
             "scope IN ('login_ip', 'login_email', 'login_email_ip', 'login_device',"
             " 'second_factor', 'second_factor_alert', 'request_ip', 'register_email',"
             " 'recovery_email', 'platform_ip', 'platform_email', 'platform_email_ip',"
-            " 'platform_code')",
+            " 'platform_code', 'platform_alert')",
             name="scope_known",
         ),
     )

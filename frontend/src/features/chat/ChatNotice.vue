@@ -5,6 +5,7 @@ import { useI18n } from "vue-i18n";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import { formatDateLong, writtenDay } from "@/lib/format";
+import SupportText from "@/components/base/SupportText.vue";
 
 // Un solo aviso a la vez sobre el campo (docs/06-diseno-chat.md §5). El texto se elige por el
 // tipo de aviso, no por lo que escribe el servidor; `detail` solo cubre un código desconocido.
@@ -80,7 +81,7 @@ const retryable = computed(() => ["unavailable", "offline", "failure"].includes(
     :dismiss-label="t('chat.usage.dismiss')"
     @close="$emit('close')"
   >
-    <template v-if="body" #default>{{ body }}</template>
+    <template v-if="body" #default><SupportText :text="body" /></template>
     <template v-if="retryable || kind === 'limit'" #actions>
       <BaseButton v-if="retryable" write variant="secondary" @click="$emit('retry')">
         {{ t("chat.retry") }}

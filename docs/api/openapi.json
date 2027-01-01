@@ -73,6 +73,28 @@
         }
       }
     },
+    "/api/auth/support": {
+      "get": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "La dirección de soporte",
+        "description": "Sin sesión: la necesita quien no puede entrar (RF-SA-08). Es igual para todos.",
+        "operationId": "support_api_auth_support_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/register": {
       "post": {
         "tags": [
@@ -19318,6 +19340,27 @@
           "tax_id"
         ],
         "title": "SupplierSummaryOut"
+      },
+      "SupportOut": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email",
+            "description": "Nula si aún no se ha puesto ninguna."
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "SupportOut"
       },
       "SuspiciousContentOut": {
         "properties": {

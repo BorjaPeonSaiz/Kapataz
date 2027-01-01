@@ -60,9 +60,21 @@ export async function emailedLink(request: APIRequestContext, address: string): 
   return link!;
 }
 
-/** Un código de la app de códigos, a la hora del servidor. */
-export async function secondFactorCode(request: APIRequestContext, secret: string) {
-  return (await (await request.get(`${SUPPORT_URL}/codes/${secret}`)).json()) as string;
+/** El código siguiente de la app de códigos, a la hora del servidor; con `current`, el de ahora. */
+export async function secondFactorCode(
+  request: APIRequestContext,
+  secret: string,
+  current = false,
+) {
+  const url = `${SUPPORT_URL}/codes/${secret}?current=${current}`;
+  return (await (await request.get(url)).json()) as string;
+}
+
+/** Un superadministrador nuevo: solo se crea en el servidor (ADR-031). */
+export async function createAdmin(request: APIRequestContext) {
+  const response = await request.post(`${SUPPORT_URL}/admins`);
+  expect(response.ok()).toBe(true);
+  return (await response.json()) as Credentials & { secret: string };
 }
 
 export async function logIn(page: Page, { email, password }: Credentials) {

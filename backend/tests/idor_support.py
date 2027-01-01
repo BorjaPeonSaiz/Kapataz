@@ -40,6 +40,7 @@ PUBLIC = frozenset(
         ("get", "/api/health"),
         ("get", "/api/auth/csrf"),
         ("get", "/api/auth/registration"),
+        ("get", "/api/auth/support"),
         ("post", "/api/auth/register"),
         ("post", "/api/auth/verify-email"),
         ("post", "/api/auth/request-password-reset"),

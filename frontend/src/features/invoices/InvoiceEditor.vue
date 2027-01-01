@@ -11,6 +11,7 @@ import { useI18n } from "vue-i18n";
 import { onBeforeRouteUpdate, RouterLink, useRouter } from "vue-router";
 import { PROBLEM, problemMessageKey } from "@/api/problem";
 import BaseAlert from "@/components/base/BaseAlert.vue";
+import SupportText from "@/components/base/SupportText.vue";
 import BaseBadge from "@/components/base/BaseBadge.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import BaseField from "@/components/base/BaseField.vue";
@@ -277,7 +278,7 @@ async function reload() {
       >
         {{ t("invoices.editor.conflict.body") }}
         <p v-if="draft.saveErrorKey.value" class="mt-2 font-semibold">
-          {{ t(draft.saveErrorKey.value) }}
+          <SupportText :text="t(draft.saveErrorKey.value)" />
         </p>
         <template #actions>
           <BaseButton :loading="draft.reloading.value" @click="reload">

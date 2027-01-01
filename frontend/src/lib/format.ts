@@ -8,6 +8,13 @@ const money = new Intl.NumberFormat(LOCALE, {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
+// Los precios de Claude son por millón de tokens y llevan hasta cuatro decimales.
+const dollars = new Intl.NumberFormat(LOCALE, {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
+});
 const date = new Intl.DateTimeFormat(LOCALE, { day: "2-digit", month: "2-digit", year: "numeric" });
 
 /** «1210.00» → «1210,00 €» (con separador de millares desde 10.000). Cadena vacía si no hay valor. */
@@ -16,6 +23,9 @@ export function formatMoney(value: string | null | undefined): string {
   // NumberFormat acepta cadenas decimales exactas (ES2023): no pasan por float.
   return money.format(value as unknown as number);
 }
+
+/** «3.5» → «3,50 US$»: lo que cuesta la IA. */
+export const formatDollars = (value: string) => dollars.format(value as unknown as number);
 
 /** Fecha ISO («2026-11-25» o con hora) → «25/11/2026». */
 export function formatDate(value: string | null | undefined): string {
@@ -122,3 +132,6 @@ export function formatTime(value: string | Date | null | undefined): string {
   const d = value instanceof Date ? value : new Date(value);
   return Number.isNaN(d.getTime()) ? "" : time.format(d);
 }
+
+/** Instante ISO → «1 ene 2027, 18:42». */
+export const formatInstant = (value: string) => `${formatDateMedium(value)}, ${formatTime(value)}`;

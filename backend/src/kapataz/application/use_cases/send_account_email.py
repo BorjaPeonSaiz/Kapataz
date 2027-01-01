@@ -4,12 +4,13 @@ from collections.abc import Awaitable, Callable
 from uuid import UUID
 
 from kapataz.application.ports.email import AccountEmailKind, EmailPort
-from kapataz.application.ports.persistence import UnitOfWorkFactory
+from kapataz.application.ports.persistence import UnitOfWork, UnitOfWorkFactory
 from kapataz.application.use_cases.account_links import AccountLinkBuilder
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import EMAIL_VERIFICATION_TTL, PASSWORD_RESET_TTL, UserId
 from kapataz.domain.accounts.tokens import hash_token, new_secret_token
 from kapataz.domain.clock import Clock
+from kapataz.domain.platform.admin import PlatformAdminId
 
 
 class SendAccountEmail:
@@ -46,6 +47,8 @@ class SendAccountEmail:
                 return await self._verification(reference)
             case AccountEmailKind.PASSWORD_RESET:
                 return await self._password_reset(reference)
+            case AccountEmailKind.PLATFORM_CODE_FAILED:
+                return await self._platform_notice(reference)
             case _:
                 return await self._notice(reference, self._notices[kind])
 
@@ -63,8 +66,11 @@ class SendAccountEmail:
             await uow.accounts.issue_email_verification(
                 request_id, hash_token(token), now + EMAIL_VERIFICATION_TTL
             )
+            support = await _support(uow)
             await uow.commit()
-        await self._email.send_email_verification(email, self._links.email_verification(token))
+        await self._email.send_email_verification(
+            email, self._links.email_verification(token), support
+        )
         return True
 
     async def _password_reset(self, request_id: UUID) -> bool:
@@ -79,19 +85,36 @@ class SendAccountEmail:
             await uow.accounts.issue_password_reset(
                 request_id, hash_token(token), now + PASSWORD_RESET_TTL
             )
+            support = await _support(uow)
             await uow.commit()
         await self._email.send_password_reset(
-            EmailAddress(user.email), self._links.password_reset(token)
+            EmailAddress(user.email), self._links.password_reset(token), support
         )
         return True
 
     async def _notice(
-        self, user_id: UUID, send: Callable[[EmailAddress, str], Awaitable[None]]
+        self,
+        user_id: UUID,
+        send: Callable[[EmailAddress, str, EmailAddress | None], Awaitable[None]],
     ) -> bool:
         """Un aviso al usuario, con el enlace para pedir otra contraseña."""
         async with self._uow_factory() as uow:
             user = await uow.accounts.get_user(UserId(user_id))
+            support = await _support(uow)
         if user is None:
             return False
-        await send(EmailAddress(user.email), self._links.recovery())
+        await send(EmailAddress(user.email), self._links.recovery(), support)
         return True
+
+    async def _platform_notice(self, admin_id: UUID) -> bool:
+        async with self._uow_factory() as uow:
+            admin = await uow.platform.get_admin_for_update(PlatformAdminId(admin_id))
+        if admin is None:
+            return False
+        await self._email.send_platform_code_failed(EmailAddress(admin.email))
+        return True
+
+
+async def _support(uow: UnitOfWork) -> EmailAddress | None:
+    address = (await uow.platform.settings()).support_email
+    return None if address is None else EmailAddress(address)

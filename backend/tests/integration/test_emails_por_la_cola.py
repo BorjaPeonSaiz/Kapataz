@@ -159,6 +159,31 @@ def test_quitar_el_segundo_factor_desde_el_servidor_avisa_a_su_dueno(database, a
     assert _jobs(database) == []
 
 
+@pytest.mark.req("RF-SA-01")
+@pytest.mark.owasp("A09")
+def test_el_aviso_de_codigos_fallados_llega_al_superadministrador(database, app, tmp_path):
+    """S10-39: lo encola y lo envía el rol de la app, que solo puede leer a los suyos."""
+    address, outbox, admin = new_email(), RecordingEmail(), uuid4()
+    run_sql(
+        database,
+        OPERATOR_ROLE,
+        "SELECT operator_create_admin(:a, :e, 'x', '\\x00', 0)",
+        {"a": admin, "e": address},
+    )
+
+    async def enqueue() -> None:
+        async with app.uow_factory() as uow:
+            await uow.account_emails.enqueue(AccountEmailKind.PLATFORM_CODE_FAILED, admin)
+            await uow.commit()
+
+    asyncio.run(enqueue())
+    _work(database, app, outbox, tmp_path / "latido")
+
+    assert [(sent.kind, str(sent.to)) for sent in outbox.sent] == [
+        (AccountEmailKind.PLATFORM_CODE_FAILED, address)
+    ]
+
+
 @pytest.mark.req("RNF-01")
 @pytest.mark.req("RNF-08")
 @pytest.mark.owasp("A09")
@@ -168,7 +193,7 @@ def test_si_el_smtp_falla_se_reintenta_mas_tarde_y_no_queda_el_destinatario(
     address = new_email()
 
     class Failing(RecordingEmail):
-        async def send_email_verification(self, to, verification_url):
+        async def send_email_verification(self, to, verification_url, support=None):
             msg = f"550 {to} {verification_url}"
             raise EmailDeliveryError(msg)
 

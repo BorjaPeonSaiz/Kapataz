@@ -7,6 +7,7 @@ import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { problemMessageKey } from "@/api/problem";
 import BaseAlert from "@/components/base/BaseAlert.vue";
+import SupportText from "@/components/base/SupportText.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import BaseField from "@/components/base/BaseField.vue";
 import ComboBox from "@/components/base/ComboBox.vue";
@@ -62,7 +63,7 @@ async function submit() {
 
     <BaseAlert v-if="quotes.readOnly" tone="info" :title="t('invoices.readOnly')" quiet />
     <BaseAlert v-if="formError" tone="danger" :title="t('invoices.create.error')">
-      {{ formError }}
+      <SupportText :text="formError" />
     </BaseAlert>
 
     <form class="flex flex-col gap-4" novalidate @submit.prevent="submit">
