@@ -6,8 +6,9 @@
 #   sh frontend/demo/record.sh ensayo  # todos deprisa y sin grabar, para ver que funcionan
 #   sh frontend/demo/record.sh redes   # el vídeo vertical para redes sociales
 #
-# La IA es simulada y no hay clave: no cuesta dinero. Usa contenedores y un volumen propios
-# (kapataz-video-*), sin publicar puertos, y los borra al acabar. No toca la pila local.
+# La IA es simulada y no hay clave: no cuesta dinero. Usa contenedores, una red sin salida a
+# internet y un volumen propios (kapataz-video-*), sin publicar puertos, y los borra al acabar.
+# No toca la pila local.
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -22,8 +23,9 @@ POSTGRES_IMAGE=$(sed -n 's/^ *POSTGRES_IMAGE: //p' "$ROOT/.github/workflows/ci.y
 PLAYWRIGHT_IMAGE=$(sed -n 's/^ *PLAYWRIGHT_IMAGE: //p' "$ROOT/.github/workflows/ci.yml")
 
 clean() {
-    docker rm --force kapataz-video-app kapataz-video-db >/dev/null 2>&1 || true
+    docker rm --force --volumes kapataz-video-app kapataz-video-db >/dev/null 2>&1 || true
     docker volume rm --force kapataz-video-work >/dev/null 2>&1 || true
+    docker network rm kapataz-video-net >/dev/null 2>&1 || true
 }
 # Con KEEP=1 se quedan, para volver a montar sin grabar otra vez (la última orden de este script).
 trap '[ -n "${KEEP:-}" ] || clean' EXIT
@@ -35,8 +37,10 @@ clean
 # Solo genera las frases que han cambiado. La primera vez descarga el modelo de voz (4,5 GB).
 uv run --script "$ROOT/frontend/demo/speak.py" "$OUT/voice"
 
-# Los tres comparten la red del primero: las direcciones son las de las pruebas y nada sale fuera.
-docker run --detach --name kapataz-video-db --env PGPORT=55442 \
+# Los tres comparten la red del primero: las direcciones son las de las pruebas. Es interna porque
+# ven el repositorio entero, también un `.env.local` con claves: así nada puede salir fuera.
+docker network create --internal kapataz-video-net >/dev/null
+docker run --detach --name kapataz-video-db --network kapataz-video-net --env PGPORT=55442 \
     --env POSTGRES_USER=postgres --env POSTGRES_PASSWORD=postgres-ci --env POSTGRES_DB=kapataz_e2e \
     --env KAPATAZ_OWNER_DB_PASSWORD=owner-ci --env KAPATAZ_APP_DB_PASSWORD=app-ci \
     --env KAPATAZ_VOICE_DB_PASSWORD=voice-ci --env KAPATAZ_OPERATOR_DB_PASSWORD=operator-ci \

@@ -29,6 +29,7 @@ WIDTH, HEIGHT = 1920, 1080
 STAGE = 960  # Lo de abajo es la franja de los subtítulos: no tapan la aplicación.
 FPS = 25
 RATE = 48_000
+WEB = {"movflags": "+faststart"}  # El índice, al principio: se ve sin descargarlo entero.
 CARD_SECONDS = 2.6
 LINE = 62  # Letras por línea de subtítulo.
 NOTICE = ("Borrador", "IA simulada", "Datos inventados")
@@ -42,6 +43,29 @@ class Caption:
     end: float
     text: str
     spoken_by_user: bool
+
+
+class SoundTrack:
+    """El sonido, a la par que la imagen: si va al final, el MP4 no se ve bien por la red."""
+
+    def __init__(
+        self, target: av.container.OutputContainer, stream: av.AudioStream, sound: np.ndarray
+    ) -> None:
+        self.target, self.stream, self.sound = target, stream, sound
+        self.first = 0
+
+    def write(self, until: float) -> None:
+        while self.first < min(len(self.sound), until * RATE):
+            frame = av.AudioFrame.from_ndarray(
+                self.sound[None, self.first : self.first + 1024], format="fltp", layout="mono"
+            )
+            frame.sample_rate, frame.pts, frame.time_base = RATE, self.first, Fraction(1, RATE)
+            self.target.mux(self.stream.encode(frame))
+            self.first += 1024
+
+    def close(self) -> None:
+        self.write(len(self.sound) / RATE)
+        self.target.mux(self.stream.encode(None))
 
 
 @dataclass(frozen=True)
@@ -149,12 +173,12 @@ def build(number: str) -> Chapter:
             start += length
 
     path = OUT / f"capitulo-{int(number):02d}.mp4"
-    with av.open(str(path), "w") as target:
+    with av.open(str(path), "w", options=WEB) as target:
         video = target.add_stream("libx264", rate=FPS)
         encoder = video.codec_context
         encoder.width, encoder.height, encoder.pix_fmt = WIDTH, HEIGHT, "yuv420p"
         encoder.options = {"crf": "19", "preset": "veryfast"}
-        audio = target.add_stream("aac", rate=RATE, layout="mono")
+        track = SoundTrack(target, target.add_stream("aac", rate=RATE, layout="mono"), sound)
         canvas = Image.new("RGB", (WIDTH, HEIGHT))
         shown: tuple[int, Caption | None] | None = None
         for index in range(total):
@@ -175,22 +199,11 @@ def build(number: str) -> Chapter:
                 frame = av.VideoFrame.from_image(canvas).reformat(format="yuv420p")
             frame.pts, frame.time_base = index, Fraction(1, FPS)
             target.mux(video.encode(frame))
+            track.write(now)
         target.mux(video.encode(None))
-        write_sound(target, audio, sound)
+        track.close()
     write_captions(path.with_suffix(".srt"), captions, 0)
     return Chapter(number, path, total / FPS, sound, captions)
-
-
-def write_sound(
-    target: av.container.OutputContainer, stream: av.AudioStream, sound: np.ndarray
-) -> None:
-    for first in range(0, len(sound), 1024):
-        frame = av.AudioFrame.from_ndarray(
-            sound[None, first : first + 1024], format="fltp", layout="mono"
-        )
-        frame.sample_rate, frame.pts, frame.time_base = RATE, first, Fraction(1, RATE)
-        target.mux(stream.encode(frame))
-    target.mux(stream.encode(None))
 
 
 def write_captions(path: Path, captions: list[Caption], first: int) -> None:
@@ -213,8 +226,9 @@ def join(chapters: list[Chapter]) -> None:
     """El vídeo entero: copia la imagen ya codificada y vuelve a codificar solo el sonido."""
     path = OUT / "kapataz-demo-borrador.mp4"
     captions: list[Caption] = []
-    with av.open(str(path), "w") as target:
-        video = audio = None
+    sound = np.concatenate([chapter.sound for chapter in chapters])
+    with av.open(str(path), "w", options=WEB) as target:
+        video = track = None
         offset = 0.0
         for chapter in chapters:
             with av.open(str(chapter.video)) as source:
@@ -222,20 +236,23 @@ def join(chapters: list[Chapter]) -> None:
                 if video is None:
                     video = target.add_stream_from_template(origin)
                     audio = target.add_stream("aac", rate=RATE, layout="mono")
+                    track = SoundTrack(target, audio, sound)
                 shift = round(offset / origin.time_base)
                 for packet in source.demux(origin):
                     if packet.dts is None:
                         continue
                     packet.pts += shift
                     packet.dts += shift
+                    now = float(packet.dts * origin.time_base)
                     packet.stream = video
                     target.mux(packet)
+                    track.write(now)
             captions += [
                 Caption(c.start + offset, c.end + offset, c.text, c.spoken_by_user)
                 for c in chapter.captions
             ]
             offset += chapter.seconds
-        write_sound(target, audio, np.concatenate([c.sound for c in chapters]))
+        track.close()
     write_captions(path.with_suffix(".srt"), captions, 0)
 
 

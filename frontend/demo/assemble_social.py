@@ -14,7 +14,18 @@ from pathlib import Path
 
 import av
 import numpy as np
-from assemble import FRAMES, HERE, OUT, RATE, Caption, font, voice, write_captions, write_sound
+from assemble import (
+    FRAMES,
+    HERE,
+    OUT,
+    RATE,
+    WEB,
+    Caption,
+    SoundTrack,
+    font,
+    voice,
+    write_captions,
+)
 from PIL import Image, ImageDraw, ImageFilter
 
 WIDTH, HEIGHT, FPS = 1080, 1920, 30
@@ -192,12 +203,13 @@ def main() -> None:
     total = round(timeline.seconds * FPS)
     OUT.mkdir(exist_ok=True)
     path = OUT / "kapataz-redes.mp4"
-    with av.open(str(path), "w", options={"movflags": "+faststart"}) as target:
+    with av.open(str(path), "w", options=WEB) as target:
         video = target.add_stream("libx264", rate=FPS)
         encoder = video.codec_context
         encoder.width, encoder.height, encoder.pix_fmt = WIDTH, HEIGHT, "yuv420p"
         encoder.options = {"crf": "18", "preset": "veryfast"}
         audio = target.add_stream("aac", rate=RATE, layout="mono")
+        track = SoundTrack(target, audio, mix(timeline, total / FPS))
         shown = None
         for index in range(total):
             now = index / FPS
@@ -217,8 +229,9 @@ def main() -> None:
                 frame = av.VideoFrame.from_image(image).reformat(format="yuv420p")
             frame.pts, frame.time_base = index, Fraction(1, FPS)
             target.mux(video.encode(frame))
+            track.write(now)
         target.mux(video.encode(None))
-        write_sound(target, audio, mix(timeline, total / FPS))
+        track.close()
     write_captions(path.with_suffix(".srt"), timeline.captions, 0)
     print(f"{path.name}: {timeline.seconds:.0f} s")  # noqa: T201
 
