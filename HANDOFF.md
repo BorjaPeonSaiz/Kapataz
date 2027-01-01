@@ -33,6 +33,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 20, cierre del bloque | #47 (`65fa754`) | `README.md`; `docs/datos-sinteticos.md`; `docs/operacion/prueba-moviles.md` |
 | CI, pruebas del backend en 3 partes | #48 (`50cb7ef`) | `ci.yml`, `pruebas-backend` y `cobertura-backend`; cada parte, de 6 a 8 min con un límite de 15 |
 | Guion y vídeos de la demo, con IA simulada | #49 (`1fcbd7c`) | `docs/portafolio/guion-demo.md`; `frontend/demo/record.sh` |
+| Hueco bajo el chat y filtro inicial de «Documentos» | #50 (`d7f79b4`) | Sin prueba manual de Borja |
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 | Aviso de IA, texto nuevo (`2026-12-30`) | #40 (`5787ad2`) | `docs/02`, «Microcopias clave» |
 
@@ -49,9 +50,8 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Push y PR de `fix/chat-y-documentos`**, con permiso de Borja: el hueco bajo el chat y «Documentos», que a veces abría en «Aprobados». Arreglados, con pruebas y `/code-review medium`.
-2. **Móviles reales**, cuando Borja tenga un Android y un iPhone: `docs/operacion/prueba-moviles.md`. El portátil necesita antes la red en «Privada» y permiso en Bitdefender. Lo que no se pueda probar queda como excepción (D12).
-3. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 6 y la 16 van tras el cierre; hasta entonces se administra con `kapataz-admin`. El guion del vídeo está sin ensayar con Claude real.
+1. **Móviles reales**, cuando Borja tenga un Android y un iPhone: `docs/operacion/prueba-moviles.md`. El portátil necesita antes la red en «Privada» y permiso en Bitdefender. Lo que no se pueda probar queda como excepción (D12).
+2. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 6 y la 16 van tras el cierre; hasta entonces se administra con `kapataz-admin`. El guion del vídeo está sin ensayar con Claude real.
 
 ## Espera a Borja
 
