@@ -47,8 +47,8 @@ export const getAccounts = (search: string, cursor?: string) =>
       params: { query: { search: search || undefined, cursor } },
     }),
   );
-export const createCourtesyAccount = (email: string, password: string) =>
-  call(() => zone.POST("/api/platform/accounts", { body: { email, password } }));
+export const createCourtesyAccount = (email: string, password: string, code: string) =>
+  call(() => zone.POST("/api/platform/accounts", { body: { email, password, code } }));
 export const changeAccountLimit = (id: string, tokens: number | null, code?: string) =>
   empty(() =>
     zone.PUT("/api/platform/accounts/{account_id}/ai-limit", {

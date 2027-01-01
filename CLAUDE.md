@@ -42,7 +42,7 @@ En este orden (Borja, 28/12/2026):
 1. Skill `kapataz-verificar`, en verde.
 2. `/code-review medium` sobre el diff de la rama. Corrige lo que se confirme.
 3. Revisiones `seguridad-ia` y `revisor-codigo`, y sus correcciones (plan maestro, §7).
-4. Si cambia algo que se ve, guía de unos 10 minutos para que Borja lo pruebe en local (skill `guia-de-prueba`). Lo que falle se corrige antes del PR. Si no la ha hecho, el PR lo dice.
+4. Si cambia algo que se ve, guía de unos 10 minutos para probarlo en local (skill `guia-de-prueba`), guardada en `docs/operacion/pruebas-manuales.md`. Borja hace todas juntas antes de la 1.0.0 (Borja, 01/01/2027): no se le piden al cerrar la fase, y el PR dice que están pendientes.
 5. `HANDOFF.md`, Engram y commit local.
 6. El PR lleva «Para leer tú»: los ficheros de permisos, migraciones, dinero y dependencias nuevas que Borja tiene que leer (skill `publicar-cambios`).
 

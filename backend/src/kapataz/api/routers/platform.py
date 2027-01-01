@@ -214,15 +214,17 @@ async def accounts(
     summary="Crea una cuenta de cortesía",
     description=(
         "Ya verificada, sin suscripción y sin pasar por el registro (RN-13). Devuelve el id de "
-        "su usuario. 409 `/problemas/email-ya-registrado`."
+        f"su usuario. Pide el código. {_CODE} 409 `/problemas/email-ya-registrado`."
     ),
-    responses=problem_openapi_responses(403, 404, 409, 422),
+    responses=problem_openapi_responses(403, 404, 409, 422, 429),
 )
 async def create_courtesy_account(
     body: CreateCourtesyAccountRequest, admin: Admin, platform: Platform
 ) -> CreatedOut:
     return CreatedOut(
-        id=await platform.administer.create_courtesy_account(admin, body.email, body.password)
+        id=await platform.administer.create_courtesy_account(
+            admin, body.email, body.password, code=body.code
+        )
     )
 
 

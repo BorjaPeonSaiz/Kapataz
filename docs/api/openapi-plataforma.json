@@ -545,7 +545,7 @@
           "superadministración"
         ],
         "summary": "Crea una cuenta de cortesía",
-        "description": "Ya verificada, sin suscripción y sin pasar por el registro (RN-13). Devuelve el id de su usuario. 409 `/problemas/email-ya-registrado`.",
+        "description": "Ya verificada, sin suscripción y sin pasar por el registro (RN-13). Devuelve el id de su usuario. Pide el código. 422 `/problemas/codigo-de-confirmacion-incorrecto` si el código no vale. 409 `/problemas/email-ya-registrado`.",
         "operationId": "create_courtesy_account_api_platform_accounts_post",
         "requestBody": {
           "required": true,
@@ -610,6 +610,16 @@
           },
           "422": {
             "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1168,13 +1178,21 @@
             "type": "string",
             "maxLength": 1024,
             "title": "Password"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Code",
+            "description": "El de la app, de 6 cifras."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "email",
-          "password"
+          "password",
+          "code"
         ],
         "title": "CreateCourtesyAccountRequest"
       },

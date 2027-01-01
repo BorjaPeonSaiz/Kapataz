@@ -409,10 +409,14 @@ describe("Cuentas", () => {
     await z.click("Crear cuenta de cortesía");
     expect(z.sheet().text()).toContain("nueva@example.com");
     expect(z.sheet().text()).not.toContain("una contraseña larga");
+    await z.confirm();
+    expect(writes()).toEqual([]);
     replies["POST /accounts"] = problem("email-ya-registrado", 409);
+    await z.fill("Código de tu app", "111111");
     await z.confirm();
     expect(z.sheet().text()).toContain("Ese correo ya tiene una cuenta.");
     replies["POST /accounts"] = () => ({ status: 201, body: { id: "3" } });
+    await z.fill("Código de tu app", "222222");
     await z.confirm();
     expect(z.w.text()).toContain("Cuenta de cortesía creada: nueva@example.com.");
 

@@ -239,6 +239,7 @@ class ChangeAccountLimitRequest(_Request):
 class CreateCourtesyAccountRequest(_Request):
     email: str = Field(max_length=MAX_EMAIL_LENGTH)
     password: str = Field(max_length=MAX_PASSWORD_LENGTH)
+    code: _Code
 
 
 class CreatedOut(BaseModel):

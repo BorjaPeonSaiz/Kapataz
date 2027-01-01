@@ -1,6 +1,6 @@
 # Prueba en móviles reales
 
-Una sola sesión para lo que quedó pendiente de un móvil de verdad en los Bloques 1, 7, 9, 9b y 10. La hace Borja con un Android (Chrome) y un iPhone (Safari). Si solo hay uno, el otro sigue como excepción (D12 de la [propuesta 04](../propuestas/04-bloque-10-cuenta-pwa-y-produccion.md)).
+Una sola sesión para lo que quedó pendiente de un móvil de verdad en los Bloques 1, 7, 9, 9b y 10. La hace Borja con un Android (Chrome), que ya tiene, y un iPhone (Safari), más adelante (Borja, 01/01/2027). Mientras tanto, el iPhone sigue como excepción (D12 de la [propuesta 04](../propuestas/04-bloque-10-cuenta-pwa-y-produccion.md)). Las demás pruebas a mano están en [`pruebas-manuales.md`](pruebas-manuales.md).
 
 - **Tiempo:** unos 15 minutos por móvil, más 10 de preparación la primera vez.
 - **Coste:** 0 €. La IA es simulada: contesta siempre lo mismo y no lee los documentos que subas. No es un fallo.
@@ -51,7 +51,7 @@ Los mismos pasos en los dos móviles. Donde cambian, lo dice.
 8. **Sin conexión.** Pon el modo avión, cierra la app y ábrela desde el icono.
    - ✅ Se abre y dice «Sin conexión». No sale el error del navegador.
    - Quita el modo avión: ✅ vuelve a cargar.
-9. **Versión nueva.** Deja la app abierta. En el portátil hay que publicar otra versión: pídesela a Claude en ese momento. Después, cambia de app en el móvil y vuelve a Kapataz.
+9. **Versión nueva.** Deja la app abierta. En el portátil hay que publicar otra versión: pídesela a Claude en ese momento. Después, cierra Kapataz del todo en el móvil y vuelve a abrirla: sin eso, solo busca versiones cada hora.
    - ✅ Sale «Hay una versión nueva». «Actualizar» la recarga y sigues dentro.
 
 ## 4. Contestar
