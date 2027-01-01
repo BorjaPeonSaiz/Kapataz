@@ -40,6 +40,13 @@ def check_model(raw_name: str, *, reviewed: bool) -> str:
     return name
 
 
+def check_courtesy_account(raw_email: str, password: str) -> EmailAddress:
+    """El email, ya normalizado, con una contraseña que cumple la política."""
+    email = EmailAddress.parse(raw_email)
+    check_password_policy(password)
+    return email
+
+
 class AdministerPlatform:
     def __init__(self, changes: PlatformChangesScope, hasher: PasswordHasher) -> None:
         self._changes = changes
@@ -82,8 +89,7 @@ class AdministerPlatform:
         self, author: PlatformAuthor, raw_email: str, password: str
     ) -> UserId:
         """Ya verificada y sin pasar por la política de registro (RN-13, RF-SA-04)."""
-        email = EmailAddress.parse(raw_email)
-        check_password_policy(password)
+        email = check_courtesy_account(raw_email, password)
         account = NewCourtesyAccount(
             tenant_id=TenantId(uuid4()),
             user_id=UserId(uuid4()),

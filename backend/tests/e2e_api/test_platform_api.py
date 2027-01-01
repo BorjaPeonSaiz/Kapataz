@@ -150,14 +150,30 @@ def test_una_cuenta_de_cortesia_entra_con_el_registro_cerrado_y_no_se_repite():
         zone = Zone(h).enter()
         zone.set("registration_open", "false")
         body = {"email": "Cortesia@Example.com", "password": STRONG_PASSWORD}
-        assert zone.call("POST", "accounts", body).status_code == 201
-        repeated = zone.call("POST", "accounts", body)
+        assert zone.call("POST", "accounts", {**body, "code": zone.code()}).status_code == 201
+        repeated = zone.call("POST", "accounts", {**body, "code": zone.code()})
         assert repeated.json()["type"] == "/problemas/email-ya-registrado"
-        weak = zone.call("POST", "accounts", {**body, "password": "corta"})
-        assert weak.status_code == 422
         [account] = zone.get("accounts")["items"]
         assert (account["email"], account["kind"]) == ("cortesia@example.com", "courtesy")
         assert h.log_in("cortesia@example.com").status_code == 204
+
+
+@pytest.mark.req("RF-SA-04")
+def test_crear_una_cuenta_de_cortesia_pide_el_codigo_y_lo_mal_escrito_no_lo_gasta():
+    """S10-53: con una sesión robada no se crean cuentas que gasten IA."""
+    with harness() as h:
+        zone = Zone(h).enter()
+        body = {"email": "cortesia@example.com", "password": STRONG_PASSWORD}
+        assert zone.call("POST", "accounts", body).status_code == 422
+        wrong = zone.call("POST", "accounts", {**body, "code": "000000"})
+        assert wrong.json()["type"] == "/problemas/codigo-de-confirmacion-incorrecto"
+        code = zone.code()
+        weak = zone.call("POST", "accounts", {**body, "password": "corta", "code": code})
+        assert weak.json()["type"] == "/problemas/contrasena-debil"
+        bad = zone.call("POST", "accounts", {**body, "email": "no-es", "code": code})
+        assert bad.json()["type"] == "/problemas/email-no-valido"
+        assert zone.get("accounts")["items"] == []
+        assert zone.call("POST", "accounts", {**body, "code": code}).status_code == 201
 
 
 @pytest.mark.req("RF-SA-07", "RN-13")

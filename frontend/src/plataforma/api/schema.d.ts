@@ -135,7 +135,7 @@ export interface paths {
         put?: never;
         /**
          * Crea una cuenta de cortesía
-         * @description Ya verificada, sin suscripción y sin pasar por el registro (RN-13). Devuelve el id de su usuario. 409 `/problemas/email-ya-registrado`.
+         * @description Ya verificada, sin suscripción y sin pasar por el registro (RN-13). Devuelve el id de su usuario. Pide el código. 422 `/problemas/codigo-de-confirmacion-incorrecto` si el código no vale. 409 `/problemas/email-ya-registrado`.
          */
         post: operations["create_courtesy_account_api_platform_accounts_post"];
         delete?: never;
@@ -331,6 +331,11 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+            /**
+             * Code
+             * @description El de la app, de 6 cifras.
+             */
+            code: string;
         };
         /** CreatedOut */
         CreatedOut: {
@@ -1091,6 +1096,15 @@ export interface operations {
             };
             /** @description Datos no válidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Demasiadas peticiones; vuelve a intentarlo tras Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

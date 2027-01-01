@@ -38,14 +38,14 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 | Aviso de IA, texto nuevo (`2026-12-30`) | #40 (`5787ad2`) | `docs/02`, «Microcopias clave» |
 
-**Última verificación completa** (01/01/2027, fase 6): estáticas en verde; 6.722 pruebas del backend con PostgreSQL (22 saltadas porque piden Linux, Tesseract o modelos de voz que no están en local), `domain/` al 99 %; SPA con type-check, eslint, 1.262 pruebas, build y 32 de navegador; gitleaks, Trivy, Semgrep, audits y actionlint sin hallazgos.
+**Última verificación completa** (01/01/2027, código en las cuentas de cortesía): estáticas en verde; 6.723 pruebas del backend con PostgreSQL (22 saltadas porque piden Linux, Tesseract o modelos de voz que no están en local), `domain/` al 99 %; SPA con type-check, eslint, 1.262 pruebas, build y 32 de navegador; gitleaks, Trivy, Semgrep, audits y actionlint sin hallazgos.
 
-**Revisiones de la fase 6:** `/code-review medium` (2) y `revisor-codigo` (2 importantes, 10 menores), corregidos salvo R-16 y R-18, observaciones; `seguridad-ia`, 5 bajos, corregidos salvo S10-53, que decide Borja (`docs/pendientes.md`).
+**Revisiones de la fase 6:** `/code-review medium` (2) y `revisor-codigo` (2 importantes, 10 menores), corregidos salvo R-16 y R-18, observaciones; `seguridad-ia`, 5 bajos, corregidos (S10-53, en `fix/codigo-en-cuentas-de-cortesia`: cortesía pide el código; habilitar correos, residuo aceptado en ADR-031). De esa rama: `/code-review` (1, el residuo), `seguridad-ia` (1) y `revisor-codigo` (5, de los manuales), resueltos.
 
 **Revisiones del bloque entero** (31/12/2026): corregidas, salvo S20-02, R20-05 y R20-08 (`docs/pendientes.md`). No miraron `deploy.sh`, `rollback.sh`, `backup-db.sh` ni el orquestador del agente.
 
 - **Pruebas manuales de Borja, en local** (del 28 al 31/12/2026, Chrome en Windows): bien las de las fases 3, 4, 5, 8, 9, 14, 15, 19 y 20, el aviso de IA y el botón «Guardar». Acepta cómo cuenta una respuesta parada (ADR-028). El abogado ve el aviso de IA antes de usar datos reales.
-- **Sin probar a mano:** el bloqueo por intentos, la recuperación de la contraseña, la fase 6, el aviso de versión nueva, «Guardar» con fallo del servidor y en la rectificativa, y todo en un móvil real.
+- **Sin probar a mano:** lo que lista `docs/operacion/pruebas-manuales.md`, con su manual.
 - **`main`:** protegida. Check `ci` obligatorio, rama al día, conversaciones resueltas y sin force push.
 - **Nada que cueste dinero hasta el final** (Borja, 28/12/2026): ni servidor, ni demo en producción, ni API de Claude. Lista y orden, en `docs/pendientes.md`, «Lo que cuesta dinero».
 - **Excepciones aprobadas, abiertas hasta la 1.0.0** (`docs/pendientes.md`): móvil real de los Bloques 1, 9 y 9b; medida de la voz y de las 20 fotos reales, con `base`, 120 s, umbral 79 y 90 % como valores provisionales; evaluaciones de pago de los Bloques 4 y 6. El reindexado en menos de 2 min se mide en el Bloque 12.
@@ -53,14 +53,13 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Móviles reales**, cuando Borja tenga un Android y un iPhone: `docs/operacion/prueba-moviles.md`. El portátil necesita antes la red en «Privada» y permiso en Bitdefender. Lo que no se pueda probar queda como excepción (D12).
-2. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 16 va tras el cierre. El guion del vídeo está sin ensayar con Claude real.
+1. **Publicar** `fix/codigo-en-cuentas-de-cortesia` (commit local): crear una cuenta de cortesía pide el código (S10-53) y los manuales de prueba quedan en `docs/operacion/pruebas-manuales.md`. Falta el permiso de Borja para el push y el PR.
+2. **Sin gasto no queda ninguna tarea del cierre de portafolio.** Borja elige lo siguiente: la prueba en su Android (`docs/operacion/prueba-moviles.md`; el portátil necesita antes la red en «Privada» y permiso en Bitdefender) o una fase de las aplazadas (`docs/pendientes.md`, «Después del cierre de portafolio»).
+3. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 16 va tras el cierre. El guion del vídeo está sin ensayar con Claude real.
 
 ## Espera a Borja
 
-- **La prueba manual de la fase 6**, en `http://127.0.0.1:8000/plataforma` (local, ya reconstruido): crear el superadministrador (`despliegue.md` §4.8, con el Compose local), entrar, cambiar los días de gracia, subir un límite con el código, intentar abrir el registro sin marcar la casilla y mirar «Cambios».
-- **Decidir S10-53:** pedir el código también al crear cuentas de cortesía y habilitar correos (`docs/pendientes.md`).
-- **Un Android y un iPhone** para la prueba en móviles.
+- **Las pruebas manuales**, todas juntas antes de la 1.0.0 (Borja, 01/01/2027): `docs/operacion/pruebas-manuales.md`. Tiene Android; el iPhone, más adelante.
 - **Confirmar las ofertas de la demo:** salen de `samples/purchases/`, que el 26/12/2026 se dejó solo para evaluación (ADR-020, «Precisiones de la fase 9»).
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).
 - Ya después del cierre de portafolio, antes de la fase 10, una cuenta de Stripe en modo de pruebas con PayPal activado (comprobar en su panel que admite cobros recurrentes en una cuenta española).

@@ -19,7 +19,8 @@ function ask() {
   error.value = email.value.trim() && password.value ? "" : t("accounts.createFields");
   asking.value = !error.value;
 }
-const run = () => createCourtesyAccount(email.value.trim(), password.value);
+const run = (code?: string) =>
+  createCourtesyAccount(email.value.trim(), password.value, code ?? "");
 function done() {
   emit("created", t("accounts.createDone", { email: email.value.trim() }));
   asking.value = false;
@@ -59,6 +60,7 @@ function done() {
       :before="t('accounts.createBefore')"
       :after="t('accounts.createAfter')"
       :affects="t('affects.none')"
+      code
       :run="run"
       @done="done"
       @cancel="asking = false"

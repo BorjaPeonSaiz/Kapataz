@@ -7,6 +7,7 @@ from uuid import UUID
 from kapataz.application.use_cases.platform.access import AuthenticatedAdmin, ConfirmPlatformCode
 from kapataz.application.use_cases.platform.administer import (
     AdministerPlatform,
+    check_courtesy_account,
     check_model,
     check_setting,
 )
@@ -89,8 +90,11 @@ class AdministerFromZone:
             await change(replace(admin.author, confirmed=True))
 
     async def create_courtesy_account(
-        self, admin: AuthenticatedAdmin, email: str, password: str
+        self, admin: AuthenticatedAdmin, email: str, password: str, *, code: str
     ) -> UserId:
+        """Con el código: entra sin registro y gasta IA (S10-53; Borja, 01/01/2027)."""
+        check_courtesy_account(email, password)
+        await self._confirm.execute(admin, code)
         return await self._administer.create_courtesy_account(admin.author, email, password)
 
     async def allow_email(self, admin: AuthenticatedAdmin, email: str) -> UUID:
