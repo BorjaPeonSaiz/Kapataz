@@ -59,6 +59,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Espera a Borja
 
+- **Integrar el PR de los vídeos** (02/01/2027): el de la demo, sin «Borrador» ni capítulo 10, y el de redes, con el rótulo «IA simulada». Rama `docs/video-demo-sin-borrador`; grabados en `frontend/demo/out/`.
 - **Las pruebas manuales**, todas juntas antes de la 1.0.0 (Borja, 01/01/2027): `docs/operacion/pruebas-manuales.md`. Tiene Android; el iPhone, más adelante.
 - **Confirmar las ofertas de la demo:** salen de `samples/purchases/`, que el 26/12/2026 se dejó solo para evaluación (ADR-020, «Precisiones de la fase 9»).
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).

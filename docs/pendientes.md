@@ -259,7 +259,7 @@ De la fase 6 del Bloque 9b (26/12/2026):
 ## Después de la 1.0.0
 
 - Enseñar el precio de coste en el editor de presupuestos, nunca en el PDF del cliente (propuesta 01, D6; Borja, 16/12/2026).
-- **Repetir el vídeo de la demo y el de redes sociales** con la 1.0.0 ya publicada (Borja, 01/01/2027). Se graban con `frontend/demo/record.sh` y `record.sh redes`; los textos están en `narration.json` y `social.json`, y el guion, en `docs/portafolio/guion-demo.md`. Antes hay que repasar los capítulos, para que entre lo que se haya construido desde el 01/01/2027, y quitar del cierre lo que ya no falte. Con Claude real cuesta dinero: decidirlo entonces.
+- **Repetir el vídeo de la demo y el de redes sociales** con la 1.0.0 ya publicada (Borja, 01/01/2027). Se graban con `frontend/demo/record.sh` y `record.sh redes`; los textos están en `narration.json` y `social.json`, y el guion, en `docs/portafolio/guion-demo.md`. Antes hay que repasar los capítulos, para que entre lo que se haya construido desde el 01/01/2027. Con Claude real cuesta dinero: decidirlo entonces.
 
 ## En el bloque al que afecte cada una
 
