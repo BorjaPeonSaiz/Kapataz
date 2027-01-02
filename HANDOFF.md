@@ -62,7 +62,6 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 ## Espera a Borja
 
 - **S10-54, antes de usar datos reales:** al corregir un cliente o un proveedor, sus datos anteriores dejan de estar en el diccionario de seudónimos. Guardarlos en una tabla o aceptar el riesgo (`docs/pendientes.md`).
-- **Dar el visto bueno a la fusión de proveedores** (`docs/11` §6.3): lo que toma el que se queda y los NIF distintos no estaban en el diseño.
 - **Las pruebas manuales**, todas juntas antes de la 1.0.0 (Borja, 01/01/2027): `docs/operacion/pruebas-manuales.md`. Tiene Android; el iPhone, más adelante.
 - **Confirmar las ofertas de la demo:** salen de `samples/purchases/`, que el 26/12/2026 se dejó solo para evaluación (ADR-020, «Precisiones de la fase 9»).
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).

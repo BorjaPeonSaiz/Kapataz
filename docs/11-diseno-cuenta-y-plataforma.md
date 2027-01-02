@@ -198,7 +198,7 @@ Lista en «Seguridad»: «Chrome en Android · Activa hace 5 minutos · Esta ses
 Se entra desde Compras, «Proveedores» (`/compras/proveedores`): buscador y 20 como mucho. Misma ficha que la de un cliente: nombre, NIF (que puede ser extranjero) y dirección. Como la de un cliente, no lleva contacto.
 
 - **Corregir:** en una hoja, como la del cliente. Los documentos conservan lo impreso.
-- **Fusionar:** se elige con cuál se queda, se enseñan los datos de los dos y cuántas compras se mueven. No se puede deshacer, y lo dice. El que se queda conserva sus datos y solo toma del otro el NIF o la dirección que le falten: sin el NIF, la siguiente compra volvería a crear el duplicado. Con dos NIF distintos se puede, porque uno puede estar mal leído, pero la hoja avisa de que una compra con el NIF que desaparece lo crearía otra vez.
+- **Fusionar:** se elige con cuál se queda, se enseñan los datos de los dos y cuántas compras se mueven. No se puede deshacer, y lo dice. El que se queda conserva sus datos y solo toma del otro el NIF o la dirección que le falten: sin el NIF, la siguiente compra volvería a crear el duplicado. Con dos NIF distintos se puede, porque uno puede estar mal leído, pero la hoja avisa de que una compra con el NIF que desaparece lo crearía otra vez (las dos cosas, confirmadas por Borja el 02/01/2027).
 - **Borrar:** solo sin compras. Con ellas no se ofrece, y la ficha dice por qué: «Tiene 4 compras, así que no se puede borrar. Puedes fusionarlo con otro o corregir sus datos.» Si le llega una compra entretanto, `proveedor-con-compras`.
 
 ### 6.4 Documentos descartados (S4-11, fase 8)
