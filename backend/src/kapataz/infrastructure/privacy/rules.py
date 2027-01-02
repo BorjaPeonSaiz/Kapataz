@@ -233,6 +233,7 @@ class _DictionaryEntry:
     kind: AliasKind
     key: str
     canonical: str
+    former: bool = False
 
 
 def _entry(pattern: str, kind: AliasKind, key: str, canonical: str) -> _DictionaryEntry:
@@ -247,20 +248,32 @@ def _iban_pattern(value: str) -> str:
     return _loose_identifier_pattern(value, separators=r"[\s\-]?")
 
 
+def _has_content(value: str) -> bool:
+    # Un «-» en la dirección no es un dato. ``resolve`` no lo tapa, y la comprobación final
+    # lo encontraría en cualquier texto: la cuenta se quedaría sin IA.
+    return any(char.isalnum() for char in value)
+
+
+def _real_tax_ids(party: KnownParty) -> tuple[str, ...]:
+    # Todo NIF lleva cifras. Un rótulo leído como valor («NIF») casaría dentro de «[NIF_1]», y la
+    # comprobación final no dejaría salir nada.
+    return tuple(value for value in party.tax_ids if any(char.isdigit() for char in value))
+
+
 def _party_entries(party: KnownParty) -> Iterator[_DictionaryEntry]:
-    for name in filter(str.strip, party.names):
+    for name in filter(_has_content, party.names):
         canonical = " ".join(name.split())
         for variant in name_variants(canonical):
             yield _entry(
                 _loose_text_pattern(variant), party.name_kind, text_key(canonical), canonical
             )
-    for address in filter(str.strip, party.addresses):
+    for address in filter(_has_content, party.addresses):
         canonical = " ".join(address.split())
         yield _entry(
             _loose_text_pattern(canonical), AliasKind.ADDRESS, text_key(canonical), canonical
         )
     identifiers = (
-        (party.tax_ids, AliasKind.TAX_ID, _tax_id_pattern, tax_id_key),
+        (_real_tax_ids(party), AliasKind.TAX_ID, _tax_id_pattern, tax_id_key),
         (party.emails, AliasKind.EMAIL, _email_pattern, email_key),
         (party.phones, AliasKind.PHONE, _phone_pattern, phone_key),
         (party.ibans, AliasKind.IBAN, _iban_pattern, iban_key),
@@ -273,18 +286,35 @@ def _party_entries(party: KnownParty) -> Iterator[_DictionaryEntry]:
                 yield _entry(pattern, kind, build_key(canonical), canonical)
 
 
+# Orden dentro del diccionario en un escaneado: un dato de ahora exacto (0), uno de ahora mal
+# leído, un anterior exacto y un anterior mal leído. Así, si el OCR repite una mala lectura que
+# el usuario ya corrigió, se restituye el dato corregido.
+_OCR_MISREAD_RANK = 1
+_OCR_FORMER_RANK = 2
+_OCR_MISREAD_FORMER_RANK = 3
+
+
 def _identifier_like(value: str) -> bool:
     # Un identificador vacío o sin letras ni cifras casaría con cualquier cosa.
     return sum(char.isalnum() for char in value) >= 3  # noqa: PLR2004
 
 
 def dictionary_entries(dictionary: AccountDictionary) -> tuple[_DictionaryEntry, ...]:
-    return tuple(entry for party in dictionary.parties for entry in _party_entries(party))
+    return tuple(
+        replace(entry, former=party.former)
+        for party in dictionary.parties
+        for entry in _party_entries(party)
+    )
 
 
 def dictionary_spans(
-    text: str, entries: Iterable[_DictionaryEntry], *, layer: Layer = Layer.DICTIONARY
+    text: str,
+    entries: Iterable[_DictionaryEntry],
+    *,
+    layer: Layer = Layer.DICTIONARY,
+    ocr: bool = False,
 ) -> list[Span]:
+    """``ocr``: en un escaneado, un dato anterior cede ante uno de ahora mal leído."""
     return [
         Span(
             match.start(),
@@ -293,6 +323,7 @@ def dictionary_spans(
             layer,
             entry.key,
             entry.canonical,
+            rank=_OCR_FORMER_RANK if ocr and entry.former else 0,
         )
         for entry in entries
         for match in entry.pattern.finditer(text)
@@ -458,18 +489,21 @@ def _grams(text: str) -> set[str]:
     return {text[index : index + _GRAM] for index in range(len(text) - _GRAM + 1)}
 
 
-def _ocr_targets(dictionary: AccountDictionary) -> Iterator[tuple[str, AliasKind, str, str]]:
-    """(valor plegado, tipo, clave, valor canónico) de cada dato registrado."""
+def _ocr_targets(
+    dictionary: AccountDictionary,
+) -> Iterator[tuple[str, AliasKind, str, str, int]]:
+    """(valor plegado, tipo, clave, valor canónico, prioridad) de cada dato registrado."""
     for party in dictionary.parties:
+        rank = _OCR_MISREAD_FORMER_RANK if party.former else _OCR_MISREAD_RANK
         for name in filter(str.strip, party.names):
             canonical = " ".join(name.split())
             for variant in name_variants(canonical):
-                yield _folded(variant)[0], party.name_kind, text_key(canonical), canonical
+                yield _folded(variant)[0], party.name_kind, text_key(canonical), canonical, rank
         for address in filter(str.strip, party.addresses):
             canonical = " ".join(address.split())
-            yield _folded(canonical)[0], AliasKind.ADDRESS, text_key(canonical), canonical
+            yield _folded(canonical)[0], AliasKind.ADDRESS, text_key(canonical), canonical, rank
         identifiers = (
-            (party.tax_ids, AliasKind.TAX_ID, tax_id_key),
+            (_real_tax_ids(party), AliasKind.TAX_ID, tax_id_key),
             (party.emails, AliasKind.EMAIL, email_key),
             (party.phones, AliasKind.PHONE, phone_key),
             (party.ibans, AliasKind.IBAN, iban_key),
@@ -477,7 +511,7 @@ def _ocr_targets(dictionary: AccountDictionary) -> Iterator[tuple[str, AliasKind
         for values, kind, build_key in identifiers:
             for value in values:
                 canonical = value.strip()
-                yield _folded(canonical)[0], kind, build_key(canonical), canonical
+                yield _folded(canonical)[0], kind, build_key(canonical), canonical, rank
 
 
 def _word_bounds(text: str, start: int, end: int) -> tuple[int, int]:
@@ -493,7 +527,7 @@ def ocr_dictionary_spans(text: str, dictionary: AccountDictionary) -> list[Span]
     folded, positions = _folded(text)
     available = _grams(folded)
     spans: list[Span] = []
-    for target, kind, key, canonical in _ocr_targets(dictionary):
+    for target, kind, key, canonical, rank in _ocr_targets(dictionary):
         if len(target) < OCR_MIN_CHARS:
             continue
         errors = ocr_errors(len(target))
@@ -503,7 +537,7 @@ def ocr_dictionary_spans(text: str, dictionary: AccountDictionary) -> list[Span]
             continue
         for begin, end, _distance in approximate_matches(target, folded, errors):
             start, stop = _word_bounds(text, positions[begin], positions[end - 1] + 1)
-            spans.append(Span(start, stop, kind, Layer.DICTIONARY, key, canonical, rank=1))
+            spans.append(Span(start, stop, kind, Layer.DICTIONARY, key, canonical, rank=rank))
     return spans
 
 
@@ -911,10 +945,10 @@ def pseudonymize_text(
     """
     neutral = neutralize_aliases(text)
     entries = dictionary_entries(dictionary)
-    spans = dictionary_spans(neutral, entries) + pattern_spans(neutral)
+    spans = dictionary_spans(neutral, entries, ocr=ocr_tolerant) + pattern_spans(neutral)
     view, positions = compatible_view(neutral)
     if view != neutral:
-        found = dictionary_spans(view, entries) + pattern_spans(view)
+        found = dictionary_spans(view, entries, ocr=ocr_tolerant) + pattern_spans(view)
         spans.extend(_to_original(found, positions))
     if ocr_tolerant:
         spans.extend(ocr_dictionary_spans(neutral, dictionary))

@@ -12,6 +12,8 @@ PostgreSQL.
   facturación de una cuenta (RN-F-07, ADR-012) y escribe cada anomalía con su
   clase y sus ids. Sale con 0 si está íntegra, con 2 si tiene anomalías y con 1
   si no se ha podido verificar, para que quien la programe distinga los casos.
+- ``forget-former-data --account-id <uuid>`` quita un dato anterior de un cliente o
+  de un proveedor si alguien pide suprimirlo (S10-54). Lo pide por la entrada estándar.
 - ``show-settings`` enseña los ajustes de la plataforma y los emails habilitados.
 
 **En ``kapataz-operator``, con el rol ``kapataz_operator``** (K28, ADR-031). Todo
@@ -27,8 +29,9 @@ queda en ``platform_audit_events`` con autor «servidor»:
 - ``remove-second-factor`` quita el segundo factor a un cliente sin móvil ni
   códigos (RF-AC-04, K6), **después de comprobar quién es**, y avisa a su dueño.
 
-Las cuentas van por id y los emails se piden por la entrada estándar, para que
-no queden en el historial de la consola (salvo en ``create-user``).
+Las cuentas van por id, y los emails y demás datos personales se piden por la
+entrada estándar, para que no queden en el historial de la consola (salvo en
+``create-user``).
 
 Un error inesperado (de la base de datos, por ejemplo) se escribe como en los
 logs (S5-08, S6-R-04): la traza sin el mensaje de ninguna excepción (el
@@ -47,6 +50,7 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
+from kapataz.application.use_cases.admin.forget_former_data import ForgottenData
 from kapataz.application.use_cases.admin.platform_admins import AdminSetup
 from kapataz.application.use_cases.admin.reindex_account import ReindexReport
 from kapataz.application.use_cases.admin.verify_billing_chain import ChainReport
@@ -171,6 +175,33 @@ def _verify_billing_chain(tenant_id: TenantId) -> int:
             f"factura={anomaly.invoice_id or '-'} {anomaly.kind.description}\n"
         )
     return EXIT_CHAIN_BROKEN
+
+
+def _forget_former_data(tenant_id: TenantId) -> int:
+    written = _read_line(sys.stdin, "Nombre, NIF o dirección que se quita")
+
+    async def forget(container: AdminContainer) -> ForgottenData:
+        return await container.forget_former_data.execute(tenant_id, written)
+
+    forgotten = asyncio.run(_with_admin(Settings(), forget))
+    # Con error: quien atiende la petición no puede darla por hecha.
+    if forgotten.still_registered:
+        msg = (
+            "sigue en la ficha de un cliente o de un proveedor. Se corrige allí y después se "
+            "repite esta orden."
+        )
+        raise ValueError(msg)
+    if not forgotten.rows:
+        msg = "no hay ningún dato anterior igual en esa cuenta."
+        raise ValueError(msg)
+    sys.stdout.write(f"Dato anterior quitado. tenant_id={tenant_id} filas={forgotten.rows}\n")
+    if forgotten.left:
+        sys.stdout.write(
+            f"Quien lo tenía conserva {forgotten.left} datos anteriores más, que pueden ser otras "
+            "formas de escribirlo. Pregunta a quien lo pide por sus otros nombres, NIF y "
+            "direcciones, y repite la orden con cada uno.\n"
+        )
+    return EXIT_OK
 
 
 def _show_settings() -> int:
@@ -349,6 +380,11 @@ def _parser() -> argparse.ArgumentParser:
         "verify-billing-chain", help=f"{tools} Verifica la cadena de registros (RN-F-07)."
     )
     verify.add_argument("--account-id", required=True, type=UUID)
+    forget = commands.add_parser(
+        "forget-former-data",
+        help=f"{tools} Quita un dato anterior de un cliente o proveedor (S10-54).",
+    )
+    forget.add_argument("--account-id", required=True, type=UUID)
     commands.add_parser("show-settings", help=f"{tools} Enseña los ajustes de la plataforma.")
 
     create = commands.add_parser(
@@ -420,6 +456,10 @@ _COMMANDS: Final[dict[str, tuple[str, Callable[[argparse.Namespace], int]]]] = {
     "verify-billing-chain": (
         "No se ha verificado la cadena",
         lambda args: _verify_billing_chain(TenantId(args.account_id)),
+    ),
+    "forget-former-data": (
+        "No se ha quitado el dato",
+        lambda args: _forget_former_data(TenantId(args.account_id)),
     ),
     "show-settings": ("No se han leído los ajustes", lambda _: _show_settings()),
     "create-user": ("No se ha creado la cuenta", lambda args: _create_user(args.email)),

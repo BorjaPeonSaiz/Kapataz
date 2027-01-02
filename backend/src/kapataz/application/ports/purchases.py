@@ -12,6 +12,7 @@ from datetime import date
 from typing import Protocol
 
 from kapataz.application.ports.billing_queries import DateRange
+from kapataz.application.ports.former_data import FormerDataRepository
 from kapataz.application.ports.persistence import UnitOfWork
 from kapataz.application.ports.purchase_queries import PurchaseQueries
 from kapataz.domain.billing.money import Money
@@ -60,6 +61,11 @@ class PurchaseListItem:
 class SupplierRepository(Protocol):
     """Proveedores de la cuenta fijada. Se deduplican como los clientes (RF-CM-02)."""
 
+    @property
+    def former(self) -> FormerDataRepository[SupplierId]:
+        """Lo que tenían antes de corregirlos o fusionarlos, como el de los clientes (S10-54)."""
+        ...
+
     async def add(self, supplier: Supplier) -> None:
         """Lanza ``DuplicateSupplierTaxIdError`` si la cuenta ya tiene uno con ese NIF."""
         ...
@@ -80,6 +86,10 @@ class SupplierRepository(Protocol):
 
     async def get_for_update(self, supplier_id: SupplierId) -> Supplier | None:
         """Bloqueado hasta el final: nadie le añade compras ni lo cambia mientras tanto."""
+        ...
+
+    async def lock_all(self) -> None:
+        """Bloquea todos hasta el final, en el orden en que los bloquea una fusión."""
         ...
 
     async def get_by_tax_id(self, tax_id: SupplierTaxId) -> Supplier | None: ...

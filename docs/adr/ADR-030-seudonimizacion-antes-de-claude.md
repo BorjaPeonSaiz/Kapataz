@@ -6,6 +6,7 @@
 - **Modificado:** 2026-12-09 (cierre parcial). La seudonimización del chat está construida y probada sin modelo. Las medidas con Claude real (RNF-17 en el chat y RNF-06 con y sin seudónimos) esperan a la campaña de evaluación de pago (Borja, 09/12/2026). Ver «Cierre en el Bloque 6».
 - **Modificado:** 2026-12-09 (aceptado). Borja lo acepta; la campaña de evaluación de pago lo confirma con datos (`docs/adr/README.md`). S4-05 pasa a la evaluación con Claude real del Bloque 4 y SL2-03 se arregla en el Bloque 6. Ver «Cierre en el Bloque 6».
 - **Modificado:** 2026-12-23. Bloque 9b, fase 1: los proveedores entran en el diccionario de la cuenta y RNF-17 se amplía a ellos. Ver «Precisiones del Bloque 9b». La decisión no cambia.
+- **Modificado:** 2027-01-02. Los datos anteriores de clientes y proveedores siguen en el diccionario (S10-54; Borja, 02/01/2027). Ver «Precisiones de S10-54». La decisión no cambia.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-11, RNF-01, RNF-17, RNF-06, RF-AC-05, RF-VO-03, RF-IN-03
 - **Se cierra en:** Bloque 6, en lo que no necesita Claude real (cierre parcial y aceptación el 09/12/2026, ver «Cierre en el Bloque 6»). Se confirma con datos en la campaña de evaluación de pago (fase 6 del Bloque 4 y fase 3 del Bloque 6), antes de la 1.0.0: RNF-17 en el chat y RNF-06 con y sin seudónimos.
@@ -160,3 +161,19 @@ La decisión no cambia. Lo que añade el bloque:
 - **NIF-IVA (fase 4, 26/12/2026):** los patrones tapan también el NIF con el prefijo «ES» y los NIF-IVA de los demás países de la UE, estén registrados o no. La medida sobre el dataset de compras los encontró en claro (`docs/04-evaluacion-ia.md` §7.12). Valen igual para el índice de búsqueda y los logs, que usan la misma forma del dominio (`TAX_ID_SHAPE`).
 - **Fotos:** a Claude solo llega el texto del OCR, nunca la imagen ni el PDF generado (RN-11, ADR-010).
 - Verificación: el diccionario de la cuenta incluye los proveedores y no los de otra cuenta (`req("RN-10")`); en el dataset de compras, lo que captura `FakeLlm` no contiene ningún NIF ni nombre de proveedor registrado (`req("RNF-17")`).
+
+## Precisiones de S10-54 (02/01/2027, migración 0042)
+
+La decisión no cambia. Al corregir un cliente o un proveedor, o al fusionar dos proveedores, lo que dejaba de estar en la ficha salía del diccionario, aunque siguiera en una conversación o en un documento. Borja decidió el 02/01/2027 guardarlo.
+
+- **Qué se guarda:** el nombre, el NIF y la dirección que ya no están en la ficha, en `former_party_data`, en la misma transacción que los cambia. Al fusionar, los del absorbido, actuales y anteriores, pasan al que se queda.
+- **Para qué:** solo para el diccionario de la cuenta. No salen en ninguna pantalla ni en ninguna respuesta de la API. Cada uno tiene su propio seudónimo, así que Claude no sabe que `[CLIENTE_1]` y `[CLIENTE_2]` son la misma persona, y al restituirlo sale como estaba escrito. Si vuelve a coincidir con el de la ficha salvo en mayúsculas, tildes o separadores, comparten seudónimo y sale como está ahora.
+- **Qué no se guarda:** un valor con menos de tres letras o cifras («-», «x», «s/n») ni un NIF sin cifras («NIF», un rótulo leído como valor), porque taparlos en todos los textos solo estorbaría; tampoco lo que solo cambia en mayúsculas, tildes o espacios, que ya tapa el dato de la ficha. Un «-» o un NIF sin cifras en una ficha de ahora tampoco entra ya en el diccionario: la comprobación final lo encontraba en casi cualquier texto y la cuenta se quedaba sin IA.
+- **En un escaneado,** si el OCR repite una mala lectura que el usuario ya corrigió, se restituye el dato corregido: uno de la ficha mal leído va antes que uno anterior igual.
+- **Cuánto duran:** lo que dure su cliente o proveedor; se borran con él y con la cuenta. Uno suelto se quita con `kapataz-admin forget-former-data` (`docs/operacion/despliegue.md` §4.9), si alguien pide que se suprima. Si sigue en una ficha, no quita nada y lo dice. Desde entonces solo lo tapan los patrones y el reconocimiento de nombres.
+- **Límites:**
+  - lo corregido antes de la migración 0042 no se puede recuperar;
+  - los datos anteriores del propio profesional no se guardan (`docs/pendientes.md`);
+  - un nombre mal leído que sea una expresión corriente («Factura simplificada») se sigue tapando en todos los documentos después de corregirlo, y puede estorbar a la extracción. Se quita con la misma orden;
+  - entran los 10.000 más recientes de clientes y otros tantos de proveedores.
+- **Verificación:** `tests/integration/documents/test_datos_anteriores.py` (`req("RN-11")`, `req("RNF-17")`, `req("RN-10")`), con un NIF británico, que ningún patrón reconoce.

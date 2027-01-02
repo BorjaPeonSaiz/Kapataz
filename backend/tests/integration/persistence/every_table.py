@@ -18,7 +18,10 @@ from kapataz.domain.billing.quantity import Quantity
 from kapataz.domain.billing.quote import PriceSource, Quote, QuoteLine, QuoteStatus, QuoteVersion
 from kapataz.domain.catalog.concepts import DismissedSuggestion
 from kapataz.domain.catalog.model import CatalogItem, CatalogItemId, CatalogItemOrigin
+from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.documents.extraction import DocumentKind
+from kapataz.domain.former_data import FormerDataKind, FormerDatum
+from kapataz.domain.purchases.ids import SupplierId
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
 from tests.ai_usage_support import CountingLlm, classification_request, meter
@@ -182,7 +185,9 @@ def seed_every_table(
     purchase_document = asyncio.run(
         add_in_review(factory, tenant_id, DocumentKind.SUPPLIER_INVOICE)
     )
-    add_purchase(database, tenant_id, purchase_document.id)
+    purchase = add_purchase(database, tenant_id, purchase_document.id)
+    # former_party_data: uno del cliente y otro del proveedor.
+    asyncio.run(_add_former_data(factory, tenant_id, customer_id, purchase.supplier_id))
     return SeededAccount(
         tenant_id=tenant_id,
         customer_id=customer_id,
@@ -206,6 +211,17 @@ def seed_every_table(
         agent_step_id=agent.agent_step_id,
         pending_action_id=agent.pending_action_id,
     )
+
+
+async def _add_former_data(
+    factory: SqlAlchemyUnitOfWorkFactory, tenant_id: TenantId, customer_id: UUID, supplier_id: UUID
+) -> None:
+    former = (FormerDatum(FormerDataKind.NAME, "Nombre Anterior"),)
+    async with factory() as uow:
+        await uow.set_tenant(tenant_id)
+        await uow.customers.former.remember(CustomerId(customer_id), former)
+        await uow.suppliers.former.remember(SupplierId(supplier_id), former)
+        await uow.commit()
 
 
 async def add_audit_event(

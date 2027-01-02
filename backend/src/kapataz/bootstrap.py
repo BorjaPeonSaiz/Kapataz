@@ -62,6 +62,7 @@ from kapataz.application.services import AppServices, PlatformServices
 from kapataz.application.use_cases.accept_ai_notice import AcceptAiNotice
 from kapataz.application.use_cases.account_links import AccountLinkBuilder
 from kapataz.application.use_cases.account_space import GetSpaceStatus, SwitchAccountSpace
+from kapataz.application.use_cases.admin.forget_former_data import ForgetFormerData
 from kapataz.application.use_cases.admin.platform_admins import SetUpPlatformAdmin
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
 from kapataz.application.use_cases.admin.verify_billing_chain import VerifyBillingChain
@@ -806,6 +807,7 @@ class AdminContainer:
     reindex_account: ReindexAccount
     verify_billing_chain: VerifyBillingChain
     view_platform: ViewPlatform
+    forget_former_data: ForgetFormerData
     engine: AsyncEngine
 
     async def aclose(self) -> None:
@@ -825,6 +827,7 @@ def build_admin_container(settings: Settings) -> AdminContainer:
         ),
         verify_billing_chain=VerifyBillingChain(uow_factory, SystemClock()),
         view_platform=ViewPlatform(uow_factory, SystemClock()),
+        forget_former_data=ForgetFormerData(uow_factory),
         engine=engine,
     )
 

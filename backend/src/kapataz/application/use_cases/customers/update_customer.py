@@ -3,7 +3,8 @@
 Las facturas emitidas no cambian: llevan copiados los datos del destinatario
 (RN-F-02). Si cambia el nombre, que va en los fragmentos de la búsqueda, se
 encola en la misma transacción el indexado de sus documentos, de sus
-presupuestos enviados y de sus facturas emitidas (ADR-007).
+presupuestos enviados y de sus facturas emitidas (ADR-007). Lo que tenía antes se
+guarda para seguir ocultándolo a Claude (S10-54).
 """
 
 from dataclasses import replace
@@ -17,6 +18,7 @@ from kapataz.application.use_cases.documents.common import (
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.customers.model import Customer, CustomerId
 from kapataz.domain.customers.tax_id import TaxId
+from kapataz.domain.former_data import replaced_data
 
 
 class UpdateCustomer:
@@ -44,6 +46,7 @@ class UpdateCustomer:
             saved = await uow.customers.save(
                 replace(current, name=name, tax_id=tax_id, address=address)
             )
+            await uow.customers.former.remember(saved.id, replaced_data(current, saved))
             if saved.name != current.name:
                 await _reindex(uow, saved)
             await uow.commit()

@@ -6,6 +6,9 @@ reconocimiento de nombres no los vea. Se lee en
 su propia transacción, con la cuenta fijada (RLS, ADR-024): nunca entra un
 dato de otra cuenta. Quien es cliente y proveedor entra con los dos papeles; el
 seudonimizador lo sustituye igual.
+
+Los datos que un cliente o un proveedor tuvo antes de corregirlo o fusionarlo
+entran también (S10-54): pueden seguir en una conversación o en un documento.
 """
 
 from typing import Final, Protocol
@@ -14,6 +17,7 @@ from kapataz.application.ports.pseudonymizer import AccountDictionary, KnownPart
 from kapataz.application.ports.purchases import PurchaseUnitOfWorkFactory
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.customers.model import Customer
+from kapataz.domain.former_data import FormerDataKind, FormerDatum
 from kapataz.domain.purchases.supplier import Supplier
 from kapataz.domain.settings.professional import Professional
 
@@ -21,6 +25,8 @@ from kapataz.domain.settings.professional import Professional
 # no entran siguen cubiertos por los patrones y el reconocimiento de nombres.
 MAX_DICTIONARY_CUSTOMERS: Final = 10_000
 MAX_DICTIONARY_SUPPLIERS: Final = 10_000
+# Datos anteriores de cada lado; si se pasara, se quedan los más recientes.
+MAX_DICTIONARY_FORMER: Final = 10_000
 
 
 class AccountDictionarySource(Protocol):
@@ -34,10 +40,12 @@ class UnitOfWorkAccountDictionary:
         *,
         max_customers: int = MAX_DICTIONARY_CUSTOMERS,
         max_suppliers: int = MAX_DICTIONARY_SUPPLIERS,
+        max_former: int = MAX_DICTIONARY_FORMER,
     ) -> None:
         self._uow_factory = uow_factory
         self._max_customers = max_customers
         self._max_suppliers = max_suppliers
+        self._max_former = max_former
 
     async def for_tenant(self, tenant_id: TenantId) -> AccountDictionary:
         async with self._uow_factory() as uow:
@@ -45,9 +53,14 @@ class UnitOfWorkAccountDictionary:
             professional = await uow.professional.get()
             customers = await uow.customers.list_all(limit=self._max_customers)
             suppliers = await uow.suppliers.list_all(limit=self._max_suppliers)
+            # Después de las fichas: lo que se corrija entre las dos lecturas sale en una o en otra.
+            former_customers = await uow.customers.former.recent(limit=self._max_former)
+            former_suppliers = await uow.suppliers.former.recent(limit=self._max_former)
         parties = [
             *(_known_party(PartyRole.CUSTOMER, customer) for customer in customers),
             *(_known_party(PartyRole.SUPPLIER, supplier) for supplier in suppliers),
+            *(_former_party(PartyRole.CUSTOMER, datum) for datum in former_customers),
+            *(_former_party(PartyRole.SUPPLIER, datum) for datum in former_suppliers),
         ]
         if professional is not None:
             parties.insert(0, _professional(professional))
@@ -82,4 +95,16 @@ def _known_party(role: PartyRole, party: Customer | Supplier) -> KnownParty:
         names=(party.name,),
         tax_ids=_text(party.tax_id),
         addresses=_text(party.address),
+    )
+
+
+def _former_party(role: PartyRole, datum: FormerDatum) -> KnownParty:
+    """Un dato suelto, con su propio seudónimo, salvo si solo cambia en tildes o separadores."""
+    value = (datum.value,)
+    return KnownParty(
+        role=role,
+        names=value if datum.kind is FormerDataKind.NAME else (),
+        tax_ids=value if datum.kind is FormerDataKind.TAX_ID else (),
+        addresses=value if datum.kind is FormerDataKind.ADDRESS else (),
+        former=True,
     )

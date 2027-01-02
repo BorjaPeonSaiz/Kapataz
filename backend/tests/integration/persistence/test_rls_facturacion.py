@@ -98,6 +98,8 @@ KNOWN_BUSINESS_TABLES = frozenset(
         "purchase_documents",
         "purchase_lines",
         "purchase_vat_rows",
+        # Datos anteriores de clientes y proveedores (migración 0042).
+        "former_party_data",
     }
 )
 

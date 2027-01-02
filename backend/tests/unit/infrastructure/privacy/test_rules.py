@@ -844,3 +844,65 @@ def test_un_dato_registrado_escrito_con_caracteres_de_etiqueta_se_sustituye():
 def test_verificacion_final_lee_los_caracteres_de_etiqueta(printed):
     with pytest.raises(PseudonymizationError):
         rules.verify(f"queda {_tagged(printed)}", rules.dictionary_entries(DICTIONARY))
+
+
+# ---------------------------------------------------------------- datos anteriores (S10-54)
+
+
+def _supplier(name, tax_id, *, former=False):
+    return KnownParty(
+        role=PartyRole.SUPPLIER, names=(name,), tax_ids=(tax_id,), addresses=(), former=former
+    )
+
+
+def _restored(text, *parties, ocr):
+    table = AliasTable()
+    output = rules.pseudonymize_text(text, AccountDictionary(parties), table, ocr_tolerant=ocr)
+    return output, table.restore(output)
+
+
+@pytest.mark.req("RN-11")
+@pytest.mark.req("RNF-06")
+@pytest.mark.parametrize("ocr", [True, False])
+def test_una_mala_lectura_ya_corregida_se_restituye_bien_si_el_ocr_la_repite(ocr):
+    text = "Suministros Perec, NIF B12345614"
+    now = _supplier("Suministros Pérez", "B12345674")
+    before = _supplier("Suministros Perec", "B12345614", former=True)
+
+    output, restored = _restored(text, now, before, ocr=ocr)
+
+    assert "Perec" not in output
+    assert "B12345614" not in output
+    # En un PDF con texto, lo impreso es lo impreso.
+    assert restored == ("Suministros Pérez, NIF B12345674" if ocr else text)
+
+
+@pytest.mark.req("RN-11")
+@pytest.mark.parametrize("ocr", [True, False])
+def test_un_dato_anterior_mas_largo_que_el_de_ahora_no_deja_el_resto_en_claro(ocr):
+    now = _supplier("Ana Ruiz", "B12345674")
+    before = _supplier("Ana Ruiz Gil", "B39145198", former=True)
+
+    output, restored = _restored("Obra de Ana Ruiz Gil", now, before, ocr=ocr)
+
+    assert "Gil" not in output
+    assert restored == "Obra de Ana Ruiz Gil"
+
+
+@pytest.mark.req("RN-11")
+def test_lo_que_solo_cambia_en_las_tildes_se_restituye_como_esta_ahora():
+    now = _supplier("Suministros Pérez", "B12345674")
+    before = _supplier("Suministros Perez", "B39145198", former=True)
+
+    _, restored = _restored("Suministros Perez", now, before, ocr=False)
+
+    assert restored == "Suministros Pérez"
+
+
+@pytest.mark.req("RN-11")
+def test_un_guion_registrado_como_direccion_no_impide_usar_la_ia():
+    party = KnownParty(role=PartyRole.CUSTOMER, names=("Ana Ruiz",), addresses=("-",))
+
+    output, _ = _restored("Ana Ruiz - dos manos", party, ocr=False)
+
+    assert output == "[CLIENTE_1] - dos manos"

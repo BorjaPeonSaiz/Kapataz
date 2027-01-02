@@ -95,7 +95,7 @@ class KnownParty:
     Es la entrada de la capa de diccionario. No depende de ningún repositorio:
     quien prepara la llamada lo construye desde ``Professional``, ``Customer`` y
     los proveedores de la cuenta. ``names`` admite el nombre o razón social y el
-    nombre comercial.
+    nombre comercial. ``former``: son datos que tuvo antes de corregirlos (S10-54).
     """
 
     role: PartyRole
@@ -105,6 +105,7 @@ class KnownParty:
     emails: tuple[str, ...] = ()
     phones: tuple[str, ...] = ()
     ibans: tuple[str, ...] = ()
+    former: bool = False
 
     @property
     def name_kind(self) -> AliasKind:

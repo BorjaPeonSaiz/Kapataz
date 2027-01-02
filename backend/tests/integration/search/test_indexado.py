@@ -25,6 +25,7 @@ import pytest
 import seed_demo
 from kapataz import admin_cli
 from kapataz.application.search.chunking import chunk_historical
+from kapataz.application.use_cases.admin.forget_former_data import ForgetFormerData
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
 from kapataz.application.use_cases.admin.verify_billing_chain import VerifyBillingChain
 from kapataz.application.use_cases.documents.approve_document import ApproveDocument
@@ -317,6 +318,7 @@ def test_la_orden_de_reindexado_contra_postgresql(
             reindex_account=ReindexAccount(factory, index),
             verify_billing_chain=VerifyBillingChain(factory, SystemClock()),
             view_platform=ViewPlatform(factory, SystemClock()),
+            forget_former_data=ForgetFormerData(factory),
             engine=engine,
         )
 
