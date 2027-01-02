@@ -4,7 +4,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10, parte sin gasto integrada en `main` (fases 1 a 6, 8 reducida, 9, 14, 15, 19 reducida y 20). Ahora, las aplazadas: 7a integrada; S10-54 cerrada en su rama, sin push; sigue la 7b.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10, parte sin gasto integrada en `main` (fases 1 a 6, 8 reducida, 9, 14, 15, 19 reducida y 20). Ahora, las aplazadas: 7a integrada; S10-54 con el PR abierto; sigue la 7b.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
 **Meta: el cierre de portafolio**, en local y sin servidor. Queda la prueba en móviles reales y, después, lo de pago: el piloto y la demo en local con Claude real.
 
@@ -56,7 +56,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Push y PR de S10-54**, con el permiso de Borja. Commit local hecho.
+1. **Integrar el PR de S10-54** (`fix/datos-anteriores-en-el-diccionario`), con el CI en verde y el permiso de Borja.
 2. **Fase 7b, exportar los datos** (RF-CF-03; `docs/11` §6.1; ADR-039, «Exportación»; K12), en una sesión y una rama nuevas.
 3. Alternativa sin gasto: la prueba en el Android de Borja (`docs/operacion/prueba-moviles.md`; el portátil necesita antes la red en «Privada» y permiso en Bitdefender).
 4. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 16 va tras el cierre. El guion del vídeo está sin ensayar con Claude real.
