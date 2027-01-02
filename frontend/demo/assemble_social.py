@@ -1,7 +1,7 @@
 """Monta el vídeo vertical para redes con los planos de social.ts (record.sh redes).
 
-Escribe en `/out` un MP4 de 1080 x 1920, su SRT y la portada. El rótulo de arriba, que dice que los
-datos son inventados y la IA simulada, no se quita: la aplicación grabada oculta su propia banda.
+Escribe en `/out` un MP4 de 1080 x 1920, su SRT y la portada. El rótulo de arriba, que dice que la
+IA es simulada, no se quita.
 """
 
 import json
@@ -30,7 +30,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 WIDTH, HEIGHT, FPS = 1080, 1920, 30
 BRAND, DEEP, CREAM, INK = "#b04e24", "#8f3e1c", "#fff7ed", "#3a2e28"
-NOTICE = "Demo con datos inventados e IA simulada"
+NOTICE = "IA simulada"
 SCREEN = (780, 1240)  # El móvil, píxel a píxel como se grabó.
 LEFT, TOP, PEEK = (WIDTH - SCREEN[0]) // 2, 500, 1180
 BEZEL, RADIUS = 16, 54

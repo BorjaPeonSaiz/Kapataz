@@ -385,14 +385,3 @@ chapter("9", async (browser) => {
   await studio.stop();
   await phone.close();
 });
-
-chapter("10", async () => {
-  const closing = await context.newPage();
-  await closing.goto(new URL("closing.html", import.meta.url).href);
-  const studio = await Studio.start(closing, "10");
-  await studio.say("10.1");
-  await studio.say("10.2", () => closing.getByText("Qué falta").click());
-  await studio.say("10.3");
-  await studio.stop();
-  await closing.close();
-});

@@ -34,13 +34,14 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | CI, pruebas del backend en 3 partes | #48 (`50cb7ef`) | `ci.yml`, `pruebas-backend` y `cobertura-backend`; cada parte, de 6 a 8 min con un límite de 15 |
 | Guion y vídeos de la demo, con IA simulada | #49 (`1fcbd7c`) | `docs/portafolio/guion-demo.md`; `frontend/demo/record.sh` |
 | 10, fase 6, pantallas de superadministración | #51 (`c023cd3`) | `docs/11` §12; ADR-031; `frontend/src/plataforma/` |
+| Código en las cuentas de cortesía y manuales de prueba | #52 (`224c8e8`) | ADR-031; `docs/operacion/pruebas-manuales.md` |
 | Hueco bajo el chat y filtro inicial de «Documentos» | #50 (`d7f79b4`) | Sin prueba manual de Borja |
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 | Aviso de IA, texto nuevo (`2026-12-30`) | #40 (`5787ad2`) | `docs/02`, «Microcopias clave» |
 
 **Última verificación completa** (01/01/2027, código en las cuentas de cortesía): estáticas en verde; 6.723 pruebas del backend con PostgreSQL (22 saltadas porque piden Linux, Tesseract o modelos de voz que no están en local), `domain/` al 99 %; SPA con type-check, eslint, 1.262 pruebas, build y 32 de navegador; gitleaks, Trivy, Semgrep, audits y actionlint sin hallazgos.
 
-**Revisiones de la fase 6:** `/code-review medium` (2) y `revisor-codigo` (2 importantes, 10 menores), corregidos salvo R-16 y R-18, observaciones; `seguridad-ia`, 5 bajos, corregidos (S10-53, en `fix/codigo-en-cuentas-de-cortesia`: cortesía pide el código; habilitar correos, residuo aceptado en ADR-031). De esa rama: `/code-review` (1, el residuo), `seguridad-ia` (1) y `revisor-codigo` (5, de los manuales), resueltos.
+**Revisiones de la fase 6:** `/code-review medium` (2) y `revisor-codigo` (2 importantes, 10 menores), corregidos salvo R-16 y R-18, observaciones; `seguridad-ia`, 5 bajos, corregidos (S10-53, en el #52: cortesía pide el código; habilitar correos, residuo aceptado en ADR-031). Del #52: `/code-review` (1, el residuo), `seguridad-ia` (1) y `revisor-codigo` (5, de los manuales), resueltos.
 
 **Revisiones del bloque entero** (31/12/2026): corregidas, salvo S20-02, R20-05 y R20-08 (`docs/pendientes.md`). No miraron `deploy.sh`, `rollback.sh`, `backup-db.sh` ni el orquestador del agente.
 
@@ -53,12 +54,12 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Publicar** `fix/codigo-en-cuentas-de-cortesia` (commit local): crear una cuenta de cortesía pide el código (S10-53) y los manuales de prueba quedan en `docs/operacion/pruebas-manuales.md`. Falta el permiso de Borja para el push y el PR.
-2. **Sin gasto no queda ninguna tarea del cierre de portafolio.** Borja elige lo siguiente: la prueba en su Android (`docs/operacion/prueba-moviles.md`; el portátil necesita antes la red en «Privada» y permiso en Bitdefender) o una fase de las aplazadas (`docs/pendientes.md`, «Después del cierre de portafolio»).
-3. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 16 va tras el cierre. El guion del vídeo está sin ensayar con Claude real.
+1. **Sin gasto no queda ninguna tarea del cierre de portafolio.** Borja elige lo siguiente: la prueba en su Android (`docs/operacion/prueba-moviles.md`; el portátil necesita antes la red en «Privada» y permiso en Bitdefender) o una fase de las aplazadas (`docs/pendientes.md`, «Después del cierre de portafolio»).
+2. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 16 va tras el cierre. El guion del vídeo está sin ensayar con Claude real.
 
 ## Espera a Borja
 
+- **Integrar el PR de los vídeos** (02/01/2027): el de la demo, sin «Borrador» ni capítulo 10, y el de redes, con el rótulo «IA simulada». Rama `docs/video-demo-sin-borrador`; grabados en `frontend/demo/out/`.
 - **Las pruebas manuales**, todas juntas antes de la 1.0.0 (Borja, 01/01/2027): `docs/operacion/pruebas-manuales.md`. Tiene Android; el iPhone, más adelante.
 - **Confirmar las ofertas de la demo:** salen de `samples/purchases/`, que el 26/12/2026 se dejó solo para evaluación (ADR-020, «Precisiones de la fase 9»).
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).

@@ -32,7 +32,7 @@ RATE = 48_000
 WEB = {"movflags": "+faststart"}  # El índice, al principio: se ve sin descargarlo entero.
 CARD_SECONDS = 2.6
 LINE = 62  # Letras por línea de subtítulo.
-NOTICE = ("Borrador", "IA simulada", "Datos inventados")
+NOTICE = ("IA simulada", "Datos inventados")
 
 INK, PAPER, MUTED, ACCENT = "#14181f", "#ffffff", "#aab4c2", "#f59e0b"
 
@@ -103,7 +103,7 @@ def strip(caption: Caption | None) -> Image.Image:
     draw.rectangle((0, 0, WIDTH, 2), fill=ACCENT)
     for i, text in enumerate(NOTICE):
         draw.text(
-            (40, 32 + i * 28), text, font=font("Inter-SemiBold", 20), fill=ACCENT, anchor="lm"
+            (40, 46 + i * 28), text, font=font("Inter-SemiBold", 20), fill=ACCENT, anchor="lm"
         )
     if caption:
         draw.multiline_text(
@@ -224,7 +224,7 @@ def write_captions(path: Path, captions: list[Caption], first: int) -> None:
 
 def join(chapters: list[Chapter]) -> None:
     """El vídeo entero: copia la imagen ya codificada y vuelve a codificar solo el sonido."""
-    path = OUT / "kapataz-demo-borrador.mp4"
+    path = OUT / "kapataz-demo.mp4"
     captions: list[Caption] = []
     sound = np.concatenate([chapter.sound for chapter in chapters])
     with av.open(str(path), "w", options=WEB) as target:

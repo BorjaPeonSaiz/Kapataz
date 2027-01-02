@@ -29,7 +29,7 @@ test("vídeo para redes", async ({ browser, request }) => {
   await load.getByRole("radio", { name: "Electricista" }).check();
   await load.getByRole("button", { name: "Preparar y entrar" }).click();
   await expect(page.getByTestId("demo-band")).toBeVisible();
-  // La banda ocupa un cuarto de esta pantalla. Lo que dice va en el rótulo fijo del montaje.
+  // La banda ocupa un cuarto de esta pantalla.
   await page.addInitScript(() => {
     const style = new CSSStyleSheet();
     style.replaceSync("[data-testid=demo-band] { display: none }");

@@ -4,8 +4,8 @@
     "say": "Un electricista hace los presupuestos por la noche, y lo que cobró otras veces está repartido en decenas de pe de efe. Kapataz es un asistente que conoce sus números."
   },
   "1.2": {
-    "text": "Entro con mi cuenta. Esto es un borrador: los datos son inventados y la IA está simulada.",
-    "say": "Entro con mi cuenta. Esto es un borrador: los datos son inventados y la inteligencia artificial está simulada."
+    "text": "Entro con mi cuenta. En este vídeo, los datos son inventados y la IA está simulada.",
+    "say": "Entro con mi cuenta. En este vídeo, los datos son inventados y la inteligencia artificial está simulada."
   },
   "1.3": {
     "text": "Para probarlo sin meter nada propio, cargo los datos de ejemplo de un electricista."
@@ -161,16 +161,5 @@
   },
   "9.5": {
     "text": "Y si me quedo sin conexión, avisa, y no deja guardar ni emitir nada hasta que vuelve."
-  },
-  "10.1": {
-    "text": "Por dentro: Python, FastAPI, Vue y PostgreSQL, con un agente propio y más de seis mil pruebas automáticas.",
-    "say": "Por dentro: Páizon, Fast A P I, Viu y Postgres, con un agente propio y más de seis mil pruebas automáticas."
-  },
-  "10.2": {
-    "text": "Funciona en local. Faltan el pago de la suscripción, el envío a Hacienda y el despliegue."
-  },
-  "10.3": {
-    "text": "Y en este vídeo la IA era simulada. El definitivo se grabará con Claude de verdad.",
-    "say": "Y en este vídeo la inteligencia artificial era simulada. El definitivo se grabará con Clod de verdad."
   }
 }
