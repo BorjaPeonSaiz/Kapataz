@@ -84,7 +84,12 @@ const knownSupplier = computed(
 
 <template>
   <main id="contenido" class="mx-auto flex max-w-column flex-col gap-4 p-4">
-    <h1 class="font-display text-2xl text-text">{{ t("purchases.title") }}</h1>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h1 class="font-display text-2xl text-text">{{ t("purchases.title") }}</h1>
+      <LinkButton :to="{ name: 'suppliers' }" variant="secondary">
+        {{ t("suppliers.title") }}
+      </LinkButton>
+    </div>
     <BaseAlert v-if="readOnly" tone="info" :title="t('purchases.readOnly')" quiet />
 
     <div class="grid gap-3 sm:grid-cols-2">

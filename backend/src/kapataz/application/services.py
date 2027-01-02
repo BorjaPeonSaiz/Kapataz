@@ -98,6 +98,12 @@ from kapataz.application.use_cases.prices.propose_quote_lines import ProposeQuot
 from kapataz.application.use_cases.professional.get_professional import GetProfessional
 from kapataz.application.use_cases.professional.save_professional import SaveProfessional
 from kapataz.application.use_cases.purchases.list_purchases import ListPurchases
+from kapataz.application.use_cases.purchases.manage_suppliers import (
+    DeleteSupplier,
+    GetSupplier,
+    MergeSuppliers,
+    UpdateSupplier,
+)
 from kapataz.application.use_cases.purchases.search_suppliers import SearchSuppliers
 from kapataz.application.use_cases.queries.usual_price import GetUsualPrice
 from kapataz.application.use_cases.quotes.accept_quote import AcceptQuote
@@ -216,6 +222,10 @@ class AppServices:
     search_customers: SearchCustomers
     list_purchases: ListPurchases
     search_suppliers: SearchSuppliers
+    get_supplier: GetSupplier
+    update_supplier: UpdateSupplier
+    merge_suppliers: MergeSuppliers
+    delete_supplier: DeleteSupplier
     create_customer: CreateCustomer
     # Mis datos y edición de clientes (Bloque 8).
     get_customer: GetCustomer

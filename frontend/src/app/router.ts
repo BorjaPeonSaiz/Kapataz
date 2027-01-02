@@ -102,6 +102,19 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         meta: { requiresAuth: true },
       },
       {
+        path: "/compras/proveedores",
+        name: "suppliers",
+        component: () => import("@/features/purchases/SupplierListView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "/compras/proveedores/:id",
+        name: "supplier",
+        component: () => import("@/features/purchases/SupplierView.vue"),
+        props: true,
+        meta: { requiresAuth: true },
+      },
+      {
         path: "/mis-datos",
         name: "profile",
         component: () => import("@/features/profile/ProfileView.vue"),

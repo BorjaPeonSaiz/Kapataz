@@ -401,6 +401,11 @@ async function approve() {
       if (r.pendingReasons.some((p) => !resolvePending(p, reasons.value).found)) await load(true);
       await nextTick();
       blockedEl.value?.focus();
+    } else if (r.type === PROBLEM.supplierNotFound) {
+      // El elegido se ha fusionado o borrado entretanto: se piden otra vez, ya sin él.
+      partyChoice.value = "";
+      announce({ tone: "info", text: t("documents.review.supplierGone") });
+      await loadCandidates();
     } else if (!handleFailure(r)) {
       networkError();
     }

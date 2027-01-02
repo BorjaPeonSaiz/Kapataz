@@ -142,10 +142,14 @@ _VOICE_ROUTES = {
 }
 
 
-# Compras (Bloque 9b, docs/10 §2).
+# Compras (Bloque 9b, docs/10 §2) y la ficha del proveedor (Bloque 10, docs/11 §6.3).
 _PURCHASE_ROUTES = {
     ("get", "/api/purchases"),
     ("get", "/api/suppliers"),
+    ("get", "/api/suppliers/{supplier_id}"),
+    ("put", "/api/suppliers/{supplier_id}"),
+    ("delete", "/api/suppliers/{supplier_id}"),
+    ("post", "/api/suppliers/{supplier_id}/merge"),
 }
 
 

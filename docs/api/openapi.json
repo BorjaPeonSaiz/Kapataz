@@ -7995,6 +7995,362 @@
         }
       }
     },
+    "/api/suppliers/{supplier_id}": {
+      "get": {
+        "tags": [
+          "compras"
+        ],
+        "summary": "Un proveedor con sus datos y cuántas compras tiene",
+        "operationId": "get_supplier_api_suppliers__supplier_id__get",
+        "parameters": [
+          {
+            "name": "supplier_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Supplier Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierDetailOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "compras"
+        ],
+        "summary": "Corrige el nombre, el NIF y el domicilio de un proveedor",
+        "description": "Sus documentos no cambian. El NIF puede ser extranjero. 409 `/problemas/datos-modificados` si cambió desde que se leyó, o `/problemas/proveedor-con-nif-repetido`. 422 `/problemas/proveedor-no-valido` o `/problemas/nif-no-valido`. 403 `/problemas/suscripcion-inactiva` (RN-12).",
+        "operationId": "update_supplier_api_suppliers__supplier_id__put",
+        "parameters": [
+          {
+            "name": "supplier_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Supplier Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierUpdateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierDetailOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "compras"
+        ],
+        "summary": "Borra un proveedor sin compras",
+        "description": "409 `/problemas/proveedor-con-compras` si tiene alguna, o `/problemas/datos-modificados` si cambió desde que se leyó. 403 `/problemas/suscripcion-inactiva` (RN-12).",
+        "operationId": "delete_supplier_api_suppliers__supplier_id__delete",
+        "parameters": [
+          {
+            "name": "supplier_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "name": "lock_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "El `lock_version` que se leyó.",
+              "title": "Lock Version"
+            },
+            "description": "El `lock_version` que se leyó."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/suppliers/{supplier_id}/merge": {
+      "post": {
+        "tags": [
+          "compras"
+        ],
+        "summary": "Fusiona otro proveedor en este. No se puede deshacer",
+        "description": "Las compras del otro pasan a este, y el otro se borra. Este conserva sus datos y solo toma del otro el NIF o el domicilio que le falten. 409 `/problemas/datos-modificados` si alguno de los dos cambió desde que se leyó. 422 `/problemas/fusion-no-valida` consigo mismo, o `/problemas/proveedor-no-encontrado` si el otro no existe. 403 `/problemas/suscripcion-inactiva` (RN-12).",
+        "operationId": "merge_suppliers_api_suppliers__supplier_id__merge_post",
+        "parameters": [
+          {
+            "name": "supplier_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Supplier Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierMergeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierDetailOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/professional": {
       "get": {
         "tags": [
@@ -19249,6 +19605,63 @@
         "title": "SupplierCandidatesOut",
         "description": "RF-CM-02: el proveedor con el mismo NIF y los parecidos por nombre."
       },
+      "SupplierDetailOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id",
+            "description": "Puede ser extranjero (RF-CM-02)."
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "lock_version": {
+            "type": "integer",
+            "title": "Lock Version"
+          },
+          "purchase_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Purchase Count",
+            "description": "Sus compras, de cualquier clase. Solo se borra con 0."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "tax_id",
+          "address",
+          "lock_version",
+          "purchase_count"
+        ],
+        "title": "SupplierDetailOut",
+        "description": "La ficha de un proveedor (``docs/11`` §6.3)."
+      },
       "SupplierListOut": {
         "properties": {
           "items": {
@@ -19264,6 +19677,36 @@
           "items"
         ],
         "title": "SupplierListOut"
+      },
+      "SupplierMergeIn": {
+        "properties": {
+          "absorbed_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Absorbed Id",
+            "description": "El que desaparece: sus compras pasan al de la ruta."
+          },
+          "lock_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Lock Version",
+            "description": "El `lock_version` leído del que se queda."
+          },
+          "absorbed_lock_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Absorbed Lock Version",
+            "description": "El `lock_version` leído del que desaparece."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "absorbed_id",
+          "lock_version",
+          "absorbed_lock_version"
+        ],
+        "title": "SupplierMergeIn"
       },
       "SupplierOut": {
         "properties": {
@@ -19340,6 +19783,58 @@
           "tax_id"
         ],
         "title": "SupplierSummaryOut"
+      },
+      "SupplierUpdateIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Name"
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 250,
+                "pattern": "^[^\\x00]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "lock_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Lock Version",
+            "description": "El `lock_version` que se leyó."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "tax_id",
+          "address",
+          "lock_version"
+        ],
+        "title": "SupplierUpdateIn",
+        "description": "La edición manda los tres datos: un campo que falta no borra nada por descuido."
       },
       "SupportOut": {
         "properties": {

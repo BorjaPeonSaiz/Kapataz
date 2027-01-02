@@ -14,11 +14,12 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from kapataz.application.ports.agent import MessageRole
+from kapataz.application.ports.ingestion import ExtractedDocument
 from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.assistant.ids import ConversationId
 from kapataz.domain.speech.wav import wav_bytes
 from tests.demo_support import enter_demo
-from tests.documents_api_support import log_in, process, upload_one
+from tests.documents_api_support import log_in, model_supplier_extraction, process, upload_one
 from tests.invoices_api_support import (
     BLIND_CONFIRMATION,
     LINE,
@@ -99,6 +100,17 @@ _BODIES: dict[Operation, dict[str, Any]] = {
         "tax_id": None,
         "address": None,
     },
+    ("put", "/api/suppliers/{supplier_id}"): {
+        **_LOCK,
+        "name": "Cambiado",
+        "tax_id": None,
+        "address": None,
+    },
+    ("post", "/api/suppliers/{supplier_id}/merge"): {
+        **_LOCK,
+        "absorbed_id": _NIL,
+        "absorbed_lock_version": 0,
+    },
     ("put", "/api/invoices/{invoice_id}/draft"): {
         **_LOCK,
         "customer_id": _NIL,
@@ -127,7 +139,10 @@ _BODIES: dict[Operation, dict[str, Any]] = {
         "description": None,
     },
 }
-_QUERIES = {("delete", "/api/invoices/{invoice_id}"): "?lock_version=0"}
+_QUERIES = {
+    ("delete", "/api/invoices/{invoice_id}"): "?lock_version=0",
+    ("delete", "/api/suppliers/{supplier_id}"): "?lock_version=0",
+}
 
 
 @dataclass(frozen=True)
@@ -172,6 +187,7 @@ def create_resources(h: Harness, email: str, add_proposal: AddProposal) -> Resou
         "transcription_id": ok(transcription, 202)["id"],
         "pending_action_id": str(add_proposal(h)),
         "session_id": other["id"],
+        "supplier_id": bought_from_supplier(h, tenant_id),
     }
     # Hasta la fase de facturación real solo se emite en la demostración (ADR-012).
     enter_demo(h, tenant_id)
@@ -182,6 +198,17 @@ def create_resources(h: Harness, email: str, add_proposal: AddProposal) -> Resou
     demo = {"invoice_id": invoice["id"], "payment_id": paid["settlement"]["movements"][0]["id"]}
     switch_space(h, "own")
     return Resources(own=own, demo=demo)
+
+
+def bought_from_supplier(h: Harness, tenant_id: TenantId) -> str:
+    """El proveedor de una compra aprobada."""
+    document_id = upload_one(h)
+    process(h, tenant_id, document_id, outcome=ExtractedDocument(model_supplier_extraction()))
+    # La clase, elegida: «Mis datos» puede tener otro NIF que el destinatario.
+    extracted = ok(h.client.get(f"/api/documents/{document_id}"))["extraction"]["values"]
+    chosen = {**extracted, "kind": "factura_proveedor"}
+    ok(h.put(f"/api/documents/{document_id}/extraction", chosen))
+    return str(ok(h.post(f"/api/documents/{document_id}/approve", {}))["supplier"]["id"])
 
 
 def add_conversation(h: Harness, text: str = "¿Cuánto me debe Ana Gil?") -> ConversationId:
@@ -240,6 +267,9 @@ def assert_owner_finds_them(h: Harness, resources: Resources, owner: str) -> Non
     # Su 404 es del borrador que va en el cuerpo: el presupuesto sí lo encuentra.
     status, problem = statuses.pop(("post", "/api/quotes/{quote_id}/close-billing"))
     assert (status, "factura-no-encontrada" in problem) == (404, True), problem
+    # Lo mismo con el proveedor que se fusiona.
+    status, problem = statuses.pop(("post", "/api/suppliers/{supplier_id}/merge"))
+    assert (status, "proveedor-no-encontrado" in problem) == (422, True), problem
     wrong = {
         operation: answer
         for operation, answer in statuses.items()

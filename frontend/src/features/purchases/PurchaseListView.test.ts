@@ -46,6 +46,7 @@ async function open(path = "/compras") {
     routes: [
       { path: "/compras", name: "purchases", component: PurchaseListView },
       { path: "/documentos", name: "documents", component: stub },
+      { path: "/compras/proveedores", name: "suppliers", component: stub },
       { path: "/documentos/:id", name: "document-review", component: stub },
     ],
   });
@@ -218,7 +219,10 @@ describe("PurchaseListView", () => {
     await open();
     expect(w.text()).toContain("Todavía no tienes compras");
     expect(totalsBox().exists()).toBe(false);
-    expect(w.findAll("a").map((a) => a.attributes("href"))).toEqual(["/documentos"]);
+    expect(w.findAll("a").map((a) => a.attributes("href"))).toEqual([
+      "/compras/proveedores",
+      "/documentos",
+    ]);
   });
 
   it("si las hay fuera de los filtros lo dice y «Ver todas» las enseña req('RF-CM-01')", async () => {

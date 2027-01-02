@@ -64,7 +64,23 @@ class SupplierRepository(Protocol):
         """Lanza ``DuplicateSupplierTaxIdError`` si la cuenta ya tiene uno con ese NIF."""
         ...
 
+    async def save(self, supplier: Supplier) -> Supplier:
+        """Guarda la ficha editada y la devuelve con su ``lock_version`` nuevo.
+
+        ``DataModifiedError`` si alguien lo guardó después de leer
+        ``supplier.lock_version``; ``DuplicateSupplierTaxIdError``, como ``add``.
+        """
+        ...
+
+    async def delete(self, supplier_id: SupplierId) -> None:
+        """Lo borra. La base de datos rechaza el de un proveedor con compras."""
+        ...
+
     async def get(self, supplier_id: SupplierId) -> Supplier | None: ...
+
+    async def get_for_update(self, supplier_id: SupplierId) -> Supplier | None:
+        """Bloqueado hasta el final: nadie le añade compras ni lo cambia mientras tanto."""
+        ...
 
     async def get_by_tax_id(self, tax_id: SupplierTaxId) -> Supplier | None: ...
 
@@ -92,7 +108,16 @@ class PurchaseRepository(Protocol):
         """En la misma transacción que aprueba su documento, y después de guardarlo.
 
         La base de datos rechaza la compra de un documento sin aprobar o de otra clase.
+        ``DataModifiedError`` si su proveedor se ha borrado o fusionado a la vez.
         """
+        ...
+
+    async def count_for_supplier(self, supplier_id: SupplierId) -> int:
+        """Cuántas tiene, de cualquier clase."""
+        ...
+
+    async def move_to_supplier(self, source: SupplierId, target: SupplierId) -> None:
+        """Pasa todas las de ``source`` a ``target``, al fusionarlos (RF-CM-02)."""
         ...
 
     async def get_for_document(self, document_id: SourceDocumentId) -> PurchaseDocument | None: ...

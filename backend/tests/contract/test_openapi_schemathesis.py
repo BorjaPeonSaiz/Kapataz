@@ -64,6 +64,7 @@ from tests.documents_api_support import (
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.pending_action_support import RecordingExecutor, executors_with, proposal, store
 from tests.price_support import price_sample
+from tests.purchases_support import add_supplier
 from tests.support import STRONG_PASSWORD, Harness, harness, make_settings
 
 if TYPE_CHECKING:
@@ -558,6 +559,28 @@ def test_propuesta_de_precio_y_sugerencias_cumplen_el_contrato_en_su_camino_feli
     assert proposal["price_source"]["kind"] == "history_median"
     assert [entry["concept"] for entry in suggestions["items"]] == ["Rejuntado"]
     assert (item["origin"], item["reference_price"]) == ("history", "21.00")
+
+
+@pytest.mark.req("RF-CM-02")
+def test_la_ficha_del_proveedor_cumple_el_contrato_en_su_camino_feliz(
+    api_schema: Any, app_harness: tuple[Any, _Session, Harness]
+) -> None:
+    _, session, h = app_harness
+    session.ensure_logged_in()
+    tenant_id = TenantId(UUID(session.client.get("/api/auth/me").json()["tenant_id"]))
+    first, second = (add_supplier(h.uow_factory, tenant_id, name) for name in ("Uno", "Dos"))
+
+    def sheet(method: str, suffix: str = "", **parts: Any) -> Any:
+        path = f"/api/suppliers/{{supplier_id}}{suffix}"
+        ids = {"supplier_id": str(first.id)}
+        return _call(api_schema, session, method, path, path_parameters=ids, **parts)
+
+    assert sheet("GET")["purchase_count"] == 0
+    body = {"name": "Uno, S. L.", "tax_id": "FR12345678901", "address": None, "lock_version": 0}
+    assert sheet("PUT", body=body)["lock_version"] == 1
+    merge = {"absorbed_id": str(second.id), "lock_version": 1, "absorbed_lock_version": 0}
+    assert sheet("POST", "/merge", body=merge)["lock_version"] == 2
+    sheet("DELETE", query={"lock_version": 2})
 
 
 @pytest.mark.req("RF-IN-01", "RF-IN-02", "RF-IN-06", "RF-IN-08", "RF-IN-09")

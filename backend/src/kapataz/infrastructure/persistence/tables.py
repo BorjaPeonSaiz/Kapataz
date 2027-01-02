@@ -1437,6 +1437,7 @@ class SupplierRow(Base):
             "OR (tax_id_type = 'otro' AND tax_id_country IS NULL)))",
             name="tax_id",
         ),
+        CheckConstraint("lock_version >= 0", name="lock_version"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -1447,6 +1448,7 @@ class SupplierRow(Base):
     tax_id_country: Mapped[str | None] = mapped_column(String(2))
     address: Mapped[str | None] = mapped_column(String(250))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    lock_version: Mapped[int] = mapped_column(Integer, server_default=text("0"))
 
 
 # Como ``ix_customers_name_trgm``: la clase de operadores la pone la migración.

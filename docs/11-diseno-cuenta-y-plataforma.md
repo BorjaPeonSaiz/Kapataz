@@ -27,7 +27,7 @@ No fija la forma del JSON; es la información que hace falta. Los tipos de error
 | Segundo factor | 4 | Preparar (clave en texto y matriz del QR), activar con contraseña y código, códigos de recuperación una sola vez, desactivar, y cuántos códigos quedan |
 | Sesiones | 4 | Por sesión: navegador, sistema, última actividad y si es esta. Cerrar una o todas las demás |
 | Exportación | 7 | Estado (`preparing`, `ready`, `failed`, `expired`), tamaño, cuándo caduca, y la descarga |
-| Proveedores | 7 | Ficha con sus compras, edición con `lock_version`, fusión y borrado |
+| Proveedores | 7a | Ficha con el número de sus compras, edición, fusión (`POST /api/suppliers/{id}/merge`, donde `id` es el que se queda) y borrado, todas con `lock_version` |
 | Cierre de cuenta | 8 | Pedirlo con la contraseña, fecha de borrado, y anularlo |
 | Demostración | 9 | Cargarla y vaciarla, con su progreso |
 | Suscripción | 10 | Estado, precio con y sin IVA, próximo cobro o fecha de fin, y las direcciones de pago y del portal, creadas al pulsar |
@@ -50,6 +50,7 @@ No fija la forma del JSON; es la información que hace falta. Los tipos de error
 | `cuenta-en-cierre` | 403 | Escritura en una cuenta con el cierre pedido. Mismo trato que `suscripcion-inactiva`, con otro texto |
 | `pago-pendiente` | 403 | Cualquier ruta de la app antes del primer pago, salvo pagar, la contraseña, las sesiones y cerrar la cuenta |
 | `proveedor-con-compras` | 409 | Borrar un proveedor que tiene compras: se ofrece fusionarlo |
+| `fusion-no-valida` | 422 | Fusionar un proveedor consigo mismo |
 
 ## 3. Menú completo (fase 2)
 
@@ -158,7 +159,7 @@ Lista en «Seguridad»: «Chrome en Android · Activa hace 5 minutos · Esta ses
 
 ## 6. Tus datos (`/ajustes/datos`)
 
-### 6.1 Exportar (RF-CF-03, fase 7)
+### 6.1 Exportar (RF-CF-03, fase 7b)
 
 - «Prepara un fichero con todo lo tuyo: facturas, presupuestos, clientes, compras, documentos y sus PDF.» Botón «Preparar exportación».
 - Mientras se prepara: «Preparando tu exportación. Puedes seguir usando la app.» No hace falta quedarse en la página.
@@ -192,12 +193,13 @@ Lista en «Seguridad»: «Chrome en Android · Activa hace 5 minutos · Esta ses
 - «¿Solo quieres dejar de pagar? Cancela la suscripción.», con enlace, arriba.
 - Con el cierre pedido, banda fija: «Tu cuenta se borrará el 3 de enero. [Exportar] [Anular el cierre]». Anularlo no pide la contraseña: no hace daño.
 
-### 6.3 Proveedores (RF-CM-02, S9b-21, fase 7)
+### 6.3 Proveedores (RF-CM-02, S9b-21, fase 7a)
 
-Se entra desde Compras, «Proveedores». Misma ficha que la de un cliente: nombre, NIF (que puede ser extranjero), contacto y dirección.
+Se entra desde Compras, «Proveedores» (`/compras/proveedores`): buscador y 20 como mucho. Misma ficha que la de un cliente: nombre, NIF (que puede ser extranjero) y dirección. Como la de un cliente, no lleva contacto.
 
-- **Fusionar:** se elige con cuál se queda, se enseñan los datos de los dos y cuántas compras se mueven. No se puede deshacer, y lo dice.
-- **Borrar:** solo sin compras. Con compras, `proveedor-con-compras`: «Tiene 4 compras. Puedes fusionarlo con otro o corregir sus datos.»
+- **Corregir:** en una hoja, como la del cliente. Los documentos conservan lo impreso.
+- **Fusionar:** se elige con cuál se queda, se enseñan los datos de los dos y cuántas compras se mueven. No se puede deshacer, y lo dice. El que se queda conserva sus datos y solo toma del otro el NIF o la dirección que le falten: sin el NIF, la siguiente compra volvería a crear el duplicado. Con dos NIF distintos se puede, porque uno puede estar mal leído, pero la hoja avisa de que una compra con el NIF que desaparece lo crearía otra vez.
+- **Borrar:** solo sin compras. Con ellas no se ofrece, y la ficha dice por qué: «Tiene 4 compras, así que no se puede borrar. Puedes fusionarlo con otro o corregir sus datos.» Si le llega una compra entretanto, `proveedor-con-compras`.
 
 ### 6.4 Documentos descartados (S4-11, fase 8)
 
@@ -342,7 +344,8 @@ Cada vista con datos tiene cinco estados, y ninguno es una pantalla en blanco: c
 | 3 | Con un email que existe y otro que no, la respuesta y el tiempo del registro y de la recuperación no se distinguen. Un enlace sirve una vez |
 | 4 | Con el segundo factor activo, la contraseña sola no da acceso a ninguna ruta, y recuperarla no lo desactiva. Un código no vale dos veces |
 | 5 y 6 | Con sesión de cliente, toda la API de la zona responde 404. El JavaScript de la app no contiene `/plataforma`, salvo `sw.js`, que lo nombra para dejarlo fuera (ADR-027). Cada cambio aparece en «Cambios» |
-| 7 | La exportación se pide y se descarga en solo lectura y no contiene nada de otra cuenta |
+| 7a | Fusionar dos proveedores no cambia el total comprado. Una compra que se aprueba a la vez que se fusiona o se borra su proveedor no se queda sin él |
+| 7b | La exportación se pide y se descarga en solo lectura y no contiene nada de otra cuenta |
 | 8 y 9 | Cerrar, anular y volver a cerrar. A los 7 días no queda una fila ni un fichero. Vaciar la demostración no toca la cuenta |
 | 10 y 11 | Volver del pago sin webhook no abre el acceso. Con el reloj adelantado, gracia y solo lectura. El borrado, con la fecha vencida preparada en la base de pruebas (ADR-039) |
 | 12 | Del alta al primer presupuesto en menos de 5 minutos, con el asistente entero y saltándoselo |

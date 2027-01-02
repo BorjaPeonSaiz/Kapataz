@@ -16,7 +16,6 @@ Qué fase resuelve cada entrada, en la propuesta 04, §5; el orden de las fases,
 - Aviso de IA, versión `2026-12-30`: lleva escrita la dirección de soporte y lo que hace Anthropic con el texto (30 días, hasta 2 años si lo marca por seguridad, Estados Unidos). Si cambia la dirección o cambian esas condiciones (ADR-029), hace falta una versión nueva.
 - **Fase 19, propuestas de seguridad** (`docs/03` §8; Borja, 27/12/2026): P-10 (despliegue con aprobación manual), P-11 (lista blanca de salida en el cortafuegos), P-12 (hora del servidor vigilada), P-17 (procedimiento ante una brecha) y el resto de P-16 (plazos de logs y de `agent_runs`). P-10, P-11 y P-12 se preparan en la fase 19 y se activan en el servidor en el Bloque 12.
 
-- S9b-21 (media; revisión de la fase 4 del Bloque 9b, 26/12/2026; reparto de Borja, mismo día): editar, fusionar y borrar proveedores, junto a la exportación de datos y el cierre de cuenta. Hoy uno mal creado no se puede corregir, así que tampoco se puede atender una petición de rectificación o supresión (RGPD) sin tocar la base de datos.
 - De S9-04 (revisión de seguridad del Bloque 9, `seguridad-ia`, 23/12/2026; reparto de Borja, mismo día): `transcriptions` es `UNLOGGED` y `deploy/backup-db.sh` ya copia con `--no-unlogged-table-data` (fase 3a). Al enviar las copias fuera del servidor y al archivar el WAL (RNF-15), mantenerlo: el texto dictado no entra en ninguna copia, y una restauración deja la tabla vacía.
 
 - Observación de la revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día: los `traced_parameters` de las propuestas de cobro guardan importe, fecha y forma de pago. No son datos de un cliente identificable por sí solos, pero van junto a la factura: incluirlos en el registro de actividades de tratamiento (RAT) con su plazo de conservación.
@@ -62,6 +61,10 @@ Qué fase resuelve cada entrada, en la propuesta 04, §5; el orden de las fases,
 - S5-01, lo que queda (revisión de seguridad del cierre del Bloque 5, `seguridad-ia`, 02/12/2026; pasa aquí en el cierre del Bloque 6, `arquitecto-python`, 09/12/2026). El problema es el de S6-R-02, pero en el worker: el tiempo máximo del indexado cancela la espera y no el hilo de ONNX. Desde el cierre del Bloque 5 se vectoriza un fragmento por llamada, así que tras el corte solo sigue uno. Pero una llamada nativa colgada para siempre dejaría el modelo bloqueado hasta reiniciar el worker (`infrastructure/queue/worker_app.py`, `INDEXING_TIMEOUT_SECONDS`). Cortarla de verdad exige el modelo en otro proceso; valorarlo con S6-R-02 o si se ve en la operación. El resto de S5-04 quedó hecho en el Bloque 6.
 - **ADR-028, lo que no es de la campaña de pago** (cierre parcial de ADR-028, `arquitecto-python`, 09/12/2026):
   - La alerta de gasto de IA, con su runbook (ADR-028, «Decisión»), con el resto de la monitorización. Hoy, alcanzar el tope global solo se registra en el log como alerta de la plataforma, sin la cuenta ni cifras.
+- De la revisión de la fase 7a del Bloque 10 (`seguridad-ia`, 02/01/2027):
+  - **S10-54 (media), antes de usar datos reales; la decisión es de Borja.** Al corregir un cliente o un proveedor, o al fusionar un proveedor, el nombre, el NIF y la dirección anteriores salen del diccionario de seudónimos. Si siguen en una conversación o en un documento nuevo, el nombre solo lo tapa spaCy, y un NIF de otro país o mal leído puede llegar en claro a Claude. Con los clientes ya pasaba. Opciones: guardar los datos anteriores en una tabla por cuenta y sumarlos al diccionario, o aceptarlo en `docs/03` §7.1 y corregir R-17, que se apoya en que el diccionario tapa los NIF registrados. Guardarlos tiene un coste: son datos que alguien puede haber pedido rectificar o suprimir;
+  - S10-55 (baja): el diccionario se lee al empezar el turno del chat. Si otra pestaña cambia un nombre antes de que acabe, el nuevo solo lo tapa spaCy. Leerlo otra vez antes de cada resultado, con S7-R-03;
+  - S10-56 (baja; deducido del orden de los bloqueos, sin reproducir): fusionar proveedores mientras otra pestaña vacía la demostración puede acabar en un 500 por interbloqueo. No se pierde nada. Traducir `40P01` a `datos-modificados`.
 - De las revisiones de la fase 15 del Bloque 10 (`seguridad-ia`, 30/12/2026):
   - S15-01, lo que queda: una petición a Claude cortada antes de que la API responda se cuenta a cero (ADR-028, «Precisiones de la fase 15»). Revisarlo en la campaña de evaluación de pago;
   - S15-03 (baja): borrar una conversación con su respuesta en curso en otra pestaña no para el turno. Sigue hasta 6 iteraciones, gasta cupo y acaba en un error en el log; no se recupera nada en la base de datos. Comprobar en cada iteración que la conversación existe, con la fase 16;
@@ -172,7 +175,7 @@ Borja, 27/12/2026: se aceptan los catálogos cortos en PDF, con un aviso si pasa
 
 Va antes de la 1.0.0. Las entradas de cada fase siguen en la sección «Bloque 10».
 
-- Fase 7, exportación de datos y gestión de proveedores (S9b-21).
+- Fase 7b, exportación de datos (RF-CF-03). La gestión de proveedores (S9b-21) fue la 7a.
 - Fase 8, la parte de cerrar la cuenta (RF-AC-06), que antes tiene que ofrecer la exportación.
 - Fases 10 y 11, pago con Stripe y solo lectura.
 - Fase 12, asistente de primer arranque y logotipo. Al final del asistente, «Probar con datos de ejemplo» (`docs/11` §7), con `DemoEnterSheet`.

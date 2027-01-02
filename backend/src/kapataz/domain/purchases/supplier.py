@@ -5,17 +5,19 @@ diferencia del cliente, el NIF de un proveedor puede ser extranjero, porque no
 se le emite nada: una tienda de otro país de la UE factura con su NIF-IVA.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import StrEnum
 from typing import Final, Self
 
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.aeat_limits import MAX_PARTY_NAME_LENGTH
+from kapataz.domain.customers.errors import InvalidTaxIdError
 from kapataz.domain.customers.model import is_valid_address
 from kapataz.domain.customers.tax_id import TaxId, domestic_tax_id, eu_vat_country
 from kapataz.domain.documents.extraction import is_printed_tax_id
-from kapataz.domain.purchases.errors import InvalidSupplierError
+from kapataz.domain.errors import DataModifiedError
+from kapataz.domain.purchases.errors import InvalidSupplierError, InvalidSupplierMergeError
 from kapataz.domain.purchases.ids import SupplierId
 from kapataz.domain.redaction import masked_repr, name_repr, redacted_tax_id
 from kapataz.domain.text import is_trimmed_text
@@ -59,6 +61,14 @@ class SupplierTaxId:
         value = domestic_tax_id(printed)
         return cls(value) if is_printed_tax_id(value) else None
 
+    @classmethod
+    def parse(cls, raw: str) -> Self:
+        """El NIF que escribe el usuario. Lanza ``InvalidTaxIdError`` si no lo parece."""
+        parsed = cls.from_printed(raw)
+        if parsed is None:
+            raise InvalidTaxIdError("El NIF del proveedor solo lleva letras y cifras.")
+        return parsed
+
     def __str__(self) -> str:
         return self.value
 
@@ -79,6 +89,8 @@ def _classify(value: str) -> tuple[SupplierTaxIdType, str | None]:
 class Supplier:
     """Proveedor de una cuenta. Se crea al confirmar una compra (RF-CM-02).
 
+    Después se puede corregir, fusionar con otro y, sin compras, borrar.
+
     NIF y domicilio son opcionales: una factura de proveedor puede no traer el
     domicilio, y un albarán, ni el NIF. El nombre tiene el límite del de un
     cliente, porque se deduplican igual (RF-IN-08).
@@ -90,6 +102,8 @@ class Supplier:
     tax_id: SupplierTaxId | None
     address: str | None
     created_at: datetime
+    # Bloqueo optimista al editarlo, como ``Customer.lock_version``.
+    lock_version: int = 0
 
     def __post_init__(self) -> None:
         if not is_trimmed_text(self.name, MAX_PARTY_NAME_LENGTH):
@@ -102,6 +116,25 @@ class Supplier:
             raise InvalidSupplierError("El domicilio del proveedor no es válido.")
         if self.created_at.tzinfo is None:
             raise InvalidSupplierError("La fecha de alta debe llevar zona horaria.")
+
+    def ensure_lock_version(self, expected: int) -> None:
+        """Rechaza un cambio hecho sobre una copia antigua (bloqueo optimista)."""
+        if expected != self.lock_version:
+            raise DataModifiedError("El proveedor ha cambiado desde que lo abriste.")
+
+    def absorb(self, other: Self) -> Self:
+        """Este proveedor tras fusionarlo con ``other``, que desaparece.
+
+        Conserva sus datos y solo toma del otro el NIF o el domicilio que le
+        falten: sin el NIF, la siguiente compra volvería a crear el duplicado.
+        """
+        if other.id == self.id:
+            raise InvalidSupplierMergeError("Un proveedor no se fusiona consigo mismo.")
+        if other.tenant_id != self.tenant_id:
+            raise InvalidSupplierMergeError("Los dos proveedores son de la misma cuenta.")
+        return replace(
+            self, tax_id=self.tax_id or other.tax_id, address=self.address or other.address
+        )
 
     def __repr__(self) -> str:
         # Muchos proveedores son autónomos: nombre y domicilio son datos personales.

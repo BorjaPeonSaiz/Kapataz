@@ -1,0 +1,68 @@
+// Textos de la ficha de un proveedor (docs/11 §6.3).
+export default {
+  title: "Proveedores",
+  search: "Buscar por nombre o NIF",
+  results: "{count} proveedor | {count} proveedores",
+  loading: "Cargando proveedores",
+  error: "No se han podido cargar los proveedores.",
+  empty: "Todavía no tienes proveedores. Se crean solos al aprobar tu primera compra.",
+  emptySearch: "Ningún proveedor coincide con «{query}».",
+  capped: "Aquí salen {count} como mucho. Si falta alguno, búscalo por su nombre o su NIF.",
+  loadingOne: "Cargando los datos del proveedor",
+  errorOne: "No se han podido cargar los datos del proveedor.",
+  notFound: "Este proveedor ya no existe.",
+  changed:
+    "Este proveedor ha cambiado en otro sitio. Ya ves sus últimos datos: repítelo si hace falta.",
+  readOnly: "Tu suscripción ha terminado. Puedes ver tus proveedores, pero no cambiarlos.",
+  name: "Nombre",
+  taxId: "NIF",
+  address: "Domicilio",
+  noTaxId: "Sin NIF",
+  noAddress: "Sin domicilio",
+  count: "{count} compra | {count} compras",
+  seePurchases: "Ver sus compras",
+  cancel: "Volver",
+  edit: {
+    action: "Corregir datos",
+    title: "Datos del proveedor",
+    keep: "Tus documentos no cambian: conservan lo que llevan impreso.",
+    save: "Guardar",
+    done: "Datos del proveedor guardados.",
+    nameError: "Escribe el nombre del proveedor.",
+    taxIdHint: "Puede ser de otro país.",
+    taxIdError: "El NIF solo lleva letras y números.",
+    duplicate:
+      "Otro proveedor ya tiene ese NIF. No se ha guardado nada. Si es el mismo, vuelve y fusiónalos.",
+  },
+  duplicated: {
+    title: "¿Está repetido?",
+    body: "Si tienes el mismo proveedor dos veces, fusiónalos y sus compras quedarán juntas.",
+  },
+  merge: {
+    action: "Fusionar con otro",
+    title: "Fusionar proveedores",
+    intro: "Elige el proveedor que es el mismo que «{name}».",
+    other: "El otro proveedor",
+    alone: "No tienes ningún otro proveedor con el que fusionarlo.",
+    pickFirst: "Elige antes el otro proveedor.",
+    keep: "¿Con cuál te quedas?",
+    differentTaxId:
+      "Tienen NIF distintos: comprueba que son el mismo. Si llega otra compra con el NIF {taxId}, se creará otra vez.",
+    moves:
+      "Se moverá {count} compra a «{kept}», que conserva sus datos. | Se moverán {count} compras a «{kept}», que conserva sus datos.",
+    fills: "Además, toma del otro el NIF o el domicilio que le falta.",
+    irreversible: "«{absorbed}» se borrará. No se puede deshacer.",
+    confirm: "Fusionar",
+    done: "Proveedores fusionados en «{name}».",
+    changed: "Uno de los dos proveedores ha cambiado en otro sitio. Elígelo otra vez.",
+    gone: "Uno de los dos proveedores ya no existe. Vuelve y búscalo otra vez.",
+  },
+  delete: {
+    action: "Borrar proveedor",
+    title: "¿Borrar «{name}»?",
+    body: "No tiene compras. No se puede deshacer.",
+    confirm: "Borrar",
+    blocked:
+      "Tiene {count} compra, así que no se puede borrar. Puedes fusionarlo con otro o corregir sus datos. | Tiene {count} compras, así que no se puede borrar. Puedes fusionarlo con otro o corregir sus datos.",
+  },
+} as const;

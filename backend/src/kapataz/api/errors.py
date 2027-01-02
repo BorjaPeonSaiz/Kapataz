@@ -180,6 +180,8 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "confirmacion-rapida-no-admitida": (409, "Este documento hay que revisarlo."),
     "proveedor-no-valido": (422, "Los datos del proveedor no son válidos."),
     "proveedor-con-nif-repetido": (409, "Ya hay un proveedor con ese NIF."),
+    "proveedor-con-compras": (409, "El proveedor tiene compras: fusiónalo con otro o corrígelo."),
+    "fusion-no-valida": (422, "Un proveedor no se puede fusionar consigo mismo."),
     "cliente-no-encontrado": (422, "El cliente no existe."),
     "cliente-no-coincide": (409, "El documento trae el NIF de otro cliente."),
     "cliente-no-valido": (422, "Los datos del cliente no son válidos."),

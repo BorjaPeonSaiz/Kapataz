@@ -17,6 +17,7 @@ from hypothesis import strategies as st
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
+from kapataz.domain.customers.errors import InvalidTaxIdError
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.unit_price import UnitPrice
 from kapataz.domain.purchases.cost_price import (
@@ -24,7 +25,11 @@ from kapataz.domain.purchases.cost_price import (
     latest_cost_prices,
     net_unit_price,
 )
-from kapataz.domain.purchases.errors import InvalidPurchaseError, InvalidSupplierError
+from kapataz.domain.purchases.errors import (
+    InvalidPurchaseError,
+    InvalidSupplierError,
+    InvalidSupplierMergeError,
+)
 from kapataz.domain.purchases.ids import PurchaseDocumentId, SupplierId
 from kapataz.domain.purchases.model import (
     CostPriceKind,
@@ -158,6 +163,46 @@ def test_proveedor_y_sus_datos_personales_ocultos() -> None:
             replace(supplier, name=bad)
     with pytest.raises(InvalidSupplierError):
         replace(supplier, created_at=datetime(2026, 11, 20))  # noqa: DTZ001
+
+
+def _supplier(**changes: object) -> Supplier:
+    supplier = Supplier(
+        id=SUPPLIER_A,
+        tenant_id=TENANT,
+        name="Suministros Pérez",
+        tax_id=None,
+        address=None,
+        created_at=APPROVED,
+    )
+    return replace(supplier, **changes)  # type: ignore[arg-type]
+
+
+@pytest.mark.req("RF-CM-02")
+def test_al_fusionar_solo_toma_del_otro_lo_que_le_falta() -> None:
+    complete = _supplier(
+        id=SUPPLIER_B, name="Otro", tax_id=SupplierTaxId("B12345674"), address="Calle Mayor 1"
+    )
+    filled = _supplier().absorb(complete)
+    assert filled == _supplier(tax_id=complete.tax_id, address=complete.address)
+
+    own = _supplier(tax_id=SupplierTaxId("FR12345678901"), address="Rue 1")
+    assert own.absorb(complete) == own
+
+
+@pytest.mark.req("RF-CM-02")
+def test_no_se_fusiona_consigo_mismo_ni_con_el_de_otra_cuenta() -> None:
+    for other in (_supplier(), _supplier(id=SUPPLIER_B, tenant_id=TenantId(uuid4()))):
+        with pytest.raises(InvalidSupplierMergeError):
+            _supplier().absorb(other)
+
+
+@pytest.mark.req("RF-CM-02")
+def test_el_nif_que_escribe_el_usuario_se_normaliza_o_se_rechaza() -> None:
+    assert SupplierTaxId.parse(" es-b12345674 ") == SupplierTaxId("B12345674")
+    assert SupplierTaxId.parse("fr 12345678901").country == "FR"
+    for bad in ("", "¿?", "A" * 21):
+        with pytest.raises(InvalidTaxIdError):
+            SupplierTaxId.parse(bad)
 
 
 # ----------------------------------------------------------------- documento
