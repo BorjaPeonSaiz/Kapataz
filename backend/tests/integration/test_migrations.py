@@ -1742,3 +1742,51 @@ def test_la_0042_guarda_datos_anteriores_sin_dejar_modificarlos_y_se_deshace(cre
     assert asyncio.run(_owner_sql(db, ("SELECT to_regclass('former_party_data')", {}))) == [(None,)]
     assert asyncio.run(_owner_sql(db, ("SELECT id FROM customers", {}))) == [(customer,)]
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+
+
+@pytest.mark.req("RN-11")
+def test_la_0043_suma_los_del_profesional_y_al_deshacerla_solo_se_pierden_esos(create_database):
+    db = create_database()
+    account, other, customer = uuid4(), uuid4(), uuid4()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    insert_professional = (
+        "INSERT INTO professional (tenant_id, name, updated_at) VALUES (:tenant, 'Marta', now())"
+    )
+    insert_customer = (
+        "INSERT INTO customers (id, tenant_id, name, created_at) "
+        "VALUES (:id, :tenant, 'Cliente', now())"
+    )
+    insert_former = (
+        "INSERT INTO former_party_data (id, tenant_id, customer_id, professional_id, kind, value) "
+        "VALUES (gen_random_uuid(), :tenant, :customer, :professional, :kind, :value)"
+    )
+
+    def former(kind: str, *, of_customer: bool = False, professional=account):
+        owner = {"customer": customer, "professional": None}
+        if not of_customer:
+            owner = {"customer": None, "professional": professional}
+        return insert_former, {"tenant": account, "kind": kind, "value": "anterior", **owner}
+
+    asyncio.run(
+        _owner_sql(
+            db,
+            _insert_tenant(account, "standard", None),
+            _insert_tenant(other, "standard", None),
+            (insert_professional, {"tenant": account}),
+            (insert_professional, {"tenant": other}),
+            (insert_customer, {"id": customer, "tenant": account}),
+            former("name", of_customer=True),
+            former("iban"),
+        )
+    )
+    for wrong, constraint in (
+        (former("iban", of_customer=True), "kind"),
+        (former("name", professional=other), "professional"),
+    ):
+        with pytest.raises(DBAPIError, match=f"ck_former_party_data_{constraint}"):
+            asyncio.run(_owner_sql(db, wrong))
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0042_datos_anteriores")))
+    left = "SELECT customer_id, kind FROM former_party_data"
+    assert asyncio.run(_owner_sql(db, (left, {}))) == [(customer, "name")]
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))

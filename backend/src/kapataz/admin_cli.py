@@ -12,8 +12,9 @@ PostgreSQL.
   facturación de una cuenta (RN-F-07, ADR-012) y escribe cada anomalía con su
   clase y sus ids. Sale con 0 si está íntegra, con 2 si tiene anomalías y con 1
   si no se ha podido verificar, para que quien la programe distinga los casos.
-- ``forget-former-data --account-id <uuid>`` quita un dato anterior de un cliente o
-  de un proveedor si alguien pide suprimirlo (S10-54). Lo pide por la entrada estándar.
+- ``forget-former-data --account-id <uuid>`` quita un dato anterior de un cliente, de
+  un proveedor o del profesional si alguien pide suprimirlo (S10-54). Lo pide por la
+  entrada estándar.
 - ``show-settings`` enseña los ajustes de la plataforma y los emails habilitados.
 
 **En ``kapataz-operator``, con el rol ``kapataz_operator``** (K28, ADR-031). Todo
@@ -178,7 +179,7 @@ def _verify_billing_chain(tenant_id: TenantId) -> int:
 
 
 def _forget_former_data(tenant_id: TenantId) -> int:
-    written = _read_line(sys.stdin, "Nombre, NIF o dirección que se quita")
+    written = _read_line(sys.stdin, "Nombre, NIF, dirección, teléfono, email o IBAN que se quita")
 
     async def forget(container: AdminContainer) -> ForgottenData:
         return await container.forget_former_data.execute(tenant_id, written)
@@ -187,8 +188,8 @@ def _forget_former_data(tenant_id: TenantId) -> int:
     # Con error: quien atiende la petición no puede darla por hecha.
     if forgotten.still_registered:
         msg = (
-            "sigue en la ficha de un cliente o de un proveedor. Se corrige allí y después se "
-            "repite esta orden."
+            "sigue en la ficha de un cliente o de un proveedor, o en «Mis datos». Se corrige "
+            "allí y después se repite esta orden."
         )
         raise ValueError(msg)
     if not forgotten.rows:
@@ -198,8 +199,8 @@ def _forget_former_data(tenant_id: TenantId) -> int:
     if forgotten.left:
         sys.stdout.write(
             f"Quien lo tenía conserva {forgotten.left} datos anteriores más, que pueden ser otras "
-            "formas de escribirlo. Pregunta a quien lo pide por sus otros nombres, NIF y "
-            "direcciones, y repite la orden con cada uno.\n"
+            "formas de escribirlo. Pregunta a quien lo pide por sus otros nombres, NIF, "
+            "direcciones, datos de contacto y cuentas, y repite la orden con cada uno.\n"
         )
     return EXIT_OK
 
@@ -382,7 +383,7 @@ def _parser() -> argparse.ArgumentParser:
     verify.add_argument("--account-id", required=True, type=UUID)
     forget = commands.add_parser(
         "forget-former-data",
-        help=f"{tools} Quita un dato anterior de un cliente o proveedor (S10-54).",
+        help=f"{tools} Quita un dato que ya no está en una ficha ni en «Mis datos».",
     )
     forget.add_argument("--account-id", required=True, type=UUID)
     commands.add_parser("show-settings", help=f"{tools} Enseña los ajustes de la plataforma.")

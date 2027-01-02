@@ -19,7 +19,7 @@ Qué fase resuelve cada entrada, en la propuesta 04, §5; el orden de las fases,
 - De S9-04 (revisión de seguridad del Bloque 9, `seguridad-ia`, 23/12/2026; reparto de Borja, mismo día): `transcriptions` es `UNLOGGED` y `deploy/backup-db.sh` ya copia con `--no-unlogged-table-data` (fase 3a). Al enviar las copias fuera del servidor y al archivar el WAL (RNF-15), mantenerlo: el texto dictado no entra en ninguna copia, y una restauración deja la tabla vacía.
 
 - Observación de la revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día: los `traced_parameters` de las propuestas de cobro guardan importe, fecha y forma de pago. No son datos de un cliente identificable por sí solos, pero van junto a la factura: incluirlos en el registro de actividades de tratamiento (RAT) con su plazo de conservación.
-- S10-54-04 (baja; revisión de S10-54, `seguridad-ia`, 02/01/2027): incluir `former_party_data` en el RAT. Finalidad: seguir ocultando a Claude el nombre, el NIF y la dirección que un cliente o un proveedor tuvo antes de corregirse. Plazo: lo que dure su ficha. Supresión: `kapataz-admin forget-former-data`, dato a dato (`docs/operacion/despliegue.md` §4.9). Las preguntas al abogado, en «Terceros».
+- S10-54-04 (baja; revisión de S10-54, `seguridad-ia`, 02/01/2027): incluir `former_party_data` en el RAT. Finalidad: seguir ocultando a Claude el nombre, el NIF y la dirección que un cliente o un proveedor tuvo antes de corregirse, y lo que el profesional tuvo antes en «Mis datos» (también teléfono, email e IBAN). Plazo: lo que dure su ficha; los del profesional, la cuenta. Supresión: `kapataz-admin forget-former-data`, dato a dato (`docs/operacion/despliegue.md` §4.9). Las preguntas al abogado, en «Terceros».
 - Menores de la revisión de cierre del Bloque 6 (`revisor-codigo`, 09/12/2026; reparto de Borja, mismo día): R6-19, middlewares duplicados (con los límites del chat y la prueba de carga de RNF-16).
 - Aplazado del Bloque 8 (propuesta 02, §4; Borja, 16/12/2026), de la revisión de cierre del Bloque 7 (`revisor-codigo`, 15/12/2026) y de las de seguridad:
   - R7-B-04: que no haya dos conceptos activos con el mismo nombre solo lo comprueba la aplicación, comparando en minúsculas; dos altas a la vez pueden crear dos. Índice único parcial sobre los activos, con su migración;
@@ -63,7 +63,8 @@ Qué fase resuelve cada entrada, en la propuesta 04, §5; el orden de las fases,
 - **ADR-028, lo que no es de la campaña de pago** (cierre parcial de ADR-028, `arquitecto-python`, 09/12/2026):
   - La alerta de gasto de IA, con su runbook (ADR-028, «Decisión»), con el resto de la monitorización. Hoy, alcanzar el tope global solo se registra en el log como alerta de la plataforma, sin la cuenta ni cifras.
 - De la revisión de la fase 7a del Bloque 10 (`seguridad-ia`, 02/01/2027):
-  - S10-54 (media), hecho el 02/01/2027 (ADR-030, «Precisiones de S10-54»). Queda fuera lo del propio profesional: al cambiar su nombre, NIF, domicilio, teléfono, email o IBAN, lo anterior sale del diccionario. Borja decidió el 02/01/2027 guardarlo igual, también el nombre comercial, antes de usar datos reales. Va en su propia rama, `fix/datos-anteriores-del-profesional`, con su migración; al hacerlo, ampliar «Dato anterior» en el glosario (`docs/01` y plan maestro, §3.4), ADR-030 y R-17;
+  - S10-54 (media), hecho el 02/01/2027, también con los datos del propio profesional (ADR-030, «Precisiones de S10-54»). Queda medir en la campaña de pago si Claude entiende `[PROFESIONAL_2]`: los prompts solo dicen que `[PROFESIONAL_1]` es el autónomo, y ya pasaba con el nombre comercial;
+  - S10-54-08 (baja; `seguridad-ia`, 02/01/2027): al borrar una cuenta o vaciar una demostración, PostgreSQL recorre `former_party_data` entera, porque sus índices son parciales y empiezan por `tenant_id`. Con pocas filas no se nota. Índices por `tenant_id` y por `professional_id` si la tabla crece;
   - S10-55 (baja): el diccionario se lee al empezar el turno del chat. Si otra pestaña cambia un nombre antes de que acabe, el nuevo solo lo tapa spaCy. Leerlo otra vez antes de cada resultado, con S7-R-03;
   - S10-56 (baja; deducido del orden de los bloqueos, sin reproducir): fusionar proveedores mientras otra pestaña vacía la demostración puede acabar en un 500 por interbloqueo. No se pierde nada. Traducir `40P01` a `datos-modificados`.
 - De las revisiones de la fase 15 del Bloque 10 (`seguridad-ia`, 30/12/2026):
@@ -176,7 +177,7 @@ Borja, 27/12/2026: se aceptan los catálogos cortos en PDF, con un aviso si pasa
 
 Va antes de la 1.0.0. Las entradas de cada fase siguen en la sección «Bloque 10».
 
-- Fase 7b, exportación de datos (RF-CF-03). La gestión de proveedores (S9b-21) fue la 7a. Decidir si el ZIP lleva los datos anteriores de clientes y proveedores (`former_party_data`).
+- Fase 7b, exportación de datos (RF-CF-03). La gestión de proveedores (S9b-21) fue la 7a. Decidir si el ZIP lleva los datos anteriores de clientes, de proveedores y del propio profesional (`former_party_data`).
 - Fase 8, la parte de cerrar la cuenta (RF-AC-06), que antes tiene que ofrecer la exportación.
 - Fases 10 y 11, pago con Stripe y solo lectura.
 - Fase 12, asistente de primer arranque y logotipo. Al final del asistente, «Probar con datos de ejemplo» (`docs/11` §7), con `DemoEnterSheet`.

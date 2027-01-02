@@ -186,7 +186,7 @@ def seed_every_table(
         add_in_review(factory, tenant_id, DocumentKind.SUPPLIER_INVOICE)
     )
     purchase = add_purchase(database, tenant_id, purchase_document.id)
-    # former_party_data: uno del cliente y otro del proveedor.
+    # former_party_data: uno del cliente, otro del proveedor y otro del profesional.
     asyncio.run(_add_former_data(factory, tenant_id, customer_id, purchase.supplier_id))
     return SeededAccount(
         tenant_id=tenant_id,
@@ -221,6 +221,7 @@ async def _add_former_data(
         await uow.set_tenant(tenant_id)
         await uow.customers.former.remember(CustomerId(customer_id), former)
         await uow.suppliers.former.remember(SupplierId(supplier_id), former)
+        await uow.professional.former.remember(tenant_id, former)
         await uow.commit()
 
 

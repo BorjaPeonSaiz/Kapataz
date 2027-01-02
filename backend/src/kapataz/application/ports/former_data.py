@@ -1,7 +1,7 @@
-"""Datos anteriores de los clientes o de los proveedores de la cuenta fijada (S10-54).
+"""Datos anteriores de la cuenta fijada: clientes, proveedores o el profesional (S10-54).
 
 Genérico en el identificador de su dueño para que las ventas no conozcan las
-compras (RN-15). Se van con su cliente o proveedor.
+compras (RN-15). Se van con su dueño. El del profesional es el de su cuenta.
 """
 
 from collections.abc import Collection

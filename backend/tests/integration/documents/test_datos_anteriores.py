@@ -1,4 +1,4 @@
-"""Los datos anteriores de clientes y proveedores se siguen ocultando a Claude (S10-54, RN-11).
+"""Los datos anteriores de la cuenta se siguen ocultando a Claude (S10-54, RN-11).
 
 Cada caso corre con el doble en memoria y con PostgreSQL y el rol de la app (M-08).
 """
@@ -14,17 +14,32 @@ from kapataz.application.interpretation.account_dictionary import UnitOfWorkAcco
 from kapataz.application.ports.pseudonymizer import AliasTable
 from kapataz.application.use_cases.admin.forget_former_data import ForgetFormerData, ForgottenData
 from kapataz.application.use_cases.customers.update_customer import UpdateCustomer
+from kapataz.application.use_cases.professional.save_professional import (
+    ProfessionalData,
+    SaveProfessional,
+)
 from kapataz.application.use_cases.purchases.manage_suppliers import (
     DeleteSupplier,
     MergeSuppliers,
     UpdateSupplier,
 )
+from kapataz.domain.accounts.email_address import EmailAddress
+from kapataz.domain.billing.numbering import Series
 from kapataz.domain.errors import DataModifiedError
 from kapataz.domain.former_data import FormerDataKind, FormerDatum
 from kapataz.domain.purchases.supplier import SupplierTaxId
+from kapataz.domain.settings.iban import Iban
+from kapataz.domain.settings.phone_number import PhoneNumber
+from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
-from tests.billing_support import add_customer, create_account
+from tests.billing_support import (
+    ISSUER_ADDRESS,
+    ISSUER_TAX_ID,
+    SEED_AT,
+    add_customer,
+    create_account,
+)
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
 from tests.integration.persistence.conftest import run_sql
@@ -37,6 +52,17 @@ pytestmark = [pytest.mark.req("RN-11"), pytest.mark.req("RNF-17")]
 # De fuera de la UE: ningún patrón lo reconoce, solo el diccionario (R-17).
 BRITISH = "GB123456789"
 MAX_WAIT_S = 20
+MY_DATA = ProfessionalData(
+    name="Marta Ejemplo Prueba",
+    trade_name="Electricidad Ejemplo",
+    tax_id=ISSUER_TAX_ID,
+    address="Calle Falsa 123, 39001 Santander",
+    phone=PhoneNumber.parse("612 34 56 78"),
+    email=EmailAddress.parse("taller@correo.example"),
+    iban=Iban.parse("ES9121000418450200051332"),
+    payment_days=30,
+    invoice_series=Series.invoices(),
+)
 
 
 @pytest.fixture(params=["memoria", "postgresql"])
@@ -76,6 +102,15 @@ def _merge(factory, kept, absorbed):
             absorbed_lock_version=absorbed.lock_version,
         )
     ).supplier
+
+
+def _save_mine(factory, tenant_id, lock_version, **changes):
+    """Guarda «Mis datos» y devuelve el ``lock_version`` nuevo. La cuenta nace con el 1."""
+    save = SaveProfessional(factory, FrozenClock(SEED_AT), FakeSubscriptions())
+    data = replace(MY_DATA, **changes)
+    view = asyncio.run(save.execute(tenant_id, data, lock_version=lock_version))
+    assert view.professional is not None
+    return view.professional.lock_version
 
 
 def _forget(factory, tenant_id, written):
@@ -131,6 +166,114 @@ def test_lo_que_tenia_un_proveedor_sigue_tapado_tras_varias_correcciones(factory
     assert sent.count("[PROVEEDOR_") == 3
     assert BRITISH not in sent
     assert "Ferralla" not in sent
+
+
+@pytest.mark.req("RF-CF-01")
+def test_lo_que_tenia_el_profesional_sigue_tapado_al_cambiarlo(factory, tenant_id):
+    version = _save_mine(factory, tenant_id, 1)
+    _save_mine(
+        factory,
+        tenant_id,
+        version,
+        name="Renombrada Del Todo",
+        trade_name=None,
+        tax_id=None,
+        address=None,
+        phone=None,
+        email=None,
+        iban=None,
+    )
+    printed = {
+        "PROFESIONAL": ("Marta Ejemplo Prueba", "Electricidad Ejemplo", "Renombrada Del Todo"),
+        "NIF": (str(ISSUER_TAX_ID),),
+        "DIRECCION": ("Calle Falsa 123, 39001 Santander",),
+        "TELEFONO": ("612 34 56 78",),
+        "EMAIL": ("taller@correo.example",),
+        "IBAN": ("ES91 2100 0418 4502 0005 1332",),
+    }
+
+    dictionary = asyncio.run(UnitOfWorkAccountDictionary(factory).for_tenant(tenant_id))
+
+    for kind, values in printed.items():
+        for value in values:
+            text = f"Datos: {value}."
+            sent = asyncio.run(
+                FakePseudonymizer().pseudonymize(text, dictionary=dictionary, aliases=AliasTable())
+            ).text
+            assert sent == f"Datos: [{kind}_1]."
+    # Salvo los nombres, los patrones también los verían: que los lleve el diccionario.
+    mine = [party for party in dictionary.parties if party.former]
+    assert {
+        value
+        for party in mine
+        for values in (party.tax_ids, party.addresses, party.phones, party.emails, party.ibans)
+        for value in values
+    } == {
+        str(ISSUER_TAX_ID),
+        ISSUER_ADDRESS,
+        "Calle Falsa 123, 39001 Santander",
+        "+34612345678",
+        "taller@correo.example",
+        "ES9121000418450200051332",
+    }
+
+
+@pytest.mark.req("RF-CF-01")
+def test_guardar_mis_datos_sin_cambiarlos_no_guarda_nada_anterior(factory, tenant_id):
+    version = _save_mine(factory, tenant_id, 1)
+    before = _former(factory, tenant_id, "professional")
+
+    _save_mine(factory, tenant_id, version, payment_days=15)
+
+    assert _former(factory, tenant_id, "professional") == before
+
+
+@pytest.mark.req("RF-CF-01")
+def test_un_conflicto_en_mis_datos_no_guarda_nada_anterior(factory, tenant_id):
+    with pytest.raises(DataModifiedError):
+        _save_mine(factory, tenant_id, 7)
+
+    assert _former(factory, tenant_id, "professional") == ()
+
+
+@pytest.mark.req("RN-10")
+@pytest.mark.owasp("A01")
+def test_los_del_profesional_de_otra_cuenta_ni_se_leen_ni_se_quitan(factory, tenant_id):
+    other = asyncio.run(create_account(factory))
+    version = _save_mine(factory, other, 1)
+    _save_mine(factory, other, version, trade_name=None)
+
+    assert _former(factory, tenant_id, "professional") == ()
+    assert "Electricidad" in _sent(factory, tenant_id, "Electricidad Ejemplo")
+    assert _forget(factory, tenant_id, "Electricidad Ejemplo") == ForgottenData()
+    assert FormerDatum(FormerDataKind.NAME, "Electricidad Ejemplo") in _former(
+        factory, other, "professional"
+    )
+
+
+@pytest.mark.req("RNF-01")
+def test_se_quita_uno_del_profesional_cuando_ya_no_esta_en_mis_datos(factory, tenant_id):
+    version = _save_mine(factory, tenant_id, 1)
+    before = len(_former(factory, tenant_id, "professional"))
+    for written in ("electricidad ejemplo", "612-345-678", "es91 2100 0418 4502 0005 1332"):
+        assert _forget(factory, tenant_id, written) == ForgottenData(still_registered=True)
+
+    _save_mine(factory, tenant_id, version, phone=None, email=None)
+
+    assert _forget(factory, tenant_id, "612-345-678") == ForgottenData(rows=1, left=before + 1)
+    assert FormerDatum(FormerDataKind.EMAIL, "taller@correo.example") in _former(
+        factory, tenant_id, "professional"
+    )
+
+
+def test_cabe_el_email_mas_largo(factory, tenant_id):
+    longest = EmailAddress.parse("a" * (254 - len("@correo.example")) + "@correo.example")
+    version = _save_mine(factory, tenant_id, 1, email=longest)
+    _save_mine(factory, tenant_id, version)
+
+    assert FormerDatum(FormerDataKind.EMAIL, str(longest)) in _former(
+        factory, tenant_id, "professional"
+    )
 
 
 def test_volver_a_un_dato_de_antes_no_lo_repite(factory, tenant_id):
@@ -316,25 +459,31 @@ def test_quitar_un_dato_espera_a_la_fusion_que_lo_esta_copiando(app_factory, dat
     )
 
 
-@pytest.mark.parametrize("side", ["customers", "suppliers"])
+@pytest.mark.parametrize("side", ["customers", "suppliers", "professional"])
 def test_las_lecturas_usan_el_indice_de_su_lado(app_factory, database, side):
     """En cada turno del chat y en cada documento se leen los de la cuenta, no la tabla entera."""
     accounts = [uuid4() for _ in range(20)]
     owner = side.removesuffix("s")
+    # El profesional es uno por cuenta: los mismos 500 datos anteriores, todos suyos.
+    mine = side == "professional"
+    owner_id_column, each = ("tenant_id", 500) if mine else ("id", 10)
     statements = (
         (
             "INSERT INTO tenants (id, name, kind, parent_tenant_id, created_at) "
             "SELECT id, NULL, 'standard', NULL, now() FROM unnest(CAST(:ids AS uuid[])) AS id"
         ),
-        (
+        "INSERT INTO professional (tenant_id, name, updated_at) "
+        "SELECT id, 'Nombre', now() FROM unnest(CAST(:ids AS uuid[])) AS id"
+        if mine
+        else (
             f"INSERT INTO {side} (id, tenant_id, name, created_at) "
             "SELECT gen_random_uuid(), t.id, 'Nombre ' || g, now() "
             "FROM unnest(CAST(:ids AS uuid[])) AS t(id) CROSS JOIN generate_series(1, 50) g"
         ),
         (
             f"INSERT INTO former_party_data (id, tenant_id, {owner}_id, kind, value) "
-            "SELECT gen_random_uuid(), o.tenant_id, o.id, 'name', 'Anterior ' || g "
-            f"FROM {side} o CROSS JOIN generate_series(1, 10) g "
+            f"SELECT gen_random_uuid(), o.tenant_id, o.{owner_id_column}, 'name', 'Anterior ' || g "
+            f"FROM {side} o CROSS JOIN generate_series(1, {each}) g "
             "WHERE o.tenant_id = ANY (CAST(:ids AS uuid[]))"
         ),
     )
@@ -344,7 +493,7 @@ def test_las_lecturas_usan_el_indice_de_su_lado(app_factory, database, side):
     [(owner_id,)] = run_sql(
         database,
         OWNER_ROLE,
-        f"SELECT id FROM {side} WHERE tenant_id = :tenant LIMIT 1",
+        f"SELECT {owner_id_column} FROM {side} WHERE tenant_id = :tenant LIMIT 1",
         {"tenant": accounts[0]},
     )
 

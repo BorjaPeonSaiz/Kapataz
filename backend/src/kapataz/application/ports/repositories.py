@@ -51,6 +51,11 @@ class SeriesCounter:
 
 
 class ProfessionalRepository(Protocol):
+    @property
+    def former(self) -> FormerDataRepository[TenantId]:
+        """Lo que tenía antes de cambiarlo, para el diccionario de seudónimos (S10-54)."""
+        ...
+
     async def get(self) -> Professional | None:
         """Datos del profesional de la cuenta, o None si aún no los ha dado."""
         ...

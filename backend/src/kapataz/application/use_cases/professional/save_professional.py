@@ -8,6 +8,8 @@ La cabeza de la cadena se bloquea antes de leer nada, como al emitir: así una
 emisión a la vez no puede numerar con la serie o firmar con el NIF que se
 están cambiando. Dos guardados a la vez se ordenan igual, y el segundo ve el
 ``lock_version`` del primero.
+
+Lo que tenía antes se guarda para seguir ocultándolo a Claude (S10-54).
 """
 
 from dataclasses import dataclass, field
@@ -22,6 +24,7 @@ from kapataz.domain.billing.numbering import Series
 from kapataz.domain.clock import Clock
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.errors import DataModifiedError
+from kapataz.domain.former_data import replaced_professional_data
 from kapataz.domain.settings.iban import Iban
 from kapataz.domain.settings.phone_number import PhoneNumber
 from kapataz.domain.settings.professional import (
@@ -97,6 +100,10 @@ class SaveProfessional:
                 printed_numbers=await uow.billing_queries.printed_invoice_numbers(year),
             )
             saved = await uow.professional.save(changed)
+            if current is not None:
+                await uow.professional.former.remember(
+                    tenant_id, replaced_professional_data(current, saved)
+                )
             view = await professional_view(uow, saved, year)
             await uow.commit()
         return view

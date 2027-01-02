@@ -14,6 +14,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from kapataz.application.ports.pseudonymizer import (
+    ALIAS_PATTERN,
     AccountDictionary,
     AliasKind,
     AliasTable,
@@ -68,6 +69,60 @@ def test_diccionario_sustituye_los_datos_registrados_y_sus_variantes():
     assert output.count("[CLIENTE_1]") == 2
     assert table.restore("[CLIENTE_1]") == "Edificaciones Cuadrado S.L."
     assert table.restore("[NIF_2]") == "B39145198"
+
+
+@pytest.mark.req("RNF-17")
+@pytest.mark.parametrize(
+    ("registered", "printed"),
+    [
+        ("+34942311045", "(942) 31 10 45"),
+        ("+34942311045", "942/311045"),
+        ("+34942311045", "942 - 311045"),
+        ("+34942311045", "(+34) 942 311 045"),
+        ("+34612345678", "wa.me/34612345678"),
+        ("+442079460958", "+44 20 7946 0958"),
+        ("+442079460958", "0044 20 7946 0958"),
+        ("+442079460958", "(+44) 20 7946 0958"),
+        ("+442079460958", "0044-20-7946-0958"),
+    ],
+)
+def test_un_telefono_registrado_se_sustituye_como_se_imprima(registered, printed):
+    party = KnownParty(role=PartyRole.PROFESSIONAL, names=("Ana Ruiz",), phones=(registered,))
+
+    output, table = _run(f"Tel. {printed}.", AccountDictionary((party,)))
+
+    assert "[TELEFONO_1]" in output
+    # «wa.me» se toma además por un email: fuera de los seudónimos no queda ninguna cifra.
+    assert not any(char.isdigit() for char in ALIAS_PATTERN.sub("", output))
+    assert table.restore("[TELEFONO_1]") == registered
+
+
+@pytest.mark.req("RNF-17")
+def test_otro_numero_parecido_al_telefono_registrado_no_se_toma_por_el():
+    party = KnownParty(role=PartyRole.PROFESSIONAL, names=("Ana Ruiz",), phones=("+442079460958",))
+    text = "Pedido 4420794609581 y 14420 79460958"
+
+    assert _run(text, AccountDictionary((party,)))[0] == text
+
+
+@pytest.mark.req("RNF-17")
+@pytest.mark.parametrize(
+    "printed",
+    [
+        "ES91 2100 0418 4502 0005 1332",
+        "2100 0418 4502 0005 1332",
+        "2100-0418-45-0200051332",
+        "21000418450200051332",
+    ],
+)
+def test_la_cuenta_registrada_se_sustituye_tambien_sin_el_iban(printed):
+    registered = "ES9121000418450200051332"
+    party = KnownParty(role=PartyRole.PROFESSIONAL, names=("Ana Ruiz",), ibans=(registered,))
+
+    output, table = _run(f"Nº de cuenta: {printed}.", AccountDictionary((party,)))
+
+    assert output == "Nº de cuenta: [IBAN_1]."
+    assert table.restore("[IBAN_1]") == registered
 
 
 def test_diccionario_sin_distinguir_tildes_ni_espacios():

@@ -200,15 +200,15 @@ Después entra en `/plataforma`, que no tiene enlace desde la app, con el email,
 
 Si pierde el móvil, `renew-platform-admin` le da otro segundo factor y cierra sus sesiones. Con `--new-password`, cambia además la contraseña.
 
-### 4.9 Quitar un dato anterior de un cliente o proveedor
+### 4.9 Quitar un dato anterior
 
-Cuando se corrige una ficha o se fusionan dos proveedores, lo que tenían antes se guarda solo para seguir ocultándolo a Claude (ADR-030, «Precisiones de S10-54»). Ninguna pantalla lo enseña, así que si alguien pide que se suprima, se quita desde el servidor:
+Cuando se corrige una ficha, se fusionan dos proveedores o el titular cambia «Mis datos», lo que había antes se guarda solo para seguir ocultándolo a Claude (ADR-030, «Precisiones de S10-54»). Ninguna pantalla lo enseña, así que si alguien pide que se suprima, se quita desde el servidor:
 
 ```sh
 sh deploy/compose.sh run --rm kapataz-tools kapataz-admin forget-former-data --account-id <uuid>
 ```
 
-Pide el nombre, el NIF o la dirección, uno cada vez, tal como estaba escrito; no importan las mayúsculas, las tildes, los espacios de más ni los separadores del NIF. Si quien lo tenía conserva más datos anteriores, dice cuántos, sin enseñarlos: suelen ser otras formas de escribir el nombre, así que hay que pedir las que falten y repetir la orden. Si no encuentra nada, sale con error. Si el dato aún está en una ficha, no quita nada y también sale con error: el titular de la cuenta tiene que corregirla antes. Al hacerlo se guarda como anterior, y entonces se quita.
+Pide el nombre, el NIF, la dirección, el teléfono, el email o el IBAN, uno cada vez, tal como estaba escrito; no importan las mayúsculas, las tildes, los espacios de más ni los separadores del NIF, del teléfono o del IBAN. Si quien lo tenía conserva más datos anteriores, dice cuántos, sin enseñarlos: suelen ser otras formas de escribir el nombre, así que hay que pedir las que falten y repetir la orden. Si no encuentra nada, sale con error. Si el dato aún está en una ficha o en «Mis datos», no quita nada y también sale con error: el titular de la cuenta tiene que corregirla antes. Al hacerlo se guarda como anterior, y entonces se quita.
 
 ## 5. Despliegue normal
 

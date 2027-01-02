@@ -6,13 +6,14 @@ cuenta la elige quien opera, y la API no la importa.
 """
 
 from dataclasses import dataclass
+from itertools import chain
 from typing import Final
 
 from kapataz.application.ports.former_data import FormerDataRepository
 from kapataz.application.ports.purchases import PurchaseUnitOfWork, PurchaseUnitOfWorkFactory
 from kapataz.domain.accounts.errors import TenantNotFoundError
 from kapataz.domain.accounts.model import TenantId
-from kapataz.domain.former_data import PartyData, party_data
+from kapataz.domain.former_data import PartyData, party_data, professional_data
 
 # Muchas más fichas de las que puede tener una cuenta: se miran todas.
 _EVERYONE: Final = 1_000_000
@@ -20,7 +21,7 @@ _EVERYONE: Final = 1_000_000
 
 @dataclass(frozen=True, slots=True)
 class ForgottenData:
-    """Cuántas filas se han borrado. Ninguna si el dato sigue en una ficha.
+    """Cuántas filas se han borrado. Ninguna si el dato sigue en una ficha o en «Mis datos».
 
     ``left``: cuántos datos anteriores conservan quienes lo tenían. Pueden ser
     otras grafías del mismo nombre, y nadie las ve.
@@ -38,8 +39,8 @@ class ForgetFormerData:
     async def execute(self, tenant_id: TenantId, written: str) -> ForgottenData:
         """Borra el dato ``written`` de todos los que lo tuvieron.
 
-        Si alguien lo tiene aún en su ficha no borra nada: al corregirla se
-        volvería a guardar.
+        Si alguien lo tiene aún en su ficha, o el profesional en sus datos, no
+        borra nada: al corregirlo se volvería a guardar.
         """
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
@@ -51,17 +52,22 @@ class ForgetFormerData:
                 return ForgottenData(still_registered=True)
             customer_rows, customers_left = await _forget(uow.customers.former, written)
             supplier_rows, suppliers_left = await _forget(uow.suppliers.former, written)
+            own_rows, own_left = await _forget(uow.professional.former, written)
             await uow.commit()
         return ForgottenData(
-            rows=customer_rows + supplier_rows, left=customers_left + suppliers_left
+            rows=customer_rows + supplier_rows + own_rows,
+            left=customers_left + suppliers_left + own_left,
         )
 
 
 async def _is_registered(uow: PurchaseUnitOfWork, written: str) -> bool:
     customers = await uow.customers.list_all(limit=_EVERYONE)
     suppliers = await uow.suppliers.list_all(limit=_EVERYONE)
+    professional = await uow.professional.get()
     parties: tuple[PartyData, ...] = (*customers, *suppliers)
-    return any(datum.is_written_as(written) for party in parties for datum in party_data(party))
+    own = () if professional is None else professional_data(professional)
+    registered = chain(own, *(party_data(party) for party in parties))
+    return any(datum.is_written_as(written) for datum in registered)
 
 
 async def _forget[OwnerId](former: FormerDataRepository[OwnerId], written: str) -> tuple[int, int]:
