@@ -1670,3 +1670,40 @@ def test_la_0040_admite_el_contador_del_aviso_y_se_deshace_con_el(create_databas
     scopes = "SELECT scope FROM auth_throttles"
     assert asyncio.run(_owner_sql(db, (scopes, {}))) == [("platform_code",)]
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+
+
+@pytest.mark.req("RF-CM-02")
+def test_la_0041_deja_corregir_los_proveedores_que_ya_hay_y_se_deshace_sin_perderlos(
+    create_database,
+):
+    db = create_database()
+    account, supplier = uuid4(), uuid4()
+    before = "0040_aviso_al_superadministrador"
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, before)))
+    insert = (
+        "INSERT INTO suppliers (id, tenant_id, name, created_at) "
+        "VALUES (:id, :tenant, 'Suministros', now())"
+    )
+    asyncio.run(
+        _owner_sql(
+            db,
+            _insert_tenant(account, "standard", None),
+            (insert, {"id": supplier, "tenant": account}),
+        )
+    )
+    privileges = (
+        "SELECT has_column_privilege('kapataz_app', 'suppliers', 'name', 'UPDATE'), "
+        "has_column_privilege('kapataz_app', 'suppliers', 'tenant_id', 'UPDATE'), "
+        "has_table_privilege('kapataz_app', 'suppliers', 'DELETE')"
+    )
+    assert asyncio.run(_owner_sql(db, (privileges, {}))) == [(False, False, False)]
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (privileges, {}))) == [(True, False, True)]
+    versions = "SELECT id, lock_version FROM suppliers"
+    assert asyncio.run(_owner_sql(db, (versions, {}))) == [(supplier, 0)]
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, before)))
+    assert asyncio.run(_owner_sql(db, (privileges, {}))) == [(False, False, False)]
+    assert asyncio.run(_owner_sql(db, ("SELECT id FROM suppliers", {}))) == [(supplier,)]
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))

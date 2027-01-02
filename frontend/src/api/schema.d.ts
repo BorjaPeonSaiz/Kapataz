@@ -1381,6 +1381,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/suppliers/{supplier_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Un proveedor con sus datos y cuántas compras tiene */
+        get: operations["get_supplier_api_suppliers__supplier_id__get"];
+        /**
+         * Corrige el nombre, el NIF y el domicilio de un proveedor
+         * @description Sus documentos no cambian. El NIF puede ser extranjero. 409 `/problemas/datos-modificados` si cambió desde que se leyó, o `/problemas/proveedor-con-nif-repetido`. 422 `/problemas/proveedor-no-valido` o `/problemas/nif-no-valido`. 403 `/problemas/suscripcion-inactiva` (RN-12).
+         */
+        put: operations["update_supplier_api_suppliers__supplier_id__put"];
+        post?: never;
+        /**
+         * Borra un proveedor sin compras
+         * @description 409 `/problemas/proveedor-con-compras` si tiene alguna, o `/problemas/datos-modificados` si cambió desde que se leyó. 403 `/problemas/suscripcion-inactiva` (RN-12).
+         */
+        delete: operations["delete_supplier_api_suppliers__supplier_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/suppliers/{supplier_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fusiona otro proveedor en este. No se puede deshacer
+         * @description Las compras del otro pasan a este, y el otro se borra. Este conserva sus datos y solo toma del otro el NIF o el domicilio que le falten. 409 `/problemas/datos-modificados` si alguno de los dos cambió desde que se leyó. 422 `/problemas/fusion-no-valida` consigo mismo, o `/problemas/proveedor-no-encontrado` si el otro no existe. 403 `/problemas/suscripcion-inactiva` (RN-12).
+         */
+        post: operations["merge_suppliers_api_suppliers__supplier_id__merge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/professional": {
         parameters: {
             query?: never;
@@ -5302,10 +5347,56 @@ export interface components {
             /** Similar */
             similar: components["schemas"]["SupplierOut"][];
         };
+        /**
+         * SupplierDetailOut
+         * @description La ficha de un proveedor (``docs/11`` §6.3).
+         */
+        SupplierDetailOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Tax Id
+             * @description Puede ser extranjero (RF-CM-02).
+             */
+            tax_id: string | null;
+            /** Address */
+            address: string | null;
+            /** Lock Version */
+            lock_version: number;
+            /**
+             * Purchase Count
+             * @description Sus compras, de cualquier clase. Solo se borra con 0.
+             */
+            purchase_count: number;
+        };
         /** SupplierListOut */
         SupplierListOut: {
             /** Items */
             items: components["schemas"]["SupplierSummaryOut"][];
+        };
+        /** SupplierMergeIn */
+        SupplierMergeIn: {
+            /**
+             * Absorbed Id
+             * Format: uuid
+             * @description El que desaparece: sus compras pasan al de la ruta.
+             */
+            absorbed_id: string;
+            /**
+             * Lock Version
+             * @description El `lock_version` leído del que se queda.
+             */
+            lock_version: number;
+            /**
+             * Absorbed Lock Version
+             * @description El `lock_version` leído del que desaparece.
+             */
+            absorbed_lock_version: number;
         };
         /** SupplierOut */
         SupplierOut: {
@@ -5338,6 +5429,23 @@ export interface components {
              * @description Distingue a dos proveedores con el mismo nombre.
              */
             tax_id: string | null;
+        };
+        /**
+         * SupplierUpdateIn
+         * @description La edición manda los tres datos: un campo que falta no borra nada por descuido.
+         */
+        SupplierUpdateIn: {
+            /** Name */
+            name: string;
+            /** Tax Id */
+            tax_id: string | null;
+            /** Address */
+            address: string | null;
+            /**
+             * Lock Version
+             * @description El `lock_version` que se leyó.
+             */
+            lock_version: number;
         };
         /** SupportOut */
         SupportOut: {
@@ -10777,6 +10885,283 @@ export interface operations {
             };
             /** @description Sin sesión o credenciales incorrectas */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_supplier_api_suppliers__supplier_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplier_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierDetailOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_supplier_api_suppliers__supplier_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplier_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierDetailOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_supplier_api_suppliers__supplier_id__delete: {
+        parameters: {
+            query: {
+                /** @description El `lock_version` que se leyó. */
+                lock_version: number;
+            };
+            header?: never;
+            path: {
+                supplier_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    merge_suppliers_api_suppliers__supplier_id__merge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplier_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierMergeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierDetailOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

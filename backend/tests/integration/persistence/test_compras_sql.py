@@ -479,17 +479,20 @@ def test_la_compra_es_una_por_documento(app_factory, database, purchase):
 
 
 @pytest.mark.req("RF-CM-02")
-def test_la_app_no_modifica_ni_borra_proveedores(database, purchase):
+def test_de_un_proveedor_la_app_solo_cambia_su_ficha_y_no_lo_borra_con_compras(database, purchase):
+    """Desde la migración 0041 se corrige; lo que lo identifica sigue fuera de su alcance."""
     tenant_id, _, seeded, _ = purchase
-    for statement in (
-        "UPDATE suppliers SET name = 'Otro' WHERE id = :id",
-        "DELETE FROM suppliers WHERE id = :id",
+    for statement, sqlstate in (
+        ("UPDATE suppliers SET id = gen_random_uuid() WHERE id = :id", _INSUFFICIENT_PRIVILEGE),
+        ("UPDATE suppliers SET tenant_id = :id WHERE id = :id", _INSUFFICIENT_PRIVILEGE),
+        ("UPDATE suppliers SET created_at = now() WHERE id = :id", _INSUFFICIENT_PRIVILEGE),
+        ("DELETE FROM suppliers WHERE id = :id", _FOREIGN_KEY_VIOLATION),
     ):
         rejection = attempt(
             database, APP_ROLE, [(statement, {"id": seeded.supplier_id})], tenant_id=tenant_id
         )
         assert rejection is not None, statement
-        assert rejection.sqlstate == _INSUFFICIENT_PRIVILEGE
+        assert rejection.sqlstate == sqlstate, statement
 
 
 # ---------------------------------------------------------------- aprobación (migración 0030)

@@ -175,6 +175,12 @@ from kapataz.application.use_cases.prices.propose_quote_lines import ProposeQuot
 from kapataz.application.use_cases.professional.get_professional import GetProfessional
 from kapataz.application.use_cases.professional.save_professional import SaveProfessional
 from kapataz.application.use_cases.purchases.list_purchases import ListPurchases
+from kapataz.application.use_cases.purchases.manage_suppliers import (
+    DeleteSupplier,
+    GetSupplier,
+    MergeSuppliers,
+    UpdateSupplier,
+)
 from kapataz.application.use_cases.purchases.search_suppliers import SearchSuppliers
 from kapataz.application.use_cases.purge_access_data import PurgeAccessData
 from kapataz.application.use_cases.purge_account_files import PurgeAccountFiles
@@ -464,6 +470,10 @@ def build_services(
         search_customers=SearchCustomers(uow_factory),
         list_purchases=ListPurchases(uow_factory),
         search_suppliers=SearchSuppliers(uow_factory),
+        get_supplier=GetSupplier(uow_factory),
+        update_supplier=UpdateSupplier(uow_factory, subscriptions),
+        merge_suppliers=MergeSuppliers(uow_factory, subscriptions),
+        delete_supplier=DeleteSupplier(uow_factory, subscriptions),
         create_customer=CreateCustomer(uow_factory, clock, subscriptions),
         get_customer=GetCustomer(uow_factory),
         update_customer=UpdateCustomer(uow_factory, subscriptions),

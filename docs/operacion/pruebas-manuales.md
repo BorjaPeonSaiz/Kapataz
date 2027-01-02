@@ -14,8 +14,9 @@ Aquí se guardan los manuales de todas las pruebas que solo puede hacer una pers
 | 4 | [«Guardar» en una rectificativa](#4-guardar-en-una-rectificativa) | 3 min | Nada |
 | 5 | [Aviso de versión nueva](#5-aviso-de-versión-nueva) | 5 min | Que Claude publique otra versión en local |
 | 6 | [Recuperar la contraseña](#6-recuperar-la-contraseña) | 5 min | Correo de verdad: en el servidor |
-| 7 | [Móvil real, Android](prueba-moviles.md) | 25 min | El Android de Borja |
-| 8 | [Móvil real, iPhone](prueba-moviles.md) | 15 min | Un iPhone: más adelante, sin fecha |
+| 7 | [Proveedores](#7-proveedores) | 8 min | Nada |
+| 8 | [Móvil real, Android](prueba-moviles.md) | 25 min | El Android de Borja |
+| 9 | [Móvil real, iPhone](prueba-moviles.md) | 15 min | Un iPhone: más adelante, sin fecha |
 
 Las fotos y las grabaciones reales no son pruebas de pantalla, sino medidas: siguen en [`pendientes.md`](../pendientes.md), en las excepciones de los Bloques 9 y 9b.
 
@@ -135,6 +136,29 @@ En local no sale ningún correo, así que esta se hace en el servidor, con el pr
 4. Entra con la contraseña nueva.
    - ✅ Entra, y te ha llegado otro correo que avisa del cambio, con la dirección de soporte.
 
+## 7. Proveedores
+
+La cuenta de `local-demo.sh` no trae compras: aquí hace falta una sin datos de ejemplo, o vaciarlos antes con «Vaciar datos de ejemplo».
+
+1. En «Más» o «Cuenta», pulsa «Probar con datos de ejemplo», elige «Electricista» y pulsa «Preparar y entrar».
+   - ✅ Sale la banda «Demostración».
+2. Ve a «Compras» y pulsa «Proveedores».
+   - ✅ Salen los proveedores por orden alfabético, con su NIF.
+3. Escribe parte de un nombre en el buscador, sin acentos.
+   - ✅ Quedan solo los que lo llevan.
+4. Abre uno y pulsa «Corregir datos». Cambia el nombre y pulsa «Guardar».
+   - ✅ La ficha enseña el nombre nuevo y «Datos del proveedor guardados.»
+5. Pulsa «Ver sus compras», abre una y mira el documento.
+   - ✅ En la lista sale el nombre nuevo. El documento conserva el que lleva impreso.
+6. Vuelve a la ficha y pulsa «Fusionar con otro». Elige otro proveedor.
+   - ✅ Se ven los datos de los dos, cuántas compras se mueven y que no se puede deshacer. Si los NIF son distintos, lo avisa.
+7. Elige con cuál te quedas y pulsa «Fusionar».
+   - ✅ Se abre la ficha del que se queda, con las compras de los dos. El otro ya no está en la lista.
+8. Mira un proveedor con compras.
+   - ✅ No ofrece borrarlo, y dice por qué.
+9. En «Ver sus compras», abre la única compra de un proveedor que no hayas fusionado, exclúyela y vuelve a su ficha.
+   - ✅ Ahora sale «Borrar proveedor». Al confirmarlo, vuelve a la lista sin él.
+
 ## Contestar
 
 ```text
@@ -144,6 +168,7 @@ En local no sale ningún correo, así que esta se hace en el servidor, con el pr
 4 Guardar en una rectificativa: bien / mal
 5 Versión nueva: bien / mal
 6 Recuperar la contraseña: bien / mal
-7 Android: la lista de prueba-moviles.md
-8 iPhone: la lista de prueba-moviles.md
+7 Proveedores: bien / mal (paso y qué ha salido)
+8 Android: la lista de prueba-moviles.md
+9 iPhone: la lista de prueba-moviles.md
 ```

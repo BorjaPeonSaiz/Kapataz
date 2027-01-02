@@ -8,17 +8,24 @@ from datetime import date
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from kapataz.api.schemas.cursor import decode_cursor, encode_cursor
 from kapataz.api.schemas.documents import MoneyText
 from kapataz.application.ports.purchases import PurchaseCursor, PurchaseListItem
 from kapataz.application.use_cases.purchases.list_purchases import PurchasePage
+from kapataz.application.use_cases.purchases.manage_suppliers import SupplierDetail
+from kapataz.domain.aeat_limits import MAX_PARTY_NAME_LENGTH
+from kapataz.domain.customers.model import MAX_ADDRESS_LENGTH
 from kapataz.domain.purchases.ids import PurchaseDocumentId
 from kapataz.domain.purchases.supplier import Supplier
 from kapataz.domain.purchases.totals import PurchaseTotals
 
 PurchaseKindValue = Literal["invoice", "delivery_note", "offer"]
+# PostgreSQL no admite el carácter nulo en un texto.
+NO_NUL = r"^[^\x00]*$"
+# Con espacios o guiones entre medias: se normaliza después.
+_MAX_TAX_ID_INPUT = 30
 
 
 class PurchaseSupplierOut(BaseModel):
@@ -71,6 +78,40 @@ class SupplierListOut(BaseModel):
     items: list[SupplierSummaryOut]
 
 
+class SupplierDetailOut(BaseModel):
+    """La ficha de un proveedor (``docs/11`` §6.3)."""
+
+    id: UUID
+    name: str
+    tax_id: str | None = Field(description="Puede ser extranjero (RF-CM-02).")
+    address: str | None
+    lock_version: int
+    purchase_count: int = Field(
+        ge=0, description="Sus compras, de cualquier clase. Solo se borra con 0."
+    )
+
+
+class _Input(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class SupplierUpdateIn(_Input):
+    """La edición manda los tres datos: un campo que falta no borra nada por descuido."""
+
+    name: str = Field(min_length=1, max_length=MAX_PARTY_NAME_LENGTH, pattern=NO_NUL)
+    tax_id: str | None = Field(max_length=_MAX_TAX_ID_INPUT)
+    address: str | None = Field(max_length=MAX_ADDRESS_LENGTH, pattern=NO_NUL)
+    lock_version: int = Field(ge=0, description="El `lock_version` que se leyó.")
+
+
+class SupplierMergeIn(_Input):
+    absorbed_id: UUID = Field(description="El que desaparece: sus compras pasan al de la ruta.")
+    lock_version: int = Field(ge=0, description="El `lock_version` leído del que se queda.")
+    absorbed_lock_version: int = Field(
+        ge=0, description="El `lock_version` leído del que desaparece."
+    )
+
+
 def purchase_page_out(page: PurchasePage) -> PurchasePageOut:
     return PurchasePageOut(
         items=[_summary_out(item) for item in page.items],
@@ -84,6 +125,18 @@ def supplier_summary_out(supplier: Supplier) -> SupplierSummaryOut:
         id=supplier.id,
         name=supplier.name,
         tax_id=None if supplier.tax_id is None else str(supplier.tax_id),
+    )
+
+
+def supplier_detail_out(detail: SupplierDetail) -> SupplierDetailOut:
+    supplier = detail.supplier
+    return SupplierDetailOut(
+        id=supplier.id,
+        name=supplier.name,
+        tax_id=None if supplier.tax_id is None else str(supplier.tax_id),
+        address=supplier.address,
+        lock_version=supplier.lock_version,
+        purchase_count=detail.purchase_count,
     )
 
 

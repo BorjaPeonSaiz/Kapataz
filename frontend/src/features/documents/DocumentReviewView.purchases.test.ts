@@ -240,6 +240,32 @@ describe("revisión: una compra", () => {
     expect(w.text()).not.toContain("Del histórico");
   });
 
+  it("si el elegido ya no existe, lo dice y deja elegir otra vez req('RF-CM-02')", async () => {
+    api.getSupplierCandidates.mockResolvedValue({
+      ok: true,
+      data: { same_tax_id: null, similar: [SUPPLIER] },
+    });
+    await open(of("factura_proveedor", { status: "ready" }));
+    await w.get(`input[type="radio"][value="${SUPPLIER.id}"]`).setValue(true);
+    api.approveDocument.mockResolvedValue({
+      ok: false,
+      status: 422,
+      type: PROBLEM.supplierNotFound,
+    });
+    api.getSupplierCandidates.mockResolvedValue({
+      ok: true,
+      data: { same_tax_id: null, similar: [] },
+    });
+    await press("Aprobar");
+    expect(w.text()).toContain("El proveedor que habías elegido ya no existe");
+    expect(w.find(`input[type="radio"][value="${SUPPLIER.id}"]`).exists()).toBe(false);
+    await press("Aprobar");
+    expect(api.approveDocument).toHaveBeenLastCalledWith(DOC_ID, {
+      acknowledged: [],
+      supplier_id: null,
+    });
+  });
+
   it("excluir una aprobada habla de compras, no del histórico req('RN-14')", async () => {
     await open(of("factura_proveedor", { status: "approved", supplier: SUPPLIER }));
     await press("Excluir");

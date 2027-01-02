@@ -1,10 +1,10 @@
 # HANDOFF
 
-Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan maestro, §6.3). Si Engram y este archivo se contradicen, vale este archivo. Máximo, 12 KB: una fase integrada se queda en una línea. El detalle de los Bloques 5 a 10 que había aquí está en `git show af9db65:HANDOFF.md`.
+Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan maestro, §6.3). Si Engram y este archivo se contradicen, vale este archivo. Máximo, 12 KB: una fase integrada se queda en una línea.
 
 ## Estado y objetivo actual
 
-**Bloque 10, parte sin gasto terminada: fases 1 a 6, 8 reducida, 9, 14, 15, 19 reducida y 20, integradas en `main`.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10, parte sin gasto integrada en `main` (fases 1 a 6, 8 reducida, 9, 14, 15, 19 reducida y 20). Ahora, las aplazadas: 7a hecha, con su PR; siguen S10-54 y la 7b.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
 **Meta: el cierre de portafolio**, en local y sin servidor. Queda la prueba en móviles reales y, después, lo de pago: el piloto y la demo en local con Claude real.
 
@@ -32,16 +32,17 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 19 reducida, arranque desde cero | #46 (`0dbda87`) | `despliegue.md` §2; ADR-032 |
 | 10, fase 20, cierre del bloque | #47 (`65fa754`) | `README.md`; `docs/datos-sinteticos.md`; `docs/operacion/prueba-moviles.md` |
 | CI, pruebas del backend en 3 partes | #48 (`50cb7ef`) | `ci.yml`, `pruebas-backend` y `cobertura-backend`; cada parte, de 6 a 8 min con un límite de 15 |
-| Guion y vídeos de la demo, con IA simulada | #49 (`1fcbd7c`) | `docs/portafolio/guion-demo.md`; `frontend/demo/record.sh` |
+| Guion y vídeos de la demo, con IA simulada | #49 (`1fcbd7c`) y #53 (`b3131d6`) | `docs/portafolio/guion-demo.md`; `frontend/demo/record.sh` |
 | 10, fase 6, pantallas de superadministración | #51 (`c023cd3`) | `docs/11` §12; ADR-031; `frontend/src/plataforma/` |
 | Código en las cuentas de cortesía y manuales de prueba | #52 (`224c8e8`) | ADR-031; `docs/operacion/pruebas-manuales.md` |
+| 10, fase 7a, gestión de proveedores | PR abierto, rama `bloque-10-fase-7a-proveedores` | `docs/11` §6.3; ADR-036, «Precisiones de la fase 7a»; migración 0041 |
 | Hueco bajo el chat y filtro inicial de «Documentos» | #50 (`d7f79b4`) | Sin prueba manual de Borja |
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 | Aviso de IA, texto nuevo (`2026-12-30`) | #40 (`5787ad2`) | `docs/02`, «Microcopias clave» |
 
-**Última verificación completa** (01/01/2027, código en las cuentas de cortesía): estáticas en verde; 6.723 pruebas del backend con PostgreSQL (22 saltadas porque piden Linux, Tesseract o modelos de voz que no están en local), `domain/` al 99 %; SPA con type-check, eslint, 1.262 pruebas, build y 32 de navegador; gitleaks, Trivy, Semgrep, audits y actionlint sin hallazgos.
+**Última verificación completa** (02/01/2027, fase 7a): estáticas en verde; 6.763 pruebas del backend con PostgreSQL (22 saltadas porque piden Linux, Tesseract o modelos de voz que no están en local), `domain/` al 99 %; SPA con type-check, eslint, 1.283 pruebas, build y 34 de navegador; gitleaks, Trivy, Semgrep y audits sin hallazgos.
 
-**Revisiones de la fase 6:** `/code-review medium` (2) y `revisor-codigo` (2 importantes, 10 menores), corregidos salvo R-16 y R-18, observaciones; `seguridad-ia`, 5 bajos, corregidos (S10-53, en el #52: cortesía pide el código; habilitar correos, residuo aceptado en ADR-031). Del #52: `/code-review` (1, el residuo), `seguridad-ia` (1) y `revisor-codigo` (5, de los manuales), resueltos.
+**Revisiones de la fase 7a:** `/code-review medium` (2), corregidos; `revisor-codigo` (2 medios, 8 menores), corregidos salvo R-08 (la búsqueda con espera se repite en tres componentes) y R-10 (sin «Probar con datos de ejemplo» en la lista vacía: se llega desde Compras, que ya lo ofrece); `seguridad-ia` (1 medio, 3 menores): S10-54 a S10-56, abiertos en `docs/pendientes.md`.
 
 **Revisiones del bloque entero** (31/12/2026): corregidas, salvo S20-02, R20-05 y R20-08 (`docs/pendientes.md`). No miraron `deploy.sh`, `rollback.sh`, `backup-db.sh` ni el orquestador del agente.
 
@@ -50,16 +51,17 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 - **`main`:** protegida. Check `ci` obligatorio, rama al día, conversaciones resueltas y sin force push.
 - **Nada que cueste dinero hasta el final** (Borja, 28/12/2026): ni servidor, ni demo en producción, ni API de Claude. Lista y orden, en `docs/pendientes.md`, «Lo que cuesta dinero».
 - **Excepciones aprobadas, abiertas hasta la 1.0.0** (`docs/pendientes.md`): móvil real de los Bloques 1, 9 y 9b; medida de la voz y de las 20 fotos reales, con `base`, 120 s, umbral 79 y 90 % como valores provisionales; evaluaciones de pago de los Bloques 4 y 6. El reindexado en menos de 2 min se mide en el Bloque 12.
-- **Forma de trabajo desde el 28/12/2026:** cierre de fase de `CLAUDE.md`, solo dos agentes activos y los otros ocho en `.claude/agentes-archivados/`.
 
 ## Siguiente acción
 
-1. **Sin gasto no queda ninguna tarea del cierre de portafolio.** Borja elige lo siguiente: la prueba en su Android (`docs/operacion/prueba-moviles.md`; el portátil necesita antes la red en «Privada» y permiso en Bitdefender) o una fase de las aplazadas (`docs/pendientes.md`, «Después del cierre de portafolio»).
-2. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 16 va tras el cierre. El guion del vídeo está sin ensayar con Claude real.
+1. **Integrar el PR de la fase 7a**, con el CI en verde: lo decide Borja.
+2. **S10-54, guardar los datos anteriores** de clientes y proveedores para seguir ocultándolos a Claude (Borja, 02/01/2027; `docs/pendientes.md`), en sesión y rama propias.
+3. **Fase 7b, exportar los datos** (RF-CF-03; `docs/11` §6.1; ADR-039, «Exportación»; K12), en una sesión y una rama nuevas.
+4. Alternativa sin gasto: la prueba en el Android de Borja (`docs/operacion/prueba-moviles.md`; el portátil necesita antes la red en «Privada» y permiso en Bitdefender).
+5. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 16 va tras el cierre. El guion del vídeo está sin ensayar con Claude real.
 
 ## Espera a Borja
 
-- **Integrar el PR de los vídeos** (02/01/2027): el de la demo, sin «Borrador» ni capítulo 10, y el de redes, con el rótulo «IA simulada». Rama `docs/video-demo-sin-borrador`; grabados en `frontend/demo/out/`.
 - **Las pruebas manuales**, todas juntas antes de la 1.0.0 (Borja, 01/01/2027): `docs/operacion/pruebas-manuales.md`. Tiene Android; el iPhone, más adelante.
 - **Confirmar las ofertas de la demo:** salen de `samples/purchases/`, que el 26/12/2026 se dejó solo para evaluación (ADR-020, «Precisiones de la fase 9»).
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).
@@ -98,4 +100,4 @@ Las de la verificación (vitest, Prettier, mypy, puertos, PostgreSQL de pruebas,
 - **Migración nueva con un CHECK:** necesita su limpieza en `tests/integration/conftest.py` (como `_DROP_BILLING_OF_0025`), o fallan todas las pruebas de migraciones.
 - **Finales de línea:** `.gitattributes` fuerza LF en `*.sh`, `Dockerfile` y `*.yml`. Con CRLF fallan el init de PostgreSQL y el despliegue.
 - **Escapes Unicode con Write y Edit:** convierten `\u00a0` y similares en el carácter literal. Usa `\N{NO-BREAK SPACE}` o un script de Python, y comprueba después que no han entrado caracteres invisibles.
-- **Documentos:** `docs/01` repite §1 y §3 del plan, así que se editan los dos a la vez. `docs/consultas/` es privado y no se versiona. Los diagramas Mermaid de `docs/02` y `docs/03` no se han renderizado. El aviso MD060 de markdownlint no es un error.
+- **Documentos:** `docs/01` repite §1 y §3 del plan, así que se editan los dos a la vez. `docs/consultas/` es privado y no se versiona. Los diagramas Mermaid de `docs/02` y `docs/03` no se han renderizado.

@@ -5,6 +5,7 @@ import conversations from "./conversations";
 import invoices from "./invoices";
 import profile from "./profile";
 import purchases from "./purchases";
+import suppliers from "./suppliers";
 import pwa from "./pwa";
 import settings from "./settings";
 
@@ -14,6 +15,7 @@ export default {
   conversations,
   invoices,
   purchases,
+  suppliers,
   ...settings,
   ...profile,
   ...pwa,
@@ -111,6 +113,9 @@ export default {
       quickConfirmNotAllowed: "Este documento ha cambiado. Ábrelo y revísalo antes de confirmarlo.",
       supplierInvalid: "Los datos del proveedor no son válidos.",
       supplierTaxIdTaken: "Ya tienes un proveedor con ese NIF. Vuelve a intentarlo.",
+      supplierHasPurchases:
+        "Este proveedor tiene compras. Puedes fusionarlo con otro o corregir sus datos.",
+      supplierMergeInvalid: "Elige dos proveedores distintos para fusionarlos.",
       purchaseInvalid: "Faltan datos para guardar la compra.",
       cursorInvalid: "No se ha podido cargar esa página de la lista. Vuelve a abrir la lista.",
       invoiceIssuedImmutable: "Una factura emitida no se modifica: se rectifica.",
@@ -837,6 +842,8 @@ export default {
       error: "No se ha podido cargar el documento. Inténtalo de nuevo.",
       notFound: "Este documento no existe o ya no está disponible.",
       stale: "Este documento ha cambiado mientras lo mirabas. Hemos cargado su estado actual.",
+      supplierGone:
+        "El proveedor que habías elegido ya no existe: se ha borrado o fusionado con otro. Mira otra vez quién es y vuelve a aprobar.",
       pending: "Te queda 1 aviso por resolver | Te quedan {count} avisos por resolver",
       allClear: "Todo revisado. Puedes aprobarlo.",
       reasonsTitle: "Para revisar",

@@ -155,6 +155,15 @@ Concreta la decisión sin cambiarla:
 - **Red de textos de una propuesta (RN-15; S9b-41, R9b-56):** un precio de coste del turno también se reconoce redondeado a dos o tres decimales, pegado a otra cosa («PVP12,50», «3x12,50») o con apóstrofo decimal («12'50»). Una cifra seguida de una medida (mm, cm, W, kW o %) no se toma por un precio: «tubo de 20 mm» entra aunque el tubo cueste 20 €. **Límites que se suman a los de la fase 6:** no detecta un precio en céntimos («85 céntimos»), con otro redondeo, ni una cifra de `total_comprado` sin moneda.
 - **Barrera de las tablas (S9b-42):** el contrato de import-linter incluye el catálogo y la persistencia de ventas, y una prueba estructural (`test_compras_separadas_de_las_ventas.py`) comprueba que solo los módulos de compras usan sus tablas, porque el contrato no ve ni las filas ni el SQL de texto.
 
+## Precisiones de la fase 7a del Bloque 10 (02/01/2027, migración 0041)
+
+Concreta la decisión sin cambiarla. Un proveedor ya se puede corregir, fusionar con otro y borrar (`docs/11` §6.3).
+
+- **Una compra sigue sin cambiar:** fusionar solo reasigna su `supplier_id`, que es lo que ya dejaba el trigger. El total comprado no varía.
+- **Borrar, solo sin compras.** Lo comprueba el caso de uso y lo impide la clave foránea.
+- **Carreras con una aprobación:** fusionar y borrar bloquean la fila del proveedor antes de mirar sus compras, y esperan a la que se esté aprobando. Si el proveedor desaparece después de que la aprobación lo haya elegido, esta falla con `409 datos-modificados`, el documento sigue en revisión y se puede repetir.
+- **Los datos anteriores salen del diccionario de seudónimos** (ADR-030) al corregirlo o fusionarlo, como los de un cliente renombrado: desde entonces solo los tapan los formatos de NIF y el reconocimiento de nombres. Se resolverá guardando los anteriores (S10-54, `docs/pendientes.md`; Borja, 02/01/2027).
+
 ## Verificación
 
 Pruebas que se escriben en el bloque:

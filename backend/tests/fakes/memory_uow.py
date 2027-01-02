@@ -927,6 +927,29 @@ class MemorySuppliers(_Scoped):
             raise DuplicateSupplierTaxIdError("Ya hay un proveedor con ese NIF.")
         self._s.suppliers[supplier.id] = supplier
 
+    async def save(self, supplier: Supplier) -> Supplier:
+        self._check(supplier.tenant_id)
+        current = await self.get(supplier.id)
+        if current is None or current.lock_version != supplier.lock_version:
+            raise DataModifiedError("El proveedor ha cambiado desde que se leyó.")
+        if supplier.tax_id is not None:
+            same = await self.get_by_tax_id(supplier.tax_id)
+            if same is not None and same.id != supplier.id:
+                raise DuplicateSupplierTaxIdError("Ya hay un proveedor con ese NIF.")
+        saved = replace(supplier, lock_version=supplier.lock_version + 1)
+        self._s.suppliers[supplier.id] = saved
+        return saved
+
+    async def delete(self, supplier_id: SupplierId) -> None:
+        if await self.get(supplier_id) is None:
+            return
+        if any(p.supplier_id == supplier_id for p in self._s.purchases.values()):
+            raise MemoryIntegrityError("El proveedor tiene compras (clave foránea).")
+        del self._s.suppliers[supplier_id]
+
+    async def get_for_update(self, supplier_id: SupplierId) -> Supplier | None:
+        return await self.get(supplier_id)
+
     async def get(self, supplier_id: SupplierId) -> Supplier | None:
         return self._visible(self._s.suppliers.get(supplier_id))
 
@@ -976,9 +999,15 @@ class MemoryPurchases(_Scoped):
             msg = "RN-08: una compra solo nace de un documento aprobado de su clase (KZF08)."
             raise MemoryIntegrityError(msg)
         if self._visible(self._s.suppliers.get(purchase.supplier_id)) is None:
-            msg = "El proveedor de la compra no existe en la cuenta."
-            raise MemoryIntegrityError(msg)
+            raise DataModifiedError("El proveedor ha cambiado desde que se leyó.")
         self._s.purchases[purchase.source_document_id] = purchase
+
+    async def count_for_supplier(self, supplier_id: SupplierId) -> int:
+        return len(self._filtered(supplier_id, None))
+
+    async def move_to_supplier(self, source: SupplierId, target: SupplierId) -> None:
+        for purchase in self._filtered(source, None):
+            self._s.purchases[purchase.source_document_id] = replace(purchase, supplier_id=target)
 
     async def get_for_document(self, document_id: SourceDocumentId) -> PurchaseDocument | None:
         return self._visible(self._s.purchases.get(document_id))

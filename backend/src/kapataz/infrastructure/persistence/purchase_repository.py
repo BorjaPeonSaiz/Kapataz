@@ -6,6 +6,8 @@ lectura y nazca de un documento aprobado de su clase lo comprueban además los
 triggers de las migraciones 0028 y 0030.
 """
 
+from dataclasses import replace
+from typing import Any
 from uuid import uuid4
 
 from sqlalchemy import (
@@ -19,6 +21,7 @@ from sqlalchemy import (
     select,
     text,
     tuple_,
+    update,
 )
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,6 +32,7 @@ from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.money import sum_money
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.documents.ids import SourceDocumentId
+from kapataz.domain.errors import DataModifiedError
 from kapataz.domain.purchases.errors import DuplicateSupplierTaxIdError
 from kapataz.domain.purchases.ids import PurchaseDocumentId, SupplierId
 from kapataz.domain.purchases.model import (
@@ -49,6 +53,7 @@ from kapataz.infrastructure.persistence.tables import (
 from kapataz.infrastructure.persistence.tenant_scope import TenantScope
 
 _TAX_ID_CONSTRAINT = "uq_suppliers_tenant_id_tax_id"
+_SUPPLIER_FK = "fk_purchase_documents_supplier"
 # Las clases que suman en el total comprado (RN-16).
 COUNTED_KINDS = tuple(kind.value for kind in PurchaseKind if kind.counts_in_total)
 
@@ -60,31 +65,66 @@ class SqlSupplierRepository:
 
     async def add(self, supplier: Supplier) -> None:
         self._scope.check(supplier.tenant_id)
-        tax_id = supplier.tax_id
         self._session.add(
             SupplierRow(
                 id=supplier.id,
                 tenant_id=supplier.tenant_id,
-                name=supplier.name,
-                tax_id=None if tax_id is None else tax_id.value,
-                tax_id_type=None if tax_id is None else tax_id.type.value,
-                tax_id_country=None if tax_id is None else tax_id.country,
-                address=supplier.address,
                 created_at=supplier.created_at,
+                lock_version=supplier.lock_version,
+                **_editable_supplier_values(supplier),
             )
         )
         try:
             await self._session.flush()
         except IntegrityError as error:
-            if _TAX_ID_CONSTRAINT in str(error.orig):
-                raise DuplicateSupplierTaxIdError("Ya hay un proveedor con ese NIF.") from None
+            _raise_duplicate_tax_id(error)
             raise
+
+    async def save(self, supplier: Supplier) -> Supplier:
+        self._scope.check(supplier.tenant_id)
+        try:
+            lock_version = await self._session.scalar(
+                update(SupplierRow)
+                .where(
+                    SupplierRow.tenant_id == self._scope.tenant_id,
+                    SupplierRow.id == supplier.id,
+                    SupplierRow.lock_version == supplier.lock_version,
+                )
+                .values(
+                    lock_version=SupplierRow.lock_version + 1,
+                    **_editable_supplier_values(supplier),
+                )
+                .returning(SupplierRow.lock_version)
+                .execution_options(synchronize_session=False)
+            )
+        except IntegrityError as error:
+            _raise_duplicate_tax_id(error)
+            raise
+        if lock_version is None:
+            raise DataModifiedError("El proveedor ha cambiado desde que se leyó.")
+        return replace(supplier, lock_version=lock_version)
+
+    async def delete(self, supplier_id: SupplierId) -> None:
+        await self._session.execute(
+            delete(SupplierRow)
+            .where(SupplierRow.tenant_id == self._scope.tenant_id, SupplierRow.id == supplier_id)
+            .execution_options(synchronize_session=False)
+        )
 
     async def get(self, supplier_id: SupplierId) -> Supplier | None:
         row = await self._session.scalar(
             select(SupplierRow).where(
                 SupplierRow.tenant_id == self._scope.tenant_id, SupplierRow.id == supplier_id
             )
+        )
+        return None if row is None else _to_supplier(row)
+
+    async def get_for_update(self, supplier_id: SupplierId) -> Supplier | None:
+        row = await self._session.scalar(
+            select(SupplierRow)
+            .where(SupplierRow.tenant_id == self._scope.tenant_id, SupplierRow.id == supplier_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
         return None if row is None else _to_supplier(row)
 
@@ -173,7 +213,13 @@ class SqlPurchaseRepository:
                 approved_at=purchase.approved_at,
             )
         )
-        await self._session.flush()
+        try:
+            await self._session.flush()
+        except IntegrityError as error:
+            if _SUPPLIER_FK in str(error.orig):
+                # Se ha borrado o fusionado después de leerlo.
+                raise DataModifiedError("El proveedor ha cambiado desde que se leyó.") from None
+            raise
         self._session.add_all(
             PurchaseLineRow(
                 id=uuid4(),
@@ -204,6 +250,23 @@ class SqlPurchaseRepository:
             for position, row in enumerate(purchase.vat_breakdown)
         )
         await self._session.flush()
+
+    async def count_for_supplier(self, supplier_id: SupplierId) -> int:
+        # ix_purchase_documents_tenant_id_supplier_id.
+        found = await self._session.scalar(
+            select(func.count())
+            .select_from(PurchaseDocumentRow)
+            .where(*self._filters(supplier_id, None))
+        )
+        return found or 0
+
+    async def move_to_supplier(self, source: SupplierId, target: SupplierId) -> None:
+        await self._session.execute(
+            update(PurchaseDocumentRow)
+            .where(*self._filters(source, None))
+            .values(supplier_id=target)
+            .execution_options(synchronize_session=False)
+        )
 
     async def get_for_document(self, document_id: SourceDocumentId) -> PurchaseDocument | None:
         tenant_id = self._scope.tenant_id
@@ -328,6 +391,23 @@ class SqlPurchaseRepository:
         )
 
 
+def _editable_supplier_values(supplier: Supplier) -> dict[str, Any]:
+    """Las columnas de la ficha, las mismas al crearla y al editarla."""
+    tax_id = supplier.tax_id
+    return {
+        "name": supplier.name,
+        "tax_id": None if tax_id is None else tax_id.value,
+        "tax_id_type": None if tax_id is None else tax_id.type.value,
+        "tax_id_country": None if tax_id is None else tax_id.country,
+        "address": supplier.address,
+    }
+
+
+def _raise_duplicate_tax_id(error: IntegrityError) -> None:
+    if _TAX_ID_CONSTRAINT in str(error.orig):
+        raise DuplicateSupplierTaxIdError("Ya hay un proveedor con ese NIF.") from None
+
+
 def _to_supplier(row: SupplierRow) -> Supplier:
     return Supplier(
         id=SupplierId(row.id),
@@ -336,6 +416,7 @@ def _to_supplier(row: SupplierRow) -> Supplier:
         tax_id=None if row.tax_id is None else SupplierTaxId(row.tax_id),
         address=row.address,
         created_at=row.created_at,
+        lock_version=row.lock_version,
     )
 
 
