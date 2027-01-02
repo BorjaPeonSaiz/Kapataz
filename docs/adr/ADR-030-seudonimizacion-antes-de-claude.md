@@ -173,7 +173,7 @@ La decisión no cambia. Al corregir un cliente o un proveedor, o al fusionar dos
 - **Cuánto duran:** lo que dure su cliente o proveedor; se borran con él y con la cuenta. Uno suelto se quita con `kapataz-admin forget-former-data` (`docs/operacion/despliegue.md` §4.9), si alguien pide que se suprima. Si sigue en una ficha, no quita nada y lo dice. Desde entonces solo lo tapan los patrones y el reconocimiento de nombres.
 - **Límites:**
   - lo corregido antes de la migración 0042 no se puede recuperar;
-  - los datos anteriores del propio profesional no se guardan (`docs/pendientes.md`);
+  - los datos anteriores del propio profesional aún no se guardan. Borja decidió el 02/01/2027 guardarlos también, antes de usar datos reales (`docs/pendientes.md`);
   - un nombre mal leído que sea una expresión corriente («Factura simplificada») se sigue tapando en todos los documentos después de corregirlo, y puede estorbar a la extracción. Se quita con la misma orden;
   - entran los 10.000 más recientes de clientes y otros tantos de proveedores.
 - **Verificación:** `tests/integration/documents/test_datos_anteriores.py` (`req("RN-11")`, `req("RNF-17")`, `req("RN-10")`), con un NIF británico, que ningún patrón reconoce.

@@ -4,7 +4,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10, parte sin gasto integrada en `main` (fases 1 a 6, 8 reducida, 9, 14, 15, 19 reducida y 20). Ahora, las aplazadas: 7a y S10-54 integradas; sigue la 7b.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10, parte sin gasto integrada en `main` (fases 1 a 6, 8 reducida, 9, 14, 15, 19 reducida y 20). Ahora, las aplazadas: 7a y S10-54 integradas; siguen los datos anteriores del profesional y la 7b.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
 **Meta: el cierre de portafolio**, en local y sin servidor. Queda la prueba en móviles reales y, después, lo de pago: el piloto y la demo en local con Claude real.
 
@@ -43,7 +43,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 **Última verificación completa** (02/01/2027, S10-54): estáticas en verde; 6.822 pruebas del backend con PostgreSQL (22 saltadas porque piden Linux, Tesseract o modelos de voz que no están en local), `domain/` al 99 %; SPA con type-check, eslint, 1.283 pruebas, build y 34 de navegador; gitleaks, Trivy, Semgrep y audits sin hallazgos.
 
-**De S10-54 queda abierto** S10-54-04 (RAT, `docs/pendientes.md`) y lo de «Espera a Borja». No cambia ninguna pantalla: nada que probar a mano.
+**De S10-54 queda abierto** S10-54-04 (RAT, `docs/pendientes.md`) y los datos del profesional (abajo). No cambia ninguna pantalla: nada que probar a mano.
 
 **De la fase 7a quedan abiertos** R-08 (búsqueda con espera repetida en tres componentes), R-10 (sin «Probar con datos de ejemplo» en la lista vacía), S10-55 y S10-56 (`docs/pendientes.md`).
 
@@ -57,13 +57,14 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Fase 7b, exportar los datos** (RF-CF-03; `docs/11` §6.1; ADR-039, «Exportación»; K12), en una sesión nueva y en la rama `bloque-10-fase-7b-exportacion`, ya creada con solo este `HANDOFF.md`.
-2. Alternativa sin gasto: la prueba en el Android de Borja (`docs/operacion/prueba-moviles.md`; el portátil necesita antes la red en «Privada» y permiso en Bitdefender).
-3. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 16 va tras el cierre. El guion del vídeo está sin ensayar con Claude real.
+1. **Guardar los datos anteriores del profesional** (S10-54, `docs/pendientes.md`), en la rama `fix/datos-anteriores-del-profesional`, que solo lleva documentación.
+2. **Fase 7b, exportar los datos** (RF-CF-03; `docs/11` §6.1; ADR-039, «Exportación»; K12), en otra sesión y otra rama.
+3. Alternativa sin gasto: la prueba en el Android de Borja (`docs/operacion/prueba-moviles.md`; el portátil necesita antes la red en «Privada» y permiso en Bitdefender).
+4. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 16 va tras el cierre. El guion del vídeo está sin ensayar con Claude real.
 
 ## Espera a Borja
 
-- **S10-54, tres decisiones:** añadir «Dato anterior | `FormerDatum`» al glosario de `docs/01`; guardar también los datos anteriores del propio profesional (nombre, NIF, domicilio, teléfono, email e IBAN), antes de usar datos reales; y, con el abogado, si basta quitarlos uno a uno.
+- **Preguntar al abogado** por los datos anteriores (S10-54-04; `docs/pendientes.md`, «Terceros»).
 - **Las pruebas manuales**, todas juntas antes de la 1.0.0 (Borja, 01/01/2027): `docs/operacion/pruebas-manuales.md`. Tiene Android; el iPhone, más adelante.
 - **Confirmar las ofertas de la demo:** salen de `samples/purchases/`, que el 26/12/2026 se dejó solo para evaluación (ADR-020, «Precisiones de la fase 9»).
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).
