@@ -50,6 +50,9 @@ class SqlProfessionalRepository:
     def __init__(self, session: AsyncSession, scope: TenantScope) -> None:
         self._session = session
         self._scope = scope
+        self.former = SqlFormerDataRepository[TenantId](
+            session, scope, FormerPartyDataRow.professional_id
+        )
 
     async def get(self) -> Professional | None:
         row = await self._session.scalar(

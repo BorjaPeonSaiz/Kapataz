@@ -366,6 +366,7 @@ No bloquean ningún bloque. El resultado se anota en la Fase 12, y no llegar al 
 | Cierre de cuenta | Petición del usuario de borrar sus datos, que se cumple a los 7 días y hasta entonces se puede anular (RF-AC-06, ADR-039) | `AccountClosure` (Bloque 10) |
 | Exportación de datos | ZIP con todo lo de una cuenta, que prepara el worker y caduca a las 24 horas (RF-CF-03, ADR-039). No es el libro de facturas (RF-FA-09) | `DataExport` (Bloque 10) |
 | Seudónimo | Etiqueta que sustituye a un dato personal ante Claude (`[CLIENTE_1]`) | `Alias` |
+| Dato anterior | Nombre, NIF o dirección que un cliente o un proveedor tuvo antes de corregirlo o fusionarlo, o dato que el profesional tuvo antes en «Mis datos» (también nombre comercial, teléfono, email e IBAN). Se guarda solo para seguir ocultándolo a Claude; no sale en ninguna pantalla (RN-11, ADR-030) | `FormerDatum` |
 | Profesional | El autónomo usuario de la app | `Professional` |
 | Nombre comercial | Nombre con el que trabaja el profesional, si no es su nombre o razón social | `trade_name` |
 | Teléfono | Teléfono de contacto, siempre en formato internacional E.164 | `phone` (`PhoneNumber`) |

@@ -95,7 +95,7 @@ class KnownParty:
     Es la entrada de la capa de diccionario. No depende de ningún repositorio:
     quien prepara la llamada lo construye desde ``Professional``, ``Customer`` y
     los proveedores de la cuenta. ``names`` admite el nombre o razón social y el
-    nombre comercial. ``former``: son datos que tuvo antes de corregirlos (S10-54).
+    nombre comercial. ``former``: son datos que tuvo antes de cambiarlos (S10-54).
     """
 
     role: PartyRole

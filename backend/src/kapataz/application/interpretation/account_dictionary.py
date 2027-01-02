@@ -7,8 +7,8 @@ su propia transacción, con la cuenta fijada (RLS, ADR-024): nunca entra un
 dato de otra cuenta. Quien es cliente y proveedor entra con los dos papeles; el
 seudonimizador lo sustituye igual.
 
-Los datos que un cliente o un proveedor tuvo antes de corregirlo o fusionarlo
-entran también (S10-54): pueden seguir en una conversación o en un documento.
+Los datos que tuvieron antes de cambiarlos o de fusionar su ficha entran también
+(S10-54): pueden seguir en una conversación o en un documento.
 """
 
 from typing import Final, Protocol
@@ -17,7 +17,7 @@ from kapataz.application.ports.pseudonymizer import AccountDictionary, KnownPart
 from kapataz.application.ports.purchases import PurchaseUnitOfWorkFactory
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.customers.model import Customer
-from kapataz.domain.former_data import FormerDataKind, FormerDatum
+from kapataz.domain.former_data import FormerDataKind, FormerDatum, professional_data
 from kapataz.domain.purchases.supplier import Supplier
 from kapataz.domain.settings.professional import Professional
 
@@ -25,7 +25,8 @@ from kapataz.domain.settings.professional import Professional
 # no entran siguen cubiertos por los patrones y el reconocimiento de nombres.
 MAX_DICTIONARY_CUSTOMERS: Final = 10_000
 MAX_DICTIONARY_SUPPLIERS: Final = 10_000
-# Datos anteriores de cada lado; si se pasara, se quedan los más recientes.
+# Datos anteriores de clientes, otros tantos de proveedores y otros del profesional; si se
+# pasara, se quedan los más recientes.
 MAX_DICTIONARY_FORMER: Final = 10_000
 
 
@@ -56,11 +57,13 @@ class UnitOfWorkAccountDictionary:
             # Después de las fichas: lo que se corrija entre las dos lecturas sale en una o en otra.
             former_customers = await uow.customers.former.recent(limit=self._max_former)
             former_suppliers = await uow.suppliers.former.recent(limit=self._max_former)
+            former_professional = await uow.professional.former.recent(limit=self._max_former)
         parties = [
             *(_known_party(PartyRole.CUSTOMER, customer) for customer in customers),
             *(_known_party(PartyRole.SUPPLIER, supplier) for supplier in suppliers),
             *(_former_party(PartyRole.CUSTOMER, datum) for datum in former_customers),
             *(_former_party(PartyRole.SUPPLIER, datum) for datum in former_suppliers),
+            *(_former_party(PartyRole.PROFESSIONAL, datum) for datum in former_professional),
         ]
         if professional is not None:
             parties.insert(0, _professional(professional))
@@ -69,20 +72,7 @@ class UnitOfWorkAccountDictionary:
 
 def _professional(professional: Professional) -> KnownParty:
     """Nombre o razón social y nombre comercial, NIF, domicilio, teléfono, email e IBAN."""
-    names: tuple[str, ...] = (professional.name,)
-    if professional.trade_name is not None and professional.trade_name != professional.name:
-        names = (professional.name, professional.trade_name)
-    return KnownParty(
-        role=PartyRole.PROFESSIONAL,
-        names=names,
-        tax_ids=_text(professional.tax_id),
-        addresses=_text(professional.address),
-        # Teléfono en E.164 (+34...) e IBAN compacto: los patrones del
-        # diccionario admiten el prefijo y los separadores con que se imprimen.
-        phones=_text(professional.phone),
-        emails=_text(professional.email),
-        ibans=_text(professional.iban),
-    )
+    return _party_with(PartyRole.PROFESSIONAL, professional_data(professional))
 
 
 def _text(value: object) -> tuple[str, ...]:
@@ -100,11 +90,25 @@ def _known_party(role: PartyRole, party: Customer | Supplier) -> KnownParty:
 
 def _former_party(role: PartyRole, datum: FormerDatum) -> KnownParty:
     """Un dato suelto, con su propio seudónimo, salvo si solo cambia en tildes o separadores."""
-    value = (datum.value,)
+    return _party_with(role, (datum,), former=True)
+
+
+def _party_with(
+    role: PartyRole, data: tuple[FormerDatum, ...], *, former: bool = False
+) -> KnownParty:
+    def values(kind: FormerDataKind) -> tuple[str, ...]:
+        # Sin repetir: el nombre comercial puede ser la razón social.
+        return tuple(dict.fromkeys(datum.value for datum in data if datum.kind is kind))
+
     return KnownParty(
         role=role,
-        names=value if datum.kind is FormerDataKind.NAME else (),
-        tax_ids=value if datum.kind is FormerDataKind.TAX_ID else (),
-        addresses=value if datum.kind is FormerDataKind.ADDRESS else (),
-        former=True,
+        names=values(FormerDataKind.NAME),
+        tax_ids=values(FormerDataKind.TAX_ID),
+        addresses=values(FormerDataKind.ADDRESS),
+        # Teléfono en E.164 (+34...) e IBAN compacto: los patrones del
+        # diccionario admiten el prefijo y los separadores con que se imprimen.
+        phones=values(FormerDataKind.PHONE),
+        emails=values(FormerDataKind.EMAIL),
+        ibans=values(FormerDataKind.IBAN),
+        former=former,
     )

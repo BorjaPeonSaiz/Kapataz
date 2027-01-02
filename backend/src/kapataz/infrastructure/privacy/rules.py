@@ -186,11 +186,16 @@ def _tax_id_pattern(value: str) -> str:
 
 
 def _phone_pattern(value: str) -> str | None:
+    # Como se imprima: «(942) 31 10 45», «942/311045», «34612345678» o «0044 20…». El valor es el
+    # registrado, así que admitir más separadores que el patrón general no da falsos positivos.
     digits = phone_key(value).removeprefix("tel:")
     if len(digits) < 6:  # noqa: PLR2004 - un teléfono más corto no se reconoce
         return None
-    body = r"[\s.\-]?".join(digits)
-    return r"(?<![\w+])(?:(?:\+|00)34[\s.\-]?)?" + body + r"(?!\d)"
+    separators = r"[\s.\-()/]{0,3}"
+    foreign = value.lstrip().startswith("+") and not value.lstrip().startswith("+34")
+    # La clave de uno extranjero ya lleva su prefijo de país; la de uno español, no.
+    prefix = r"(?:\+|00)?" if foreign else rf"(?:(?:\+|00)?34{separators})?"
+    return r"(?<![\w+])" + prefix + separators.join(digits) + r"(?!\d)"
 
 
 def name_variants(name: str) -> tuple[str, ...]:
@@ -240,12 +245,22 @@ def _entry(pattern: str, kind: AliasKind, key: str, canonical: str) -> _Dictiona
     return _DictionaryEntry(re.compile(pattern, re.IGNORECASE), kind, key, canonical)
 
 
+_IBAN_SEPARATORS = r"[\s\-]?"
+_SPANISH_IBAN = re.compile(r"ES\d{22}")
+
+
 def _email_pattern(value: str) -> str:
     return r"(?<![\w.+-])" + re.escape(value) + r"(?![\w-])"
 
 
 def _iban_pattern(value: str) -> str:
-    return _loose_identifier_pattern(value, separators=r"[\s\-]?")
+    compact = iban_key(value).removeprefix("iban:")
+    if _SPANISH_IBAN.fullmatch(compact) is None:
+        return _loose_identifier_pattern(value, separators=_IBAN_SEPARATORS)
+    # También sin el «ESxx», como número de cuenta: las 20 cifras ya la identifican.
+    country_and_check = _IBAN_SEPARATORS.join(compact[:4]) + _IBAN_SEPARATORS
+    account = _IBAN_SEPARATORS.join(compact[4:])
+    return rf"(?<![A-Za-z0-9])(?:{country_and_check})?{account}(?![A-Za-z0-9])"
 
 
 def _has_content(value: str) -> bool:

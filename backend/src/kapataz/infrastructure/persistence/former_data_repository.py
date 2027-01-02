@@ -1,4 +1,4 @@
-"""Datos anteriores de clientes y proveedores (``former_party_data``, migración 0042)."""
+"""Datos anteriores (``former_party_data``, migraciones 0042 y 0043)."""
 
 from collections.abc import Collection
 from typing import cast
@@ -15,7 +15,7 @@ from kapataz.infrastructure.persistence.tenant_scope import TenantScope
 
 
 class SqlFormerDataRepository[OwnerId: UUID]:
-    """``owner`` es la columna del dueño: ``customer_id`` o ``supplier_id``."""
+    """``owner`` es la columna del dueño: ``customer_id``, ``supplier_id`` o ``professional_id``."""
 
     def __init__(
         self, session: AsyncSession, scope: TenantScope, owner: InstrumentedAttribute[UUID | None]

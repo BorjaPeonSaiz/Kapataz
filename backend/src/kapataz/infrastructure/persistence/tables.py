@@ -1456,7 +1456,7 @@ Index("ix_suppliers_name_trgm", func.customer_name_key(SupplierRow.name), postgr
 
 
 class FormerPartyDataRow(Base):
-    """Un dato que ya no está en la ficha de un cliente o de un proveedor (S10-54)."""
+    """Un dato que un cliente, un proveedor o el profesional ya no tiene registrado (S10-54)."""
 
     __tablename__ = "former_party_data"
     __table_args__ = (
@@ -1470,6 +1470,12 @@ class FormerPartyDataRow(Base):
             ["tenant_id", "supplier_id"],
             ["suppliers.tenant_id", "suppliers.id"],
             name="fk_former_party_data_supplier",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["professional_id"],
+            ["professional.tenant_id"],
+            name="fk_former_party_data_professional",
             ondelete="CASCADE",
         ),
         Index(
@@ -1490,8 +1496,25 @@ class FormerPartyDataRow(Base):
             unique=True,
             postgresql_where=text("supplier_id IS NOT NULL"),
         ),
-        CheckConstraint("num_nonnulls(customer_id, supplier_id) = 1", name="owner"),
-        CheckConstraint("kind IN ('name', 'tax_id', 'address')", name="kind"),
+        Index(
+            "uq_former_party_data_professional",
+            "tenant_id",
+            "professional_id",
+            "kind",
+            "value",
+            unique=True,
+            postgresql_where=text("professional_id IS NOT NULL"),
+        ),
+        CheckConstraint(
+            "num_nonnulls(customer_id, supplier_id, professional_id) = 1", name="owner"
+        ),
+        # La ficha del profesional es la de su cuenta: una por cuenta, con su mismo id.
+        CheckConstraint("professional_id = tenant_id", name="professional"),
+        CheckConstraint(
+            "kind IN ('name', 'tax_id', 'address') OR "
+            "(professional_id IS NOT NULL AND kind IN ('phone', 'email', 'iban'))",
+            name="kind",
+        ),
         CheckConstraint("value = btrim(value) AND value <> ''", name="value"),
     )
 
@@ -1499,8 +1522,9 @@ class FormerPartyDataRow(Base):
     tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
     customer_id: Mapped[UUID | None] = mapped_column()
     supplier_id: Mapped[UUID | None] = mapped_column()
+    professional_id: Mapped[UUID | None] = mapped_column()
     kind: Mapped[str] = mapped_column(String(8))
-    value: Mapped[str] = mapped_column(String(250))
+    value: Mapped[str] = mapped_column(String(254))
     recorded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )

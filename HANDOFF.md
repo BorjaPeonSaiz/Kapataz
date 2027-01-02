@@ -4,7 +4,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10, parte sin gasto integrada en `main` (fases 1 a 6, 8 reducida, 9, 14, 15, 19 reducida y 20). Ahora, las aplazadas: 7a integrada; S10-54 con el PR abierto; sigue la 7b.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10, parte sin gasto integrada en `main` (fases 1 a 6, 8 reducida, 9, 14, 15, 19 reducida y 20). Ahora, las aplazadas: 7a y S10-54 integradas; los datos anteriores del profesional, con el PR abierto; sigue la 7b.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
 **Meta: el cierre de portafolio**, en local y sin servidor. Queda la prueba en móviles reales y, después, lo de pago: el piloto y la demo en local con Claude real.
 
@@ -36,13 +36,15 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 6, pantallas de superadministración | #51 (`c023cd3`) | `docs/11` §12; ADR-031; `frontend/src/plataforma/` |
 | Código en las cuentas de cortesía y manuales de prueba | #52 (`224c8e8`) | ADR-031; `docs/operacion/pruebas-manuales.md` |
 | 10, fase 7a, gestión de proveedores | #54 (`6b9676a`) | `docs/11` §6.3; ADR-036, «Precisiones de la fase 7a»; migración 0041 |
+| Datos anteriores en el diccionario (S10-54) | #55 (`172a63a`) | ADR-030, «Precisiones de S10-54»; migración 0042; `despliegue.md` §4.9 |
+| Datos anteriores del profesional (S10-54) | PR abierto | ADR-030; migración 0043 |
 | Hueco bajo el chat y filtro inicial de «Documentos» | #50 (`d7f79b4`) | Sin prueba manual de Borja |
 | Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 | Aviso de IA, texto nuevo (`2026-12-30`) | #40 (`5787ad2`) | `docs/02`, «Microcopias clave» |
 
-**Última verificación completa** (02/01/2027, S10-54): estáticas en verde; 6.822 pruebas del backend con PostgreSQL (22 saltadas porque piden Linux, Tesseract o modelos de voz que no están en local), `domain/` al 99 %; SPA con type-check, eslint, 1.283 pruebas, build y 34 de navegador; gitleaks, Trivy, Semgrep y audits sin hallazgos.
+**Última verificación completa** (02/01/2027, datos del profesional): estáticas en verde; 6.868 pruebas del backend con PostgreSQL (22 saltadas: piden Linux, Tesseract o modelos de voz), `domain/` al 99 %; SPA con type-check, eslint, 1.283 pruebas, build y 34 de navegador; gitleaks, Trivy, Semgrep y audits sin hallazgos.
 
-**S10-54, datos anteriores de clientes y proveedores** (rama `fix/datos-anteriores-en-el-diccionario`, migración 0042): ADR-030, «Precisiones de S10-54». Revisiones: `/code-review medium` (4) y `seguridad-ia` (2 medios, 2 bajos), corregidos salvo el RAT (S10-54-04, `docs/pendientes.md`); `revisor-codigo` (6 menores), salvo R-01 (dos umbrales iguales con motivos distintos) y R-06 (glosario, abajo). No cambia ninguna pantalla: nada que probar a mano.
+**De S10-54 quedan abiertos** S10-54-04 (RAT), S10-54-08 (índices para el borrado) y medir `[PROFESIONAL_2]` en la campaña de pago (`docs/pendientes.md`). No cambia ninguna pantalla: nada que probar a mano.
 
 **De la fase 7a quedan abiertos** R-08 (búsqueda con espera repetida en tres componentes), R-10 (sin «Probar con datos de ejemplo» en la lista vacía), S10-55 y S10-56 (`docs/pendientes.md`).
 
@@ -56,14 +58,14 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Integrar el PR de S10-54** (`fix/datos-anteriores-en-el-diccionario`), con el CI en verde y el permiso de Borja.
-2. **Fase 7b, exportar los datos** (RF-CF-03; `docs/11` §6.1; ADR-039, «Exportación»; K12), en una sesión y una rama nuevas.
+1. **Integrar el PR de `fix/datos-anteriores-del-profesional`**, con el CI en verde y permiso de Borja.
+2. **Fase 7b, exportar los datos** (RF-CF-03; `docs/11` §6.1; ADR-039, «Exportación»; K12), en otra sesión y otra rama.
 3. Alternativa sin gasto: la prueba en el Android de Borja (`docs/operacion/prueba-moviles.md`; el portátil necesita antes la red en «Privada» y permiso en Bitdefender).
 4. Después, lo de pago, solo cuando Borja lo pida (`docs/pendientes.md`, «Lo que cuesta dinero»). La 16 va tras el cierre. El guion del vídeo está sin ensayar con Claude real.
 
 ## Espera a Borja
 
-- **S10-54, tres decisiones:** añadir «Dato anterior | `FormerDatum`» al glosario de `docs/01`; guardar también los datos anteriores del propio profesional (nombre, NIF, domicilio, teléfono, email e IBAN), antes de usar datos reales; y, con el abogado, si basta quitarlos uno a uno.
+- **Preguntar al abogado** por los datos anteriores (S10-54-04; `docs/pendientes.md`, «Terceros»).
 - **Las pruebas manuales**, todas juntas antes de la 1.0.0 (Borja, 01/01/2027): `docs/operacion/pruebas-manuales.md`. Tiene Android; el iPhone, más adelante.
 - **Confirmar las ofertas de la demo:** salen de `samples/purchases/`, que el 26/12/2026 se dejó solo para evaluación (ADR-020, «Precisiones de la fase 9»).
 - **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).
@@ -95,7 +97,7 @@ Las de la verificación (vitest, Prettier, mypy, puertos, PostgreSQL de pruebas,
 - **Ensayar un arranque desde cero sin tocar la pila local:** los nombres de los volúmenes son fijos, así que se hace en un contenedor `docker:29-dind` desechable (`--privileged`, con un clon montado), no con otro proyecto de Compose.
 - **PDF en Windows:** el worker no puede leerlos (su bucle de eventos no lanza subprocesos) y el documento se queda «leyendo». Las subidas se prueban en Docker, no con `tests/browser/server.py` en local.
 - **Logs de procrastinate:** escribe los argumentos de cada tarea. Solo pueden ser identificadores.
-- **Suite en paralelo:** cuatro partes a la vez (`tests/integration/persistence`, el resto de `tests/integration`, `tests/e2e_api` y lo demás), cada una con su PostgreSQL y su `COVERAGE_FILE`, no se estorban: 12 minutos.
+- **Suite en paralelo:** por partes a la vez (`tests/integration/persistence`, el resto de `tests/integration`, `tests/e2e_api` y lo demás), cada una con su PostgreSQL y su `COVERAGE_FILE`, no se estorban: unos 14 minutos.
 - **Suite por partes en segundo plano:** parar la tarea no mata sus pytest. Comprueba que no queda ninguno antes de relanzar, o dos tandas comparten base y registro y dan fallos falsos.
 - **Paso del CI con Compose:** necesita `KAPATAZ_IMAGE_TAG: ${{ env.IMAGE_TAG }}`; sin ella busca `kapataz:local`, que en GitHub no existe.
 - **Red `kronoqr-app`:** es la de desarrollo de KronoQR y Kapataz se une a ella. No se borra nunca.

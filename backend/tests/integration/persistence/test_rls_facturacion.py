@@ -98,7 +98,7 @@ KNOWN_BUSINESS_TABLES = frozenset(
         "purchase_documents",
         "purchase_lines",
         "purchase_vat_rows",
-        # Datos anteriores de clientes y proveedores (migración 0042).
+        # Datos anteriores (migraciones 0042 y 0043).
         "former_party_data",
     }
 )
@@ -107,6 +107,10 @@ KNOWN_BUSINESS_TABLES = frozenset(
 # demostración apunta a la cuenta de la que depende (RN-13). Es la tabla de
 # cuentas, no un dato de negocio de una cuenta que pueda verse desde otra.
 ACCOUNT_LINKS = frozenset({"fk_tenants_parent_tenant_id_tenants"})
+
+# Los datos anteriores del profesional (0043). ``professional`` tiene una fila por cuenta y su clave
+# es la cuenta: ``professional_id`` solo puede ser la propia porque lo exige su CHECK.
+PROFESSIONAL_LINK = "fk_former_party_data_professional"
 
 # Única excepción a «nunca hacia una tabla global»: el usuario que conversa, el
 # de la traza del agente, el actor de un evento o de una anulación y el que
@@ -352,12 +356,23 @@ def test_toda_clave_foranea_entre_tablas_de_negocio_lleva_la_cuenta(database):
         "AND child.relname = ANY(CAST(:tables AS text[]))",
         {"tables": tables},
     )
+    professional_check = run_sql(
+        database,
+        OWNER_ROLE,
+        "SELECT 1 FROM pg_constraint WHERE conname = 'ck_former_party_data_professional' "
+        "AND convalidated AND pg_get_constraintdef(oid) = 'CHECK ((professional_id = tenant_id))'",
+    )
     composite = 0
     problems = []
     for name, child, parent, child_first, parent_first, size in rows:
         if parent == "tenants" and size == 1 and child_first == _tenant_column(child):
             continue  # La propia cuenta.
         if name in ACCOUNT_LINKS:
+            continue
+        if name == PROFESSIONAL_LINK:
+            own_account = ("professional", 1, "professional_id", "tenant_id")
+            if (parent, size, child_first, parent_first) != own_account or not professional_check:
+                problems.append((name, child, parent, child_first, parent_first, size))
             continue
         if name in USER_LINKS:
             if (parent, size, child_first, parent_first) != ("users", 1, "user_id", "id"):

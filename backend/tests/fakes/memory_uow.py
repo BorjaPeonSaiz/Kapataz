@@ -676,6 +676,10 @@ class MemoryAccountEmails:
 
 
 class MemoryProfessional(_Scoped):
+    def __init__(self, state: MemoryState, uow: "MemoryUnitOfWork") -> None:
+        super().__init__(state, uow)
+        self.former = MemoryFormerData[TenantId](state, uow, "professional")
+
     async def get(self) -> Professional | None:
         return self._visible(self._s.professionals.get(self._tenant))
 
