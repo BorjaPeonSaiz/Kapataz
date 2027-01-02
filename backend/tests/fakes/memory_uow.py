@@ -43,7 +43,7 @@ from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequen
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 from uuid import UUID
 
 from kapataz.application.errors import QuoteIdentityImmutableError, SentQuoteVersionImmutableError
@@ -190,6 +190,7 @@ from kapataz.domain.documents.source_document import (
     SourceDocument,
 )
 from kapataz.domain.errors import DataModifiedError
+from kapataz.domain.former_data import FormerDatum
 from kapataz.domain.platform.admin import PlatformAdmin, PlatformAdminId, PlatformSession
 from kapataz.domain.platform.settings import PlatformSettings
 from kapataz.domain.purchases.confirmation import PURCHASE_KINDS
@@ -259,6 +260,8 @@ class MemoryState:
     historical: dict[SourceDocumentId, Historical] = field(default_factory=dict)
     suppliers: dict[SupplierId, Supplier] = field(default_factory=dict)
     purchases: dict[SourceDocumentId, PurchaseDocument] = field(default_factory=dict)
+    # Datos anteriores (0042), en orden: (cuenta, clase de dueño, dueño, dato).
+    former_data: dict[tuple[TenantId, str, UUID, FormerDatum], None] = field(default_factory=dict)
     # Tareas de ingesta encoladas, en orden: (cuenta, documento).
     queued: dict[int, tuple[TenantId, SourceDocumentId]] = field(default_factory=dict)
     ai_usage: dict[UUID, "AiUsageRecord"] = field(default_factory=dict)
@@ -687,7 +690,42 @@ class MemoryProfessional(_Scoped):
         return saved
 
 
+class MemoryFormerData[OwnerId: UUID](_Scoped):
+    def __init__(self, state: MemoryState, uow: "MemoryUnitOfWork", owner: str) -> None:
+        super().__init__(state, uow)
+        self._owner = owner
+
+    async def remember(self, owner_id: OwnerId, data: Collection[FormerDatum]) -> None:
+        for datum in data:
+            self._s.former_data.setdefault((self._tenant, self._owner, owner_id, datum))
+
+    async def of(self, owner_id: OwnerId) -> tuple[FormerDatum, ...]:
+        return tuple(key[3] for key in self._keys() if key[2] == owner_id)
+
+    async def recent(self, *, limit: int | None) -> tuple[FormerDatum, ...]:
+        return tuple(key[3] for key in self._keys())[:limit]
+
+    async def forget(self, data: Collection[FormerDatum]) -> tuple[OwnerId, ...]:
+        found = [key for key in self._keys() if key[3] in data]
+        for key in found:
+            del self._s.former_data[key]
+        return tuple(cast("OwnerId", key[2]) for key in found)
+
+    def forget_owner(self, owner_id: OwnerId) -> None:
+        """La cascada de la clave foránea."""
+        for key in [key for key in self._keys() if key[2] == owner_id]:
+            del self._s.former_data[key]
+
+    def _keys(self) -> list[tuple[TenantId, str, UUID, FormerDatum]]:
+        mine = (self._tenant, self._owner)
+        return [key for key in reversed(self._s.former_data) if key[:2] == mine]
+
+
 class MemoryCustomers(_Scoped):
+    def __init__(self, state: MemoryState, uow: "MemoryUnitOfWork") -> None:
+        super().__init__(state, uow)
+        self.former = MemoryFormerData[CustomerId](state, uow, "customer")
+
     async def add(self, customer: Customer) -> None:
         self._check(customer.tenant_id)
         self._check_tax_id(customer)
@@ -921,6 +959,10 @@ class MemoryHistorical(_Scoped):
 
 
 class MemorySuppliers(_Scoped):
+    def __init__(self, state: MemoryState, uow: "MemoryUnitOfWork") -> None:
+        super().__init__(state, uow)
+        self.former = MemoryFormerData[SupplierId](state, uow, "supplier")
+
     async def add(self, supplier: Supplier) -> None:
         self._check(supplier.tenant_id)
         if supplier.tax_id is not None and await self.get_by_tax_id(supplier.tax_id) is not None:
@@ -946,6 +988,10 @@ class MemorySuppliers(_Scoped):
         if any(p.supplier_id == supplier_id for p in self._s.purchases.values()):
             raise MemoryIntegrityError("El proveedor tiene compras (clave foránea).")
         del self._s.suppliers[supplier_id]
+        self.former.forget_owner(supplier_id)
+
+    async def lock_all(self) -> None:
+        return None
 
     async def get_for_update(self, supplier_id: SupplierId) -> Supplier | None:
         return await self.get(supplier_id)

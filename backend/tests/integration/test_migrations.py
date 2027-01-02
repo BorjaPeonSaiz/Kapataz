@@ -1707,3 +1707,38 @@ def test_la_0041_deja_corregir_los_proveedores_que_ya_hay_y_se_deshace_sin_perde
     assert asyncio.run(_owner_sql(db, (privileges, {}))) == [(False, False, False)]
     assert asyncio.run(_owner_sql(db, ("SELECT id FROM suppliers", {}))) == [(supplier,)]
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+
+
+@pytest.mark.req("RN-11")
+def test_la_0042_guarda_datos_anteriores_sin_dejar_modificarlos_y_se_deshace(create_database):
+    db = create_database()
+    account, customer = uuid4(), uuid4()
+    before = "0041_gestion_de_proveedores"
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    privileges = "SELECT " + ", ".join(
+        f"has_table_privilege('kapataz_app', 'former_party_data', '{privilege}')"
+        for privilege in ("SELECT", "INSERT", "DELETE", "UPDATE")
+    )
+    assert asyncio.run(_owner_sql(db, (privileges, {}))) == [(True, True, True, False)]
+    insert_customer = (
+        "INSERT INTO customers (id, tenant_id, name, created_at) "
+        "VALUES (:id, :tenant, 'Cliente', now())"
+    )
+    insert_former = (
+        "INSERT INTO former_party_data (id, tenant_id, customer_id, kind, value) "
+        "VALUES (gen_random_uuid(), :tenant, :id, 'name', 'Nombre Anterior')"
+    )
+    ids: dict[str, object] = {"id": customer, "tenant": account}
+    asyncio.run(
+        _owner_sql(
+            db,
+            _insert_tenant(account, "standard", None),
+            (insert_customer, ids),
+            (insert_former, ids),
+        )
+    )
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, before)))
+    assert asyncio.run(_owner_sql(db, ("SELECT to_regclass('former_party_data')", {}))) == [(None,)]
+    assert asyncio.run(_owner_sql(db, ("SELECT id FROM customers", {}))) == [(customer,)]
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))

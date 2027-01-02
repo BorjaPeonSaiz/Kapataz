@@ -43,8 +43,10 @@ from kapataz.domain.purchases.model import (
 )
 from kapataz.domain.purchases.supplier import Supplier, SupplierTaxId
 from kapataz.domain.purchases.totals import PurchaseTotals
+from kapataz.infrastructure.persistence.former_data_repository import SqlFormerDataRepository
 from kapataz.infrastructure.persistence.like import LIKE_ESCAPE, escape_like
 from kapataz.infrastructure.persistence.tables import (
+    FormerPartyDataRow,
     PurchaseDocumentRow,
     PurchaseLineRow,
     PurchaseVatRowRow,
@@ -62,6 +64,9 @@ class SqlSupplierRepository:
     def __init__(self, session: AsyncSession, scope: TenantScope) -> None:
         self._session = session
         self._scope = scope
+        self.former = SqlFormerDataRepository[SupplierId](
+            session, scope, FormerPartyDataRow.supplier_id
+        )
 
     async def add(self, supplier: Supplier) -> None:
         self._scope.check(supplier.tenant_id)
@@ -127,6 +132,14 @@ class SqlSupplierRepository:
             .execution_options(populate_existing=True)
         )
         return None if row is None else _to_supplier(row)
+
+    async def lock_all(self) -> None:
+        await self._session.execute(
+            select(SupplierRow.id)
+            .where(SupplierRow.tenant_id == self._scope.tenant_id)
+            .order_by(SupplierRow.id)
+            .with_for_update()
+        )
 
     async def get_by_tax_id(self, tax_id: SupplierTaxId) -> Supplier | None:
         # uq_suppliers_tenant_id_tax_id hace de índice.

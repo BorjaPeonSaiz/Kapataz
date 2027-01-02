@@ -2,7 +2,8 @@
 
 Las compras no cambian: llevan lo impreso en su documento, y solo se mueven de
 proveedor al fusionar (ADR-036). No se reindexa nada, porque no entran en la
-búsqueda de trabajos parecidos (RN-14).
+búsqueda de trabajos parecidos (RN-14). Lo que deja de estar en la ficha al
+corregirla o fusionarla se guarda para seguir ocultándolo a Claude (S10-54).
 
 Fusionar y borrar no se deshacen. Por eso bloquean las fichas antes de mirar
 sus compras: una que se esté aprobando a la vez espera o se cuenta, pero no se
@@ -19,6 +20,7 @@ from kapataz.application.use_cases.documents.common import (
     require_active_subscription,
 )
 from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.former_data import replaced_data
 from kapataz.domain.purchases.errors import SupplierWithPurchasesError
 from kapataz.domain.purchases.ids import SupplierId
 from kapataz.domain.purchases.supplier import Supplier, SupplierTaxId
@@ -76,6 +78,7 @@ class UpdateSupplier:
             saved = await uow.suppliers.save(
                 replace(current, name=name, tax_id=tax_id, address=address)
             )
+            await uow.suppliers.former.remember(saved.id, replaced_data(current, saved))
             detail = await _detail(uow, saved)
             await uow.commit()
         return detail
@@ -116,6 +119,11 @@ class MergeSuppliers:
             kept.ensure_lock_version(lock_version)
             absorbed.ensure_lock_version(absorbed_lock_version)
             await uow.purchases.move_to_supplier(absorbed.id, kept.id)
+            # Los anteriores del que desaparece se irían con él.
+            earlier = await uow.suppliers.former.of(absorbed.id)
+            await uow.suppliers.former.remember(
+                kept.id, replaced_data(absorbed, merged, earlier=earlier)
+            )
             # Antes de guardar el que queda, que puede tomar su NIF: es único en la cuenta.
             await uow.suppliers.delete(absorbed.id)
             detail = await _detail(uow, await uow.suppliers.save(merged))

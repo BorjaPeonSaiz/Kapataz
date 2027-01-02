@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Final, Protocol
 
+from kapataz.application.ports.former_data import FormerDataRepository
 from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.billing.billing_record import BillingRecord
 from kapataz.domain.billing.chain_audit import StoredChain
@@ -64,6 +65,11 @@ class ProfessionalRepository(Protocol):
 
 
 class CustomerRepository(Protocol):
+    @property
+    def former(self) -> FormerDataRepository[CustomerId]:
+        """Lo que tenían antes de corregirlos, para el diccionario de seudónimos (S10-54)."""
+        ...
+
     async def add(self, customer: Customer) -> None:
         """Lanza ``DuplicateCustomerTaxIdError`` si el NIF ya está en la cuenta."""
         ...

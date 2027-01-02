@@ -1455,6 +1455,57 @@ class SupplierRow(Base):
 Index("ix_suppliers_name_trgm", func.customer_name_key(SupplierRow.name), postgresql_using="gin")
 
 
+class FormerPartyDataRow(Base):
+    """Un dato que ya no está en la ficha de un cliente o de un proveedor (S10-54)."""
+
+    __tablename__ = "former_party_data"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "customer_id"],
+            ["customers.tenant_id", "customers.id"],
+            name="fk_former_party_data_customer",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "supplier_id"],
+            ["suppliers.tenant_id", "suppliers.id"],
+            name="fk_former_party_data_supplier",
+            ondelete="CASCADE",
+        ),
+        Index(
+            "uq_former_party_data_customer",
+            "tenant_id",
+            "customer_id",
+            "kind",
+            "value",
+            unique=True,
+            postgresql_where=text("customer_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_former_party_data_supplier",
+            "tenant_id",
+            "supplier_id",
+            "kind",
+            "value",
+            unique=True,
+            postgresql_where=text("supplier_id IS NOT NULL"),
+        ),
+        CheckConstraint("num_nonnulls(customer_id, supplier_id) = 1", name="owner"),
+        CheckConstraint("kind IN ('name', 'tax_id', 'address')", name="kind"),
+        CheckConstraint("value = btrim(value) AND value <> ''", name="value"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    customer_id: Mapped[UUID | None] = mapped_column()
+    supplier_id: Mapped[UUID | None] = mapped_column()
+    kind: Mapped[str] = mapped_column(String(8))
+    value: Mapped[str] = mapped_column(String(250))
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+
+
 class PurchaseDocumentRow(Base):
     """Compra (``PurchaseDocument``). Base y cuota se derivan de ``purchase_vat_rows``."""
 

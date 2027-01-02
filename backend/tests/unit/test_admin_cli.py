@@ -11,6 +11,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from kapataz import admin_cli
+from kapataz.application.use_cases.admin.forget_former_data import ForgetFormerData
 from kapataz.application.use_cases.admin.platform_admins import SetUpPlatformAdmin
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
 from kapataz.application.use_cases.admin.verify_billing_chain import VerifyBillingChain
@@ -18,7 +19,10 @@ from kapataz.application.use_cases.platform.administer import AdministerPlatform
 from kapataz.application.use_cases.platform.overview import ViewPlatform
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
 from kapataz.bootstrap import AdminContainer, OperatorContainer
+from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.documents.extraction import DocumentKind
+from kapataz.domain.former_data import FormerDataKind, FormerDatum
+from kapataz.domain.purchases.ids import SupplierId
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.embeddings.fake_embeddings import FakeEmbeddings
 from tests.access_support import CODES, totp_code
@@ -52,6 +56,7 @@ def memory(monkeypatch):
             reindex_account=ReindexAccount(factory, index),
             verify_billing_chain=VerifyBillingChain(factory, FrozenClock(START)),
             view_platform=ViewPlatform(factory, FrozenClock(START)),
+            forget_former_data=ForgetFormerData(factory),
             engine=cast("AsyncEngine", _NoEngine()),
         )
 
@@ -484,3 +489,61 @@ def test_en_el_servicio_equivocado_dice_que_falta(monkeypatch, tmp_path, capsys)
     assert "falta o no vale SECOND_FACTOR_KEY" in written
     assert "kapataz-operator" in written
     assert "no-se-escribe" not in written
+
+
+# ------------------------------------------------------------ datos anteriores (S10-54)
+
+
+def _forget(monkeypatch, tenant_id, written):
+    monkeypatch.setattr("sys.stdin", io.StringIO(f"{written}\n"))
+    return admin_cli.main(["forget-former-data", "--account-id", str(tenant_id)])
+
+
+def _remember(memory, tenant_id, *data):
+    async def remember():
+        async with memory() as uow:
+            await uow.set_tenant(tenant_id)
+            await uow.customers.former.remember(CustomerId(uuid4()), data)
+            await uow.suppliers.former.remember(SupplierId(uuid4()), data)
+            await uow.commit()
+
+    asyncio.run(remember())
+
+
+@pytest.mark.req("RNF-01")
+@pytest.mark.req("RN-10")
+def test_quita_un_dato_anterior_solo_en_esa_cuenta_y_sin_escribirlo(memory, monkeypatch, capsys):
+    mine, other = (asyncio.run(create_account(memory)) for _ in range(2))
+    name = FormerDatum(FormerDataKind.NAME, LEAKED_NAME)
+    tax_id = FormerDatum(FormerDataKind.TAX_ID, LEAKED_TAX_ID)
+    for account in (mine, other):
+        _remember(memory, account, name, tax_id)
+
+    assert _forget(monkeypatch, mine, f"  {LEAKED_NAME.upper()} ") == 0
+
+    left = [(account, datum) for account, _, _, datum in memory.state.former_data]
+    assert sorted(left, key=str) == sorted(
+        [(mine, tax_id)] * 2 + [(other, name)] * 2 + [(other, tax_id)] * 2, key=str
+    )
+    out = capsys.readouterr()
+    assert "filas=2" in out.out
+    assert "conserva 2 datos anteriores más" in out.out
+    assert LEAKED_NAME.casefold() not in (out.out + out.err).casefold()
+
+
+@pytest.mark.req("RNF-01")
+def test_si_no_hay_nada_que_quitar_falla_sin_repetir_el_dato(memory, monkeypatch, capsys):
+    tenant_id = asyncio.run(create_account(memory))
+    customer_id = asyncio.run(add_customer(memory, tenant_id))
+    registered = memory.state.customers[customer_id].name
+
+    assert _forget(monkeypatch, tenant_id, registered) == 1
+    assert _forget(monkeypatch, tenant_id, LEAKED_NAME) == 1
+    assert _forget(monkeypatch, uuid4(), LEAKED_NAME) == 1
+
+    err = capsys.readouterr().err
+    assert "sigue en la ficha de un cliente" in err
+    assert "no hay ningún dato anterior igual" in err
+    assert "La cuenta no existe" in err
+    assert LEAKED_NAME not in err
+    assert registered not in err

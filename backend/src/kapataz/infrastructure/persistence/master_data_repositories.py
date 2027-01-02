@@ -27,11 +27,13 @@ from kapataz.domain.errors import DataModifiedError
 from kapataz.domain.settings.iban import Iban
 from kapataz.domain.settings.phone_number import PhoneNumber
 from kapataz.domain.settings.professional import Professional
+from kapataz.infrastructure.persistence.former_data_repository import SqlFormerDataRepository
 from kapataz.infrastructure.persistence.like import LIKE_ESCAPE, escape_like
 from kapataz.infrastructure.persistence.tables import (
     CatalogItemRow,
     CatalogSuggestionDismissalRow,
     CustomerRow,
+    FormerPartyDataRow,
     PaymentRow,
     PaymentVoidRow,
     ProfessionalRow,
@@ -108,6 +110,9 @@ class SqlCustomerRepository:
     def __init__(self, session: AsyncSession, scope: TenantScope) -> None:
         self._session = session
         self._scope = scope
+        self.former = SqlFormerDataRepository[CustomerId](
+            session, scope, FormerPartyDataRow.customer_id
+        )
 
     async def add(self, customer: Customer) -> None:
         self._scope.check(customer.tenant_id)

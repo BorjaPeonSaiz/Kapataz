@@ -162,7 +162,7 @@ Concreta la decisión sin cambiarla. Un proveedor ya se puede corregir, fusionar
 - **Una compra sigue sin cambiar:** fusionar solo reasigna su `supplier_id`, que es lo que ya dejaba el trigger. El total comprado no varía.
 - **Borrar, solo sin compras.** Lo comprueba el caso de uso y lo impide la clave foránea.
 - **Carreras con una aprobación:** fusionar y borrar bloquean la fila del proveedor antes de mirar sus compras, y esperan a la que se esté aprobando. Si el proveedor desaparece después de que la aprobación lo haya elegido, esta falla con `409 datos-modificados`, el documento sigue en revisión y se puede repetir.
-- **Los datos anteriores salen del diccionario de seudónimos** (ADR-030) al corregirlo o fusionarlo, como los de un cliente renombrado: desde entonces solo los tapan los formatos de NIF y el reconocimiento de nombres. Se resolverá guardando los anteriores (S10-54, `docs/pendientes.md`; Borja, 02/01/2027).
+- **Los datos anteriores se guardan** al corregirlo o fusionarlo, como los de un cliente, para seguir ocultándolos a Claude (S10-54; Borja, 02/01/2027; migración 0042). ADR-030, «Precisiones de S10-54».
 
 ## Verificación
 
